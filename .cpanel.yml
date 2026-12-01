@@ -12,7 +12,7 @@ deployment:
       ":(exclude)database/seeders"
       ":(exclude)resources/views/system/energy/edit1.blade.php"
       ":(exclude)resources/views/vendor/edit1.blade.php"
-      | rsync -rcn --itemize-changes --from0 --files-from=-
+      | rsync -rc --itemize-changes --from0 --files-from=-
       /home/cometme/repositories/Cometme-Platform/
       /home/cometme/public_html/
       '
