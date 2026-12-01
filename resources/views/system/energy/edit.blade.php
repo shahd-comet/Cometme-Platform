@@ -13,9 +13,39 @@
         margin-top: 20px;
     } 
 
+    .component-serial-cell {
+        min-width: 180px;
+        vertical-align: middle;
+    }
+
+    .component-serial-list {
+        display: flex;
+        flex-wrap: wrap;
+        align-content: flex-start;
+        gap: 4px;
+        max-height: 110px;
+        overflow-y: auto;
+    }
+
+    .component-serial-badge {
+        max-width: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
 </style>
 
 @section('content')
+@php
+    // Fetch once for this system; group by the same keys used by the API.
+    $componentSerialNumbers = \Illuminate\Support\Facades\DB::table('energy_system_component_serials')
+        ->where('energy_system_id', $energySystem->id)
+        ->where('is_archived', 0)
+        ->orderBy('serial_number')
+        ->get(['component_type', 'component_row_id', 'serial_number'])
+        ->groupBy(fn($item) => $item->component_type . ':' . $item->component_row_id)
+        ->map(fn($items) => $items->pluck('serial_number'));
+@endphp
 <h4 class="py-3 breadcrumb-wrapper mb-4">
     <span class="text-muted fw-light">Edit </span> {{$energySystem->name}}
     <span class="text-muted fw-light">Information </span> 
@@ -36,16 +66,39 @@
                     <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
                         <fieldset class="form-group">
                             <label class='col-md-12 control-label'>Community</label>
-                            <input type="text" class="form-control" disabled
-                            value="{{$energySystem->Community->english_name}}">
+                            <select name="community_id" class="selectpicker form-control"
+                                data-live-search="true" id="communitySelected">
+                                <option value="{{$energySystem->Community->id}}" disabled selected>
+                                    {{$energySystem->Community->english_name}}
+                                </option>
+                                @foreach($communities as $community)
+                                    <option value="{{$community->id}}">
+                                        {{$community->english_name}}
+                                    </option>
+                                @endforeach
+                            </select>
                         </fieldset>
                     </div>
                     @endif
                     <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
                         <fieldset class="form-group">
+                            <label class='col-md-12 control-label'>Compound</label>
+                            <select name="compound_id" class="selectpicker form-control"
+                                data-live-search="true" id="compoundEnergySystem">
+                                @if($energySystem->Compound)
+                                <option value="{{$energySystem->Compound->id}}" disabled selected>
+                                    {{$energySystem->Compound->english_name}}
+                                </option>
+                                @endif
+                            </select>
+                        </fieldset>
+                    </div>
+
+                    <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
+                        <fieldset class="form-group">
                             <label class='col-md-12 control-label'>Energy System Type</label>
                             <select name="energy_system_type_id" class="selectpicker form-control"
-                                data-live-search="true">
+                                data-live-search="true" id="energySystemTypeSelected">
                                 <option value="{{$energySystem->EnergySystemType->id}}" disabled selected>
                                     {{$energySystem->EnergySystemType->name}}
                                 </option>
@@ -57,15 +110,15 @@
                             </select>
                         </fieldset>
                     </div>
+                </div>
+                <div class="row">
                     <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
                         <fieldset class="form-group">
                             <label class='col-md-12 control-label'>Name</label>
-                            <input type="text" name="name" 
+                            <input type="text" name="name" id="systemEnergyName"
                             class="form-control" value="{{$energySystem->name}}">
                         </fieldset>
                     </div>
-                </div>
-                <div class="row">
                     <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
                         <fieldset class="form-group">
                             <label class='col-md-12 control-label'>Installation Year</label>
@@ -99,6 +152,27 @@
                             </select>
                         </fieldset>
                     </div>
+                </div>
+<!--                <div class="col-xl-4 col-lg-4 col-md-4 mb-1">-->
+<!--    <fieldset class="form-group">-->
+<!--        <label for="serialNumber" class="col-md-12 control-label">-->
+<!--            Serial Number-->
+<!--        </label>-->
+
+<!--        <input type="text"-->
+<!--               name="serial_number"-->
+<!--               id="serialNumber"-->
+<!--               class="form-control @error('serial_number') is-invalid @enderror"-->
+<!--               value="{{ old('serial_number', $energySystem->serial_number) }}"-->
+<!--               maxlength="255"-->
+<!--               placeholder="Enter system serial number">-->
+
+<!--        @error('serial_number')-->
+<!--            <span class="invalid-feedback">{{ $message }}</span>-->
+<!--        @enderror-->
+<!--    </fieldset>-->
+<!--</div>-->
+                <div class="row">
                     <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
                         <fieldset class="form-group">
                             <label class='col-md-12 control-label'>Upgrade Year 1</label>
@@ -106,8 +180,6 @@
                             class="form-control" value="{{$energySystem->upgrade_year1}}">
                         </fieldset>
                     </div>
-                </div>
-                <div class="row">
                     <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
                         <fieldset class="form-group">
                             <label class='col-md-12 control-label'>Upgrade Year 2</label>
@@ -136,6 +208,218 @@
                             class="form-control"value="{{$energySystem->turbine_power}}">
                         </fieldset>
                     </div>
+                    
+                    <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
+                        <fieldset class="form-group">
+                            <label class="col-md-12 control-label">
+                                System (Old/New)
+                            </label>
+
+                            <select name="energy_system_status_id"
+                                    class="selectpicker form-control"
+                                    data-live-search="true"
+                                    id="energySystemStatus">
+
+                                @if($energySystem->energy_system_status_id) 
+                                    <option value="{{$energySystem->EnergySystemStatus->id}}">
+                                    {{$energySystem->EnergySystemStatus->name}}
+                                    </option>
+                                @else
+                                <option selected disabled>
+                                    Choose one...
+                                </option>
+                                @endif
+                                @foreach($energyStatuses as $energyStatus)
+                                    <option value="{{ $energyStatus->id }}"
+                                        {{ optional($energySystem->EnergySystemStatus)->id == $energyStatus->id ? 'selected' : '' }}>
+                                        {{ $energyStatus->name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </fieldset>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
+                        <fieldset class="form-group">
+                            <label class="col-md-12 control-label">
+                                Earth Resistance (Ω)
+                            </label>
+
+                            <input type="number"
+                                   name="earth_resistance"
+                                   class="form-control @error('earth_resistance') is-invalid @enderror"
+                                   step="0.01"
+                                   min="0"
+                                   value="{{ old('earth_resistance', $energySystem->earth_resistance) }}">
+
+                            @error('earth_resistance')
+                                <span class="invalid-feedback">{{ $message }}</span>
+                            @enderror
+                        </fieldset>
+                    </div>
+
+                    <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
+                        <fieldset class="form-group">
+                            <label class="col-md-12 control-label">
+                                RCD Test Result
+                            </label>
+
+                            <select name="earth_leakage_breaker_test"
+                                    class="selectpicker form-control @error('earth_leakage_breaker_test') is-invalid @enderror"
+                                    data-live-search="true">
+                                <option value="">Choose one...</option>
+                                <option value="passed"
+                                    {{ old('earth_leakage_breaker_test', $energySystem->earth_leakage_breaker_test) === 'passed' ? 'selected' : '' }}>
+                                    Passed
+                                </option>
+                                <option value="failed"
+                                    {{ old('earth_leakage_breaker_test', $energySystem->earth_leakage_breaker_test) === 'failed' ? 'selected' : '' }}>
+                                    Failed
+                                </option>
+                            </select>
+
+                            @error('earth_leakage_breaker_test')
+                                <span class="invalid-feedback">{{ $message }}</span>
+                            @enderror
+                        </fieldset>
+                    </div>
+
+                    <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
+                        <fieldset class="form-group">
+                            <label class="col-md-12 control-label">
+                                RCD Trip Current (mA)
+                            </label>
+
+                            <input type="number"
+                                   name="earth_leakage_trip_value"
+                                   class="form-control @error('earth_leakage_trip_value') is-invalid @enderror"
+                                   step="0.01"
+                                   min="0"
+                                   value="{{ old('earth_leakage_trip_value', $energySystem->earth_leakage_trip_value) }}">
+
+                            @error('earth_leakage_trip_value')
+                                <span class="invalid-feedback">{{ $message }}</span>
+                            @enderror
+                        </fieldset>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-xl-6 col-lg-6 col-md-6 mb-1">
+                        <fieldset class="form-group">
+                            <label class="col-md-12 control-label">
+                                PSC – Prospective Short-Circuit Current
+                            </label>
+
+                            <div class="input-group">
+                                <input type="number"
+                                       name="psc_value"
+                                       class="form-control @error('psc_value') is-invalid @enderror"
+                                       step="0.001"
+                                       min="0"
+                                       value="{{ old('psc_value', $energySystem->psc_value) }}"
+                                       placeholder="Enter PSC value">
+
+                                <select name="psc_unit"
+                                        class="form-select @error('psc_unit') is-invalid @enderror">
+                                    <option value="">Unit</option>
+                                    <option value="A"
+                                        {{ old('psc_unit', $energySystem->psc_unit) === 'A' ? 'selected' : '' }}>
+                                        A
+                                    </option>
+                                    <option value="kA"
+                                        {{ old('psc_unit', $energySystem->psc_unit) === 'kA' ? 'selected' : '' }}>
+                                        kA
+                                    </option>
+                                </select>
+                            </div>
+
+                            @error('psc_value')
+                                <div class="text-danger">{{ $message }}</div>
+                            @enderror
+                            @error('psc_unit')
+                                <div class="text-danger">{{ $message }}</div>
+                            @enderror
+                        </fieldset>
+                    </div>
+
+                    <div class="col-xl-6 col-lg-6 col-md-6 mb-1">
+                        <fieldset class="form-group">
+                            <label class="col-md-12 control-label">
+                                PFC – Prospective Fault Current
+                            </label>
+
+                            <div class="input-group">
+                                <input type="number"
+                                       name="pfc_value"
+                                       class="form-control @error('pfc_value') is-invalid @enderror"
+                                       step="0.001"
+                                       min="0"
+                                       value="{{ old('pfc_value', $energySystem->pfc_value) }}"
+                                       placeholder="Enter PFC value">
+
+                                <select name="pfc_unit"
+                                        class="form-select @error('pfc_unit') is-invalid @enderror">
+                                    <option value="">Unit</option>
+                                    <option value="A"
+                                        {{ old('pfc_unit', $energySystem->pfc_unit) === 'A' ? 'selected' : '' }}>
+                                        A
+                                    </option>
+                                    <option value="kA"
+                                        {{ old('pfc_unit', $energySystem->pfc_unit) === 'kA' ? 'selected' : '' }}>
+                                        kA
+                                    </option>
+                                </select>
+                            </div>
+
+                            @error('pfc_value')
+                                <div class="text-danger">{{ $message }}</div>
+                            @enderror
+                            @error('pfc_unit')
+                                <div class="text-danger">{{ $message }}</div>
+                            @enderror
+                        </fieldset>
+                    </div>
+                </div>
+
+                <div class="row">
+
+                    <div class="col-xl-4 col-lg-4 col-md-4 mb-1"
+                        id="retrievedFromContainer"
+                        style="display: none;">
+
+                        <fieldset class="form-group">
+                            <label class="col-md-12 control-label">
+                                Retrieved From
+                            </label>
+
+                            <select name="retrieved_energy_system_id"
+                                    class="selectpicker form-control"
+                                    data-live-search="true"
+                                    id="retrievedFromEnergySystem">
+
+                                @if($energySystem->retrieved_energy_system_id) 
+                                    <option value="{{$energySystem->RetrievedEnergySystem->id}}">
+                                    {{$energySystem->RetrievedEnergySystem->name}}
+                                    </option>
+                                @else
+                                <option selected disabled>
+                                    Choose system...
+                                </option>
+                                @endif 
+
+                                @foreach($energySystems as $system)
+                                    <option value="{{ $system->id }}"
+                                        {{ optional($energySystem->RetrievedEnergySystem)->id == $system->id ? 'selected' : '' }}>
+                                        {{ $system->name }}
+                                    </option>
+                                @endforeach
+
+                            </select>
+                        </fieldset>
+                    </div>
                 </div>
                 <div class="row">
                     <div class="col-xl-8 col-lg-8 col-md-8 mb-1">
@@ -161,6 +445,7 @@
                                 <th>Cost</th>
                                 <th>Total</th>
                                 <th>Action</th>
+                                <th>Serial Numbers</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -180,6 +465,15 @@
                                     </td>
                                     <td>
                                         <a class="btn deleteBattery" data-id="{{ $battery->id }}"><i class="fa fa-trash text-danger"></i></a>
+                                    </td>
+                                    <td class="component-serial-cell">
+                                        <div class="component-serial-list">
+                                            @forelse($componentSerialNumbers->get('battery:' . $battery->id, collect()) as $serial)
+                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
+                                            @empty
+                                                <span class="text-muted small">Not available</span>
+                                            @endforelse
+                                        </div>
                                     </td>
                                 </tr>
                             @endforeach
@@ -228,6 +522,7 @@
                                 <th>Cost</th>
                                 <th>Total</th>
                                 <th>Action</th>
+                                <th>Serial Numbers</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -247,6 +542,15 @@
                                     </td>
                                     <td>
                                         <a class="btn deleteBatteryMount" data-id="{{ $battery->id }}"><i class="fa fa-trash text-danger"></i></a>
+                                    </td>
+                                    <td class="component-serial-cell">
+                                        <div class="component-serial-list">
+                                            @forelse($componentSerialNumbers->get('battery_mount:' . $battery->id, collect()) as $serial)
+                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
+                                            @empty
+                                                <span class="text-muted small">Not available</span>
+                                            @endforelse
+                                        </div>
                                     </td>
                                 </tr>
                             @endforeach
@@ -295,6 +599,7 @@
                                 <th>Cost</th>
                                 <th>Total</th>
                                 <th>Action</th>
+                                <th>Serial Numbers</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -314,6 +619,15 @@
                                     </td>
                                     <td>
                                         <a class="btn deletePv" data-id="{{ $pv->id }}"><i class="fa fa-trash text-danger"></i></a>
+                                    </td>
+                                    <td class="component-serial-cell">
+                                        <div class="component-serial-list">
+                                            @forelse($componentSerialNumbers->get('pv:' . $pv->id, collect()) as $serial)
+                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
+                                            @empty
+                                                <span class="text-muted small">Not available</span>
+                                            @endforelse
+                                        </div>
                                     </td>
                                 </tr>
                             @endforeach
@@ -362,6 +676,7 @@
                                 <th>Cost</th>
                                 <th>Total</th>
                                 <th>Action</th>
+                                <th>Serial Numbers</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -381,6 +696,15 @@
                                     </td>
                                     <td>
                                         <a class="btn deletePvMount" data-id="{{ $pv->id }}"><i class="fa fa-trash text-danger"></i></a>
+                                    </td>
+                                    <td class="component-serial-cell">
+                                        <div class="component-serial-list">
+                                            @forelse($componentSerialNumbers->get('pv_mount:' . $pv->id, collect()) as $serial)
+                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
+                                            @empty
+                                                <span class="text-muted small">Not available</span>
+                                            @endforelse
+                                        </div>
                                     </td>
                                 </tr>
                             @endforeach
@@ -428,6 +752,7 @@
                                 <th>Cost</th>
                                 <th>Total</th>
                                 <th>Action</th>
+                                <th>Serial Numbers</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -447,6 +772,15 @@
                                     </td>
                                     <td>
                                         <a class="btn deleteController" data-id="{{ $controller->id }}"><i class="fa fa-trash text-danger"></i></a>
+                                    </td>
+                                    <td class="component-serial-cell">
+                                        <div class="component-serial-list">
+                                            @forelse($componentSerialNumbers->get('charge_controller:' . $controller->id, collect()) as $serial)
+                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
+                                            @empty
+                                                <span class="text-muted small">Not available</span>
+                                            @endforelse
+                                        </div>
                                     </td>
                                 </tr>
                             @endforeach
@@ -495,6 +829,7 @@
                                 <th>Cost</th>
                                 <th>Total</th>
                                 <th>Action</th>
+                                <th>Serial Numbers</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -514,6 +849,15 @@
                                     </td>
                                     <td>
                                         <a class="btn deleteInverter" data-id="{{ $inverter->id }}"><i class="fa fa-trash text-danger"></i></a>
+                                    </td>
+                                    <td class="component-serial-cell">
+                                        <div class="component-serial-list">
+                                            @forelse($componentSerialNumbers->get('inverter:' . $inverter->id, collect()) as $serial)
+                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
+                                            @empty
+                                                <span class="text-muted small">Not available</span>
+                                            @endforelse
+                                        </div>
                                     </td>
                                 </tr>
                             @endforeach
@@ -562,6 +906,7 @@
                                 <th>Cost</th>
                                 <th>Total</th>
                                 <th>Action</th>
+                                <th>Serial Numbers</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -581,6 +926,15 @@
                                     </td>
                                     <td>
                                         <a class="btn deleteRelayDriver" data-id="{{ $relayDriver->id }}"><i class="fa fa-trash text-danger"></i></a>
+                                    </td>
+                                    <td class="component-serial-cell">
+                                        <div class="component-serial-list">
+                                            @forelse($componentSerialNumbers->get('relay_driver:' . $relayDriver->id, collect()) as $serial)
+                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
+                                            @empty
+                                                <span class="text-muted small">Not available</span>
+                                            @endforelse
+                                        </div>
                                     </td>
                                 </tr>
                             @endforeach
@@ -630,6 +984,7 @@
                                 <th>Cost</th>
                                 <th>Total</th>
                                 <th>Action</th>
+                                <th>Serial Numbers</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -655,6 +1010,15 @@
                                     <a class="btn deleteLoadRelay" data-id="{{ $loadRelay->id }}">
                                         <i class="fa fa-trash text-danger"></i>
                                     </a>
+                                </td>
+                                <td class="component-serial-cell">
+                                    <div class="component-serial-list">
+                                        @forelse($componentSerialNumbers->get('load_relay:' . $loadRelay->id, collect()) as $serial)
+                                            <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
+                                        @empty
+                                            <span class="text-muted small">Not available</span>
+                                        @endforelse
+                                    </div>
                                 </td>
                             </tr>
                             @endforeach
@@ -704,6 +1068,7 @@
                                 <th>Cost</th>
                                 <th>Total</th>
                                 <th>Action</th>
+                                <th>Serial Numbers</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -723,6 +1088,15 @@
                                     </td>
                                     <td>
                                         <a class="btn deleteBsp" data-id="{{ $bsp->id }}"><i class="fa fa-trash text-danger"></i></a>
+                                    </td>
+                                    <td class="component-serial-cell">
+                                        <div class="component-serial-list">
+                                            @forelse($componentSerialNumbers->get('bsp:' . $bsp->id, collect()) as $serial)
+                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
+                                            @empty
+                                                <span class="text-muted small">Not available</span>
+                                            @endforelse
+                                        </div>
                                     </td>
                                 </tr>
                             @endforeach
@@ -771,6 +1145,7 @@
                                 <th>Cost</th>
                                 <th>Total</th>
                                 <th>Action</th>
+                                <th>Serial Numbers</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -790,6 +1165,15 @@
                                     </td>
                                     <td>
                                         <a class="btn deleteBts" data-id="{{ $bts->id }}"><i class="fa fa-trash text-danger"></i></a>
+                                    </td>
+                                    <td class="component-serial-cell">
+                                        <div class="component-serial-list">
+                                            @forelse($componentSerialNumbers->get('bts:' . $bts->id, collect()) as $serial)
+                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
+                                            @empty
+                                                <span class="text-muted small">Not available</span>
+                                            @endforelse
+                                        </div>
                                     </td>
                                 </tr>
                             @endforeach
@@ -838,6 +1222,7 @@
                                 <th>Cost</th>
                                 <th>Total</th>
                                 <th>Action</th>
+                                <th>Serial Numbers</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -857,6 +1242,15 @@
                                     </td>
                                     <td>
                                         <a class="btn deleteRcc" data-id="{{ $rcc->id }}"><i class="fa fa-trash text-danger"></i></a>
+                                    </td>
+                                    <td class="component-serial-cell">
+                                        <div class="component-serial-list">
+                                            @forelse($componentSerialNumbers->get('rcc:' . $rcc->id, collect()) as $serial)
+                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
+                                            @empty
+                                                <span class="text-muted small">Not available</span>
+                                            @endforelse
+                                        </div>
                                     </td>
                                 </tr>
                             @endforeach
@@ -906,6 +1300,7 @@
                                 <th>Cost</th>
                                 <th>Total</th>
                                 <th>Action</th>
+                                <th>Serial Numbers</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -925,6 +1320,15 @@
                                     </td>
                                     <td>
                                         <a class="btn deleteLogger" data-id="{{ $logger->id }}"><i class="fa fa-trash text-danger"></i></a>
+                                    </td>
+                                    <td class="component-serial-cell">
+                                        <div class="component-serial-list">
+                                            @forelse($componentSerialNumbers->get('monitoring:' . $logger->id, collect()) as $serial)
+                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
+                                            @empty
+                                                <span class="text-muted small">Not available</span>
+                                            @endforelse
+                                        </div>
                                     </td>
                                 </tr>
                             @endforeach
@@ -973,6 +1377,7 @@
                                 <th>Cost</th>
                                 <th>Total</th>
                                 <th>Action</th>
+                                <th>Serial Numbers</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -992,6 +1397,15 @@
                                     </td>
                                     <td>
                                         <a class="btn deleteGenerator" data-id="{{ $generator->id }}"><i class="fa fa-trash text-danger"></i></a>
+                                    </td>
+                                    <td class="component-serial-cell">
+                                        <div class="component-serial-list">
+                                            @forelse($componentSerialNumbers->get('generator:' . $generator->id, collect()) as $serial)
+                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
+                                            @empty
+                                                <span class="text-muted small">Not available</span>
+                                            @endforelse
+                                        </div>
                                     </td>
                                 </tr>
                             @endforeach
@@ -1040,6 +1454,7 @@
                                 <th>Cost</th>
                                 <th>Total</th>
                                 <th>Action</th>
+                                <th>Serial Numbers</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -1059,6 +1474,15 @@
                                     </td>
                                     <td>
                                         <a class="btn deleteTurbine" data-id="{{ $turbine->id }}"><i class="fa fa-trash text-danger"></i></a>
+                                    </td>
+                                    <td class="component-serial-cell">
+                                        <div class="component-serial-list">
+                                            @forelse($componentSerialNumbers->get('wind_turbine:' . $turbine->id, collect()) as $serial)
+                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
+                                            @empty
+                                                <span class="text-muted small">Not available</span>
+                                            @endforelse
+                                        </div>
                                     </td>
                                 </tr>
                             @endforeach
@@ -1106,6 +1530,7 @@
                                 <th>Cost</th>
                                 <th>Total</th>
                                 <th>Action</th>
+                                <th>Serial Numbers</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -1125,6 +1550,15 @@
                                     </td>
                                     <td>
                                         <a class="btn deleteMcbPv" data-id="{{ $mcbPv->id }}"><i class="fa fa-trash text-danger"></i></a>
+                                    </td>
+                                    <td class="component-serial-cell">
+                                        <div class="component-serial-list">
+                                            @forelse($componentSerialNumbers->get('mcb_pv:' . $mcbPv->id, collect()) as $serial)
+                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
+                                            @empty
+                                                <span class="text-muted small">Not available</span>
+                                            @endforelse
+                                        </div>
                                     </td>
                                 </tr>
                             @endforeach
@@ -1173,6 +1607,7 @@
                                 <th>Cost</th>
                                 <th>Total</th>
                                 <th>Action</th>
+                                <th>Serial Numbers</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -1192,6 +1627,15 @@
                                     </td>
                                     <td>
                                         <a class="btn deleteMcbController" data-id="{{ $mcbController->id }}"><i class="fa fa-trash text-danger"></i></a>
+                                    </td>
+                                    <td class="component-serial-cell">
+                                        <div class="component-serial-list">
+                                            @forelse($componentSerialNumbers->get('mcb_controller:' . $mcbController->id, collect()) as $serial)
+                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
+                                            @empty
+                                                <span class="text-muted small">Not available</span>
+                                            @endforelse
+                                        </div>
                                     </td>
                                 </tr>
                             @endforeach
@@ -1241,6 +1685,7 @@
                                 <th>Cost</th>
                                 <th>Total</th>
                                 <th>Action</th>
+                                <th>Serial Numbers</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -1260,6 +1705,15 @@
                                     </td>
                                     <td>
                                         <a class="btn deleteMcbInverter" data-id="{{ $mcbInventor->id }}"><i class="fa fa-trash text-danger"></i></a>
+                                    </td>
+                                    <td class="component-serial-cell">
+                                        <div class="component-serial-list">
+                                            @forelse($componentSerialNumbers->get('mcb_inverter:' . $mcbInventor->id, collect()) as $serial)
+                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
+                                            @empty
+                                                <span class="text-muted small">Not available</span>
+                                            @endforelse
+                                        </div>
                                     </td>
                                 </tr>
                             @endforeach
@@ -1310,6 +1764,7 @@
                                 <th>Cost</th>
                                 <th>Total</th>
                                 <th>Action</th>
+                                <th>Serial Numbers</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -1329,6 +1784,15 @@
                                     </td>
                                     <td>
                                         <a class="btn deleteConditioner" data-id="{{ $conditioner->id }}"><i class="fa fa-trash text-danger"></i></a>
+                                    </td>
+                                    <td class="component-serial-cell">
+                                        <div class="component-serial-list">
+                                            @forelse($componentSerialNumbers->get('air_conditioner:' . $conditioner->id, collect()) as $serial)
+                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
+                                            @empty
+                                                <span class="text-muted small">Not available</span>
+                                            @endforelse
+                                        </div>
                                     </td>
                                 </tr>
                             @endforeach
@@ -1374,6 +1838,7 @@
                                 <th>Units</th>
                                 <th>Cost per unit</th>
                                 <th>Total</th>
+                                <th>Serial Numbers</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -1389,6 +1854,15 @@
                                     </td>
                                     <td>
                                         <span id="total-cable-{{ $index }}">{{ $cable->unit * $cable->cost }}</span>
+                                    </td>
+                                    <td class="component-serial-cell">
+                                        <div class="component-serial-list">
+                                            @forelse($componentSerialNumbers->get('cable:' . $cable->id, collect()) as $serial)
+                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
+                                            @empty
+                                                <span class="text-muted small">Not available</span>
+                                            @endforelse
+                                        </div>
                                     </td>
                                 </tr>
                             @endforeach
@@ -1411,6 +1885,7 @@
                                     <th>Cost per unit</th>
                                     <th>Total</th>
                                     <th>Action</th>
+                                    <th>Serial Numbers</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -1429,6 +1904,15 @@
                                         </td>
                                         <td>
                                             <a class="btn deleteCabinet" data-id="{{ $cabinet->id }}"><i class="fa fa-trash text-danger"></i></a>
+                                        </td>
+                                        <td class="component-serial-cell">
+                                            <div class="component-serial-list">
+                                                @forelse($componentSerialNumbers->get('fbs_cabinet:' . $cabinet->id, collect()) as $serial)
+                                                    <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
+                                                @empty
+                                                    <span class="text-muted small">Not available</span>
+                                                @endforelse
+                                            </div>
                                         </td>
                                     </tr>
                                 @endforeach
@@ -1467,6 +1951,7 @@
                                     <th>Cost per unit</th>
                                     <th>Total</th>
                                     <th>Action</th>
+                                    <th>Serial Numbers</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -1485,6 +1970,15 @@
                                         </td>
                                         <td>
                                             <a class="btn deleteFan" data-id="{{ $fan->id }}"><i class="fa fa-trash text-danger"></i></a>
+                                        </td>
+                                        <td class="component-serial-cell">
+                                            <div class="component-serial-list">
+                                                @forelse($componentSerialNumbers->get('fbs_fan:' . $fan->id, collect()) as $serial)
+                                                    <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
+                                                @empty
+                                                    <span class="text-muted small">Not available</span>
+                                                @endforelse
+                                            </div>
                                         </td>
                                     </tr>
                                 @endforeach
@@ -1523,6 +2017,7 @@
                                     <th>Cost per unit</th>
                                     <th>Total</th>
                                     <th>Action</th>
+                                    <th>Serial Numbers</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -1541,6 +2036,15 @@
                                         </td>
                                         <td>
                                             <a class="btn deleteLock" data-id="{{ $lock->id }}"><i class="fa fa-trash text-danger"></i></a>
+                                        </td>
+                                        <td class="component-serial-cell">
+                                            <div class="component-serial-list">
+                                                @forelse($componentSerialNumbers->get('fbs_lock:' . $lock->id, collect()) as $serial)
+                                                    <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
+                                                @empty
+                                                    <span class="text-muted small">Not available</span>
+                                                @endforelse
+                                            </div>
                                         </td>
                                     </tr>
                                 @endforeach
@@ -1577,6 +2081,7 @@
                                     <th>Cost per unit</th>
                                     <th>Total</th>
                                     <th>Action</th>
+                                    <th>Serial Numbers</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -1595,6 +2100,15 @@
                                         </td>
                                         <td>
                                             <a class="btn deleteFbsWiring" data-id="{{ $wiring->id }}"><i class="fa fa-trash text-danger"></i></a>
+                                        </td>
+                                        <td class="component-serial-cell">
+                                            <div class="component-serial-list">
+                                                @forelse($componentSerialNumbers->get('fbs_wiring:' . $wiring->id, collect()) as $serial)
+                                                    <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
+                                                @empty
+                                                    <span class="text-muted small">Not available</span>
+                                                @endforelse
+                                            </div>
                                         </td>
                                     </tr>
                                 @endforeach
@@ -1633,6 +2147,7 @@
                                 <th>Cost per unit</th>
                                 <th>Total</th>
                                 <th>Action</th>
+                                <th>Serial Numbers</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -1651,6 +2166,15 @@
                                     </td>
                                     <td>
                                         <a class="btn deleteWiringHouse" data-id="{{ $wiringHouse->id }}"><i class="fa fa-trash text-danger"></i></a>
+                                    </td>
+                                    <td class="component-serial-cell">
+                                        <div class="component-serial-list">
+                                            @forelse($componentSerialNumbers->get('house_wiring:' . $wiringHouse->id, collect()) as $serial)
+                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
+                                            @empty
+                                                <span class="text-muted small">Not available</span>
+                                            @endforelse
+                                        </div>
                                     </td>
                                 </tr>
                             @endforeach
@@ -1688,6 +2212,7 @@
                                 <th>Cost per unit</th>
                                 <th>Total</th>
                                 <th>Action</th>
+                                <th>Serial Numbers</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -1706,6 +2231,15 @@
                                     </td>
                                     <td>
                                         <a class="btn deleteElectricityRoom" data-id="{{ $electricityRoom->id }}"><i class="fa fa-trash text-danger"></i></a>
+                                    </td>
+                                    <td class="component-serial-cell">
+                                        <div class="component-serial-list">
+                                            @forelse($componentSerialNumbers->get('electricity_room:' . $electricityRoom->id, collect()) as $serial)
+                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
+                                            @empty
+                                                <span class="text-muted small">Not available</span>
+                                            @endforelse
+                                        </div>
                                     </td>
                                 </tr>
                             @endforeach
@@ -1742,6 +2276,7 @@
                                 <th>Cost per unit</th>
                                 <th>Total</th>
                                 <th>Action</th>
+                                <th>Serial Numbers</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -1760,6 +2295,15 @@
                                     </td>
                                     <td>
                                         <a class="btn deleteElectricityBosRoom" data-id="{{ $electricityBosRoom->id }}"><i class="fa fa-trash text-danger"></i></a>
+                                    </td>
+                                    <td class="component-serial-cell">
+                                        <div class="component-serial-list">
+                                            @forelse($componentSerialNumbers->get('electricity_bos_room:' . $electricityBosRoom->id, collect()) as $serial)
+                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
+                                            @empty
+                                                <span class="text-muted small">Not available</span>
+                                            @endforelse
+                                        </div>
                                     </td>
                                 </tr>
                             @endforeach
@@ -1797,6 +2341,7 @@
                                 <th>Cost per unit</th>
                                 <th>Total</th>
                                 <th>Action</th>
+                                <th>Serial Numbers</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -1815,6 +2360,15 @@
                                     </td>
                                     <td>
                                         <a class="btn deleteGrid" data-id="{{ $communityGrid->id }}"><i class="fa fa-trash text-danger"></i></a>
+                                    </td>
+                                    <td class="component-serial-cell">
+                                        <div class="component-serial-list">
+                                            @forelse($componentSerialNumbers->get('community_grid:' . $communityGrid->id, collect()) as $serial)
+                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
+                                            @empty
+                                                <span class="text-muted small">Not available</span>
+                                            @endforelse
+                                        </div>
                                     </td>
                                 </tr>
                             @endforeach
@@ -1852,6 +2406,7 @@
                                 <th>Cost per unit</th>
                                 <th>Total</th>
                                 <th>Action</th>
+                                <th>Serial Numbers</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -1870,6 +2425,15 @@
                                     </td>
                                     <td>
                                         <a class="btn deleteRefrigerator" data-id="{{ $refrigerator->id }}"><i class="fa fa-trash text-danger"></i></a>
+                                    </td>
+                                    <td class="component-serial-cell">
+                                        <div class="component-serial-list">
+                                            @forelse($componentSerialNumbers->get('refrigerator:' . $refrigerator->id, collect()) as $serial)
+                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
+                                            @empty
+                                                <span class="text-muted small">Not available</span>
+                                            @endforelse
+                                        </div>
                                     </td>
                                 </tr>
                             @endforeach
@@ -1908,6 +2472,133 @@
 </div>
 
 <script>
+
+
+    function loadCompounds(communityId, selectedCompoundId = null) {
+
+        var compoundSelect = $('#compoundEnergySystem');
+
+        compoundSelect.empty();
+
+        if (!communityId) {
+            compoundSelect.append(
+                '<option value="" selected>No Compound</option>'
+            );
+
+            compoundSelect.selectpicker('refresh');
+            updateSystemEnergyName();
+            return;
+        }
+
+        $.ajax({
+
+            url: "/compounds/by-community/" + communityId,
+
+            type: "GET",
+
+            success: function (response) {
+
+                // Optional compound
+                compoundSelect.append(
+                    '<option value="">No Compound</option>'
+                );
+
+                $.each(response, function (key, compound) {
+
+                    var option = $('<option>', {
+                        value: compound.id,
+                        text: compound.english_name
+                    });
+
+                    // Select the existing compound on edit
+                    if (
+                        selectedCompoundId !== null &&
+                        selectedCompoundId == compound.id
+                    ) {
+                        option.prop('selected', true);
+                    }
+
+                    compoundSelect.append(option);
+                });
+
+                // If editing an existing system with a compound,
+                // select it. Otherwise select No Compound.
+                if (selectedCompoundId) {
+                    compoundSelect.val(selectedCompoundId);
+                } else {
+                    compoundSelect.val('');
+                }
+
+                compoundSelect.selectpicker('refresh');
+
+                updateSystemEnergyName();
+            },
+
+            error: function () {
+
+                compoundSelect.empty();
+
+                compoundSelect.append(
+                    '<option value="" selected>No Compound</option>'
+                );
+
+                compoundSelect.selectpicker('refresh');
+
+                updateSystemEnergyName();
+            }
+        });
+    }
+
+    $('#communitySelected').on('change', function () {
+
+        var communityId = $(this).val();
+
+        // Don't keep the old compound when changing community
+        loadCompounds(communityId, null);
+
+    });
+
+    function updateSystemEnergyName() {
+
+        var communityName = $('#communitySelected option:selected').text().trim();
+        var compoundName = $('#compoundEnergySystem option:selected').text().trim();
+        var energyType = $('#energySystemTypeSelected option:selected').text().trim();
+
+        var parts = [];
+
+        if (
+            communityName &&
+            communityName !== 'Choose one...'
+        ) {
+            parts.push(communityName);
+        }
+
+        // Only add compound if an actual compound was selected
+        if (
+            $('#compoundEnergySystem').val() &&
+            compoundName !== 'No Compound'
+        ) {
+            parts.push(compoundName);
+        }
+
+        if (
+            energyType &&
+            energyType !== 'Choose one...'
+        ) {
+            parts.push(energyType);
+        }
+
+        $('#systemEnergyName').val(parts.join(' '));
+    }
+
+
+    $(document).on(
+        'change',
+        '#communitySelected, #compoundEnergySystem, #energySystemTypeSelected',
+        function () {
+            updateSystemEnergyName();
+        }
+    );
 
     let batteryIndex = 1;
     const batterysData = @json($batteries);
@@ -4411,6 +5102,44 @@
         });
     });
 
+
+    $(document).ready(function () {
+
+        function checkEnergySystemStatus() {
+
+            var selectedText = $('#energySystemStatus')
+                .find('option:selected')
+                .text() 
+                .trim();
+
+            if (selectedText === 'Old (Retrieved) System') {
+
+                $('#retrievedFromContainer').show();
+
+                $('#retrievedFromEnergySystem')
+                    .prop('required', true)
+                    .selectpicker('refresh');
+
+            } else {
+
+                $('#retrievedFromContainer').hide();
+
+                $('#retrievedFromEnergySystem')
+                    .val('')
+                    .prop('required', false)
+                    .selectpicker('refresh');
+            }
+        }
+
+        // When user changes the status
+        $('#energySystemStatus').on('change', function () {
+            checkEnergySystemStatus();
+        });
+
+        // IMPORTANT: run it when edit page loads
+        checkEnergySystemStatus();
+
+    });
 </script>
 
 @endsection

@@ -14,8 +14,15 @@
                 <a href="#">{{ $meter->meter_number ?? ($histories->first()->old_meter_number ?? '') }}</a>
             </div>
 
-            <div class="mb-2"><strong>Community:</strong><br>
-                {{ $communityName ?? ($histories->first()->community->english_name ?? '') }}
+            <div class="mb-2">
+                <strong>Community:</strong><br>
+
+                {{
+                    $currentCommunityName
+                    ?? $latest->newCommunity->english_name
+                    ?? $communityName
+                    ?? ''
+                }}
             </div>
 
             <div class="mb-2"><strong>Status of Meter:</strong><br>
@@ -28,9 +35,18 @@
         </div>
 
         <div class="col-md-6">
-            <div class="mb-2"><strong>Current Holder:</strong><br>
-                {{ $currentHolder ?? ($latest->household->english_name ?? '') }}
-            </div> 
+            <div class="mb-2">
+                <strong>Current Holder:</strong><br>
+
+                {{
+                    $currentHolder
+                    ?? $latest->newHousehold->english_name
+                    ?? $latest->newPublicStructure->english_name
+                    ?? $latest->household->english_name
+                    ?? $latest->publicstructure->english_name
+                    ?? ''
+                }}
+            </div>
 
             <div class="mb-2"><strong>Status:</strong><br>
                 <span class="badge bg-success">{{ $latest->status->english_name ?? '' }}</span>

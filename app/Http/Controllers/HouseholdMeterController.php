@@ -30,6 +30,7 @@ use App\Models\PublicStructureCategory;
 use App\Models\Region;
 use App\Models\HouseholdStatus;
 use App\Models\InstallationType;
+use App\Models\EnergySystemStatus;
 use App\Models\VendorUserName;
 use App\Exports\HouseholdMeters;
 use App\Helpers\SequenceHelper;
@@ -44,7 +45,7 @@ class HouseholdMeterController extends Controller
     // This method for generating the action buttons
     private function generateActionButtons($row)
     {
-        $viewButton = "<a type='button' class='viewHouseholdMeterUser' data-id='".$row->id."' data-bs-toggle='modal' data-bs-target='#viewEnergySharedUserModal' ><i class='fa-solid fa-eye text-info'></i></a>";
+        $viewButton = "<a type='button' class='viewHouseholdMeterUser' data-id='".$row->id."' data-bs-toggle='modal' data-bs-target='#energySharedUserModal' ><i class='fa-solid fa-eye text-info'></i></a>";
         $deleteButton = "<a type='button' class='deleteAllHouseholdMeterUser' data-id='".$row->id."'><i class='fa-solid fa-trash text-danger'></i></a>";
         
         if(Auth::guard('user')->user()->user_type_id == 1 || 
@@ -163,32 +164,113 @@ class HouseholdMeterController extends Controller
      */
     public function show($id)
     {
+
         $householdMeter = HouseholdMeter::findOrFail($id);
-        $mainUser = AllEnergyMeter::findOrFail($householdMeter->energy_user_id);
-        $user = Household::where('id', $mainUser->household_id)->first();
-        $sharedUser = Household::where('id', $householdMeter->household_id)->first();
-        $sharedPublic = PublicStructure::where('id', $householdMeter->public_structure_id)->first();
 
-        $community = Community::where('id', $user->community_id)->first();
-        $meter = MeterCase::where('id', $mainUser->meter_case_id)->first();
-        $systemType = EnergySystemType::where('id', $mainUser->energy_system_type_id)->first();
-        $system = EnergySystem::where('id', $mainUser->energy_system_id)->first();
-        $vendor = VendorUserName::where('id', $mainUser->vendor_username_id)->first();
-        $installationType = InstallationType::where('id', $mainUser->installation_type_id)->first();
+        $mainUser = AllEnergyMeter::findOrFail(
+            $householdMeter->energy_user_id
+        );
 
-        $response['user'] = $user;
-        $response['mainUser'] = $mainUser;
-        $response['sharedUser'] = $sharedUser;
-        $response['sharedPublic'] = $sharedPublic;
-        $response['householdMeters'] = $householdMeter;
-        $response['community'] = $community;
-        $response['meter'] = $meter;
-        $response['type'] = $systemType;
-        $response['system'] = $system;
-        $response['vendor'] = $vendor;
-        $response['installationType'] = $installationType;
+        $mainHousehold = null;
+        $mainPublic = null;
 
-        return response()->json($response);
+        if (!empty($mainUser->household_id)) {
+
+            $mainHousehold = Household::where(
+                'id',
+                $mainUser->household_id
+            )
+            ->where('is_archived', 0)
+            ->first();
+        }
+
+        if (!empty($mainUser->public_structure_id)) {
+
+            $mainPublic = PublicStructure::where(
+                'id',
+                $mainUser->public_structure_id
+            )
+            ->where('is_archived', 0)
+            ->first();
+        }
+
+        $sharedHousehold = null;
+        $sharedPublic = null;
+
+        if (!empty($householdMeter->household_id)) {
+
+            $sharedHousehold = Household::where(
+                'id',
+                $householdMeter->household_id
+            )
+            ->where('is_archived', 0)
+            ->first();
+        }
+
+        if (!empty($householdMeter->public_structure_id)) {
+
+            $sharedPublic = PublicStructure::where(
+                'id',
+                $householdMeter->public_structure_id
+            )
+            ->where('is_archived', 0)
+            ->first();
+        }
+
+        $community = Community::where(
+            'id',
+            $mainUser->community_id
+        )->first();
+
+        $meter = MeterCase::where(
+            'id',
+            $mainUser->meter_case_id
+        )->first();
+
+        $systemType = EnergySystemType::where(
+            'id',
+            $mainUser->energy_system_type_id
+        )->first();
+
+        $system = EnergySystem::where(
+            'id',
+            $mainUser->energy_system_id
+        )->first();
+
+        $vendor = VendorUserName::where(
+            'id',
+            $mainUser->vendor_username_id
+        )->first();
+
+        $installationType = InstallationType::where(
+            'id',
+            $mainUser->installation_type_id
+        )->first();
+
+        $systemStatus = [];
+        if($mainUser->energy_system_status_id) {
+            $systemStatus = EnergySystemStatus::where(
+                'id',
+                $mainUser->energy_system_status_id
+            )->first();
+            }
+
+        return response()->json([
+
+            'mainUser' => $mainUser,
+            'mainHousehold' => $mainHousehold,
+            'mainPublic' => $mainPublic,
+            'sharedUser' => $sharedHousehold,
+            'sharedPublic' => $sharedPublic,
+            'householdMeters' => $householdMeter,
+            'community' => $community,
+            'meter' => $meter,
+            'type' => $systemType,
+            'system' => $system,
+            'vendor' => $vendor,
+            'installationType' => $installationType,
+            'systemStatus' => $systemStatus
+        ]);
     }
 
     /**

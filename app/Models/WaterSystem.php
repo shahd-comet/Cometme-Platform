@@ -84,6 +84,14 @@ class WaterSystem extends Model
             'water_system_taps', 'water_system_id', 'water_tap_id')
         ->withPivot('id', 'tap_costs');
     }
+ 
+    public function electricals()
+    {
+        return $this->belongsToMany(
+            WaterElectrical::class, 
+            'water_system_electricals', 'water_system_id', 'water_electrical_id')
+        ->withPivot('id', 'electrical_costs');
+    }
 
     public function cables()
     {

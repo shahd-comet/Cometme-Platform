@@ -21,7 +21,7 @@ class AllInicdentTypeController extends Controller
      */
     public function index(Request $request)
     {	
-        $incidentTypes = Incident::whereNotIn('english_name', ['SWO', 'Theft'])->select("english_name", 
+        $incidentTypes = Incident::whereNotIn('english_name', ['SWO'])->select("english_name", 
             "arabic_name")->get();
 
         $data = collect([$incidentTypes])->flatten();

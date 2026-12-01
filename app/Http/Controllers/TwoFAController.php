@@ -1,1 +1,91 @@
-<?php  namespace App\Http\Controllers;  use Illuminate\Http\Request;use Session;use App\Models\UserCode;use Auth;class TwoFAController extends Controller{    /**     * Create a new controller instance.     *     * @return void     */public function __construct(){    $this->middleware('auth:user');}    /**     * Write code on Method     *     * @return response()      */    public function index()     {        if (Auth::guard('user')->user() != null) {            return view('auth.2fa');        } else return redirect('/');    }      /**     * Write code on Method     *     * @return response()     */    public function store(Request $request)    {        if (Auth::guard('user')->user() != null) {            $request->validate([                'code'=>'required',            ]);                  $find = UserCode::where('user_id', auth()->guard('user')->user()->id)                ->where('code', $request->code)                ->where('updated_at', '>=', now()->subMinutes(2))                ->first();                  if (!is_null($find)) {                    Session::put('user_2fa', auth()->guard('user')->user()->id);                return redirect()->route('home');            }                  return back()->with('error', 'You Entered Wrong Code.');        } else {            return view('errors.not-found');        }    }    /**     * Write code on Method     *     * @return response()     */public function resend(){    $user = Auth::guard('user')->user();    if (!$user) {        return redirect('/');    }    $user->generateCode();    return back()->with('success', 'We sent you code on your email.');}}
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\UserCode;
+use App\Services\EmployeeActivityLogger;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+class TwoFAController extends Controller
+{
+    public function __construct()
+    {
+        $this->middleware('auth:user');
+    }
+
+    public function index(Request $request)
+    {
+        $user = Auth::guard('user')->user();
+
+        if (
+            (string) $request->session()->get('user_2fa', '')
+            === (string) $user->id
+        ) {
+            return redirect()->route('home');
+        }
+
+        return view('auth.2fa');
+    }
+
+    public function store(
+        Request $request,
+        EmployeeActivityLogger $logger
+    ) {
+        $user = Auth::guard('user')->user();
+
+        // Avoid recording another login for an already verified session.
+        if (
+            (string) $request->session()->get('user_2fa', '')
+            === (string) $user->id
+        ) {
+            return redirect()->route('home');
+        }
+
+        $request->validate([
+            'code' => ['required', 'digits:4'],
+        ]);
+
+        $find = UserCode::where('user_id', $user->id)
+            ->where('code', $request->input('code'))
+            ->where('updated_at', '>=', now()->subMinutes(2))
+            ->first();
+
+        if (!$find) {
+            return back()->with(
+                'error',
+                'The verification code is incorrect or has expired.'
+            );
+        }
+
+        // Write the activity before marking this session as verified.
+        $logger->authentication($user, 'login');
+
+        // Consume the successful code.
+        $find->delete();
+
+        $request->session()->regenerate();
+        $request->session()->put('user_2fa', $user->id);
+
+        return redirect()->route('home');
+    }
+
+    public function resend(Request $request)
+    {
+        $user = Auth::guard('user')->user();
+
+        if (
+            (string) $request->session()->get('user_2fa', '')
+            === (string) $user->id
+        ) {
+            return redirect()->route('home');
+        }
+
+        $user->generateCode();
+
+        return back()->with(
+            'success',
+            'We sent you a code on your email.'
+        );
+    }
+}

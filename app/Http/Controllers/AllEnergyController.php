@@ -11,6 +11,8 @@ use DB;
 
 use Route;
 use App\Models\AllEnergyMeter;
+use App\Services\EnergyActivityContext;
+use App\Services\EnergyStatusPlanner;
 use App\Models\AllMissingMeter; 
 use App\Models\AllEnergyPurchaseMeter; 
 use App\Models\AllEnergyMeterHistoryCase; 
@@ -49,6 +51,11 @@ use App\Models\VendorUserName;
 use App\Models\EnergySystemCycle;
 use App\Models\RefrigeratorHolder;
 use App\Models\CometMeter;
+use App\Models\EnergySystemStatus;
+use App\Models\RefrigeratorModel;
+
+use App\Models\CameraCommunityDonor; 
+
 use App\Exports\EnergyHolder\AllEnergyExport;
 use App\Exports\EnergyHolder\CometMetresExport;
 use App\Exports\EnergyHolder\RefrigeratorExport;
@@ -68,211 +75,235 @@ use Excel;
 class AllEnergyController extends Controller
 {
 
-    public function getOtherValues() {
-        // $allEnergyDonors = AllEnergyMeterDonor::all();
+    public function getOtherValues()
+    {
+        return EnergyActivityContext::run('automatic', function () {
 
-        // foreach($allEnergyDonors as $allEnergyDonor) {
+            $energySystems = EnergySystem::where('is_archived', 0)
+                ->whereNotNull('energy_system_status_id')
+                ->pluck('energy_system_status_id', 'id')->all();
 
-        //     $allEnergyMeter = AllEnergyMeter::findOrFail($allEnergyDonor->all_energy_meter_id);
+            $meters = AllEnergyMeter::where('is_archived', 0)->get();
+            $links = HouseholdMeter::where('is_archived', 0)->get();
+            $plan = EnergyStatusPlanner::build(
+                $meters->map(function ($meter) { return $meter->getAttributes(); })->all(),
+                $energySystems,
+                $links->map(function ($link) { return $link->getAttributes(); })->all()
+            );
 
-        //     if($allEnergyMeter) {
+            // Persist only the final effective status, once per changed meter.
+            foreach ($meters as $meter) {
+                $meter->energy_system_status_id = $plan[$meter->id];
+                if ($meter->isDirty('energy_system_status_id')) {
+                    $meter->save();
+                }
+            }
 
-        //         $dupliatedDonors = AllEnergyMeterDonor::where("all_energy_meter_id", $allEnergyMeter->id)
-        //             ->where("community_id", $allEnergyMeter->community_id)
-        //             ->get();
+            // $allEnergyDonors = AllEnergyMeterDonor::all();
 
-        //         $uniqueDonors = [];
+            // foreach($allEnergyDonors as $allEnergyDonor) {
 
-        //         foreach ($dupliatedDonors as $dupliatedDonor) {
+            //     $allEnergyMeter = AllEnergyMeter::findOrFail($allEnergyDonor->all_energy_meter_id);
+
+            //     if($allEnergyMeter) {
+
+            //         $dupliatedDonors = AllEnergyMeterDonor::where("all_energy_meter_id", $allEnergyMeter->id)
+            //             ->where("community_id", $allEnergyMeter->community_id)
+            //             ->get();
+
+            //         $uniqueDonors = [];
+
+            //         foreach ($dupliatedDonors as $dupliatedDonor) {
                     
-        //             if (in_array($dupliatedDonor->donor_id, $uniqueDonors)) {
+            //             if (in_array($dupliatedDonor->donor_id, $uniqueDonors)) {
 
-        //                 $dupliatedDonor->delete();
-        //             } else {
+            //                 $dupliatedDonor->delete();
+            //             } else {
 
-        //                 $uniqueDonors[] = $dupliatedDonor->donor_id;
-        //             }
-        //         }
-        //         // $wrongEnergyDonors = AllEnergyMeterDonor::where("all_energy_meter_id", $allEnergyMeter->id)
-        //         //     ->where("community_id", "!=", $allEnergyMeter->community_id)
-        //         //     ->get();
-        //         // foreach($wrongEnergyDonors as $wrongEnergyDonor) {
+            //                 $uniqueDonors[] = $dupliatedDonor->donor_id;
+            //             }
+            //         }
+            //         // $wrongEnergyDonors = AllEnergyMeterDonor::where("all_energy_meter_id", $allEnergyMeter->id)
+            //         //     ->where("community_id", "!=", $allEnergyMeter->community_id)
+            //         //     ->get();
+            //         // foreach($wrongEnergyDonors as $wrongEnergyDonor) {
 
-        //         //     $wrongEnergyDonor->delete();
-        //         // }
-        //     }
-        // }
+            //         //     $wrongEnergyDonor->delete();
+            //         // }
+            //     }
+            // }
 
-        // $allEnergyMeters = AllEnergyMeter::where('is_archived', 0)
-        //     ->whereNotNull('household_id')
-        //     ->where('community_id', 187) // 179
-        //     ->get();
+            // $allEnergyMeters = AllEnergyMeter::where('is_archived', 0)
+            //     ->whereNotNull('household_id')
+            //     ->where('community_id', 187) // 179
+            //     ->get();
 
-        // foreach($allEnergyMeters as $allEnergyMeter) {
+            // foreach($allEnergyMeters as $allEnergyMeter) {
 
-        //     $allEnergyMeter->energy_system_cycle_id = 1;
-        //     $allEnergyMeter->save();
+            //     $allEnergyMeter->energy_system_cycle_id = 1;
+            //     $allEnergyMeter->save();
 
-        //     $household = Household::where('id', $allEnergyMeter->household_id)->first();
+            //     $household = Household::where('id', $allEnergyMeter->household_id)->first();
 
-        //     if($household) {
+            //     if($household) {
 
-        //         $household->energy_system_cycle_id = 1;
-        //         $household->save();
-        //     }
-        // }
+            //         $household->energy_system_cycle_id = 1;
+            //         $household->save();
+            //     }
+            // }
 
-      //  /* Comparasion between platform and vending software
-        // $allEnergyMeters = AllEnergyMeter::where("is_archived", 0)->get();
-        // $allVendingMeters = AllEnergyVendingMeter::get();
+          //  /* Comparasion between platform and vending software
+            // $allEnergyMeters = AllEnergyMeter::where("is_archived", 0)->get();
+            // $allVendingMeters = AllEnergyVendingMeter::get();
 
-        // foreach($allEnergyMeters as $allEnergyMeter) {
+            // foreach($allEnergyMeters as $allEnergyMeter) {
 
-        //     foreach($allVendingMeters as $allVendingMeter)  {
+            //     foreach($allVendingMeters as $allVendingMeter)  {
 
                 
-        //         if($allEnergyMeter->meter_number == $allVendingMeter->meter_number) {
+            //         if($allEnergyMeter->meter_number == $allVendingMeter->meter_number) {
 
-        //             // $allVendingMeter->community_id = $allEnergyMeter->community_id;
+            //             // $allVendingMeter->community_id = $allEnergyMeter->community_id;
 
-        //             if($allEnergyMeter->household_id) {
+            //             if($allEnergyMeter->household_id) {
 
-        //                 $allVendingMeter->household_id = $allEnergyMeter->household_id;
-        //             }
-        //             if($allEnergyMeter->public_structure_id) {
+            //                 $allVendingMeter->household_id = $allEnergyMeter->household_id;
+            //             }
+            //             if($allEnergyMeter->public_structure_id) {
 
-        //                 $allVendingMeter->public_structure_id = $allEnergyMeter->public_structure_id;
-        //             }
+            //                 $allVendingMeter->public_structure_id = $allEnergyMeter->public_structure_id;
+            //             }
 
-        //             $allVendingMeter->save();
+            //             $allVendingMeter->save();
 
-        //             // $allEnergyMeter->last_purchase_date = $allVendingMeter->last_purchase_date;
-        //             // $allEnergyMeter->meter_case_id = $allVendingMeter->meter_case_id;
-        //             // $allEnergyMeter->meter_notes = $allVendingMeter->notes;
-        //             // $allEnergyMeter->save();
+            //             // $allEnergyMeter->last_purchase_date = $allVendingMeter->last_purchase_date;
+            //             // $allEnergyMeter->meter_case_id = $allVendingMeter->meter_case_id;
+            //             // $allEnergyMeter->meter_notes = $allVendingMeter->notes;
+            //             // $allEnergyMeter->save();
 
-        //         }
-        //     }
-        // }
-       // End comparasion*/
+            //         }
+            //     }
+            // }
+           // End comparasion*/
 
-        // $allMeters = AllEnergyMeter::get();
-        // $allDuplicatedMeters = DB::table('all_energy_meters')
-        //     ->select('meter_number', DB::raw('COUNT(*) as `count`'))
-        //     ->groupBy('meter_number', )
-        //     ->havingRaw('COUNT(*) > 1')
-        //     ->get();
+            // $allMeters = AllEnergyMeter::get();
+            // $allDuplicatedMeters = DB::table('all_energy_meters')
+            //     ->select('meter_number', DB::raw('COUNT(*) as `count`'))
+            //     ->groupBy('meter_number', )
+            //     ->havingRaw('COUNT(*) > 1')
+            //     ->get();
 
-        // die($allDuplicatedMeters);
+            // die($allDuplicatedMeters);
 
-        // $allUsers = AllEnergyMeter::where("installation_type_id", 2)->get();
+            // $allUsers = AllEnergyMeter::where("installation_type_id", 2)->get();
         
 
-        // foreach($allUsers as $allUser) {
+            // foreach($allUsers as $allUser) {
 
-        //     $sharedUser = HouseholdMeter::where('household_id', $allUser->household_id)->first();
+            //     $sharedUser = HouseholdMeter::where('household_id', $allUser->household_id)->first();
             
-        //     if($sharedUser) {
+            //     if($sharedUser) {
 
-        //         $sharedEnergy = AllEnergyMeter::where("household_id", $sharedUser)->first();
-        //         $sharedEnergy->installation_type_id = 2;
-        //         $sharedEnergy->save();
-        //     }
-        // }
+            //         $sharedEnergy = AllEnergyMeter::where("household_id", $sharedUser)->first();
+            //         $sharedEnergy->installation_type_id = 2;
+            //         $sharedEnergy->save();
+            //     }
+            // }
 
 
-        // $subUsers = AllEnergyMeter::where("is_main", "No")->get();
+            // $subUsers = AllEnergyMeter::where("is_main", "No")->get();
         
-        // foreach($subUsers as $subUser) {
+            // foreach($subUsers as $subUser) {
 
-        //     $mainUser = HouseholdMeter::where('household_id', $subUser->household_id)->first();
+            //     $mainUser = HouseholdMeter::where('household_id', $subUser->household_id)->first();
             
-        //     $energyUser = AllEnergyMeter::where('id', $mainUser->energy_user_id)->first();
+            //     $energyUser = AllEnergyMeter::where('id', $mainUser->energy_user_id)->first();
             
-        //     $subUser->installation_type_id = $energyUser->installation_type_id;
-        //     $subUser->save();
-        // }
+            //     $subUser->installation_type_id = $energyUser->installation_type_id;
+            //     $subUser->save();
+            // }
 
-        // $energyUsers = AllEnergyMeter::where("energy_system_type_id", 2)->get();
+            // $energyUsers = AllEnergyMeter::where("energy_system_type_id", 2)->get();
 
-        // foreach($energyUsers as $energyUser) {
+            // foreach($energyUsers as $energyUser) {
 
-        //     $energyUser->ground_connected = "No";
-        //     $energyUser->save();
-        // }
+            //     $energyUser->ground_connected = "No";
+            //     $energyUser->save();
+            // }
 
-        // $energyUsers = AllEnergyMeter::where("energy_system_type_id", 1)
-        //     ->orWhere("energy_system_type_id", 3)
-        //     ->orWhere("energy_system_type_id", 4)
-        //     ->get();
+            // $energyUsers = AllEnergyMeter::where("energy_system_type_id", 1)
+            //     ->orWhere("energy_system_type_id", 3)
+            //     ->orWhere("energy_system_type_id", 4)
+            //     ->get();
 
-        // foreach($energyUsers as $energyUser) {
+            // foreach($energyUsers as $energyUser) {
 
-        //     $energyUser->ground_connected = "Yes";
-        //     $energyUser->save();
-        // }
+            //     $energyUser->ground_connected = "Yes";
+            //     $energyUser->save();
+            // }
 
-        // add the donors for users if it's exist in community-donors 
-        $missingUserEnergDonors = DB::table('all_energy_meters')
-            ->join('communities', 'all_energy_meters.community_id', 'communities.id')
-            ->join('energy_systems', 'all_energy_meters.energy_system_id', 'energy_systems.id')
-            ->leftJoin('energy_system_types', 'all_energy_meters.energy_system_type_id', 
-                'energy_system_types.id')
-            ->leftJoin('all_energy_meter_donors', 'all_energy_meters.id', 
-                'all_energy_meter_donors.all_energy_meter_id')
-            ->join('households', 'households.id', 'all_energy_meters.household_id')
-            ->join('household_statuses', 'households.household_status_id', 'household_statuses.id')
-            ->whereNull('all_energy_meter_donors.all_energy_meter_id')
-            ->where('all_energy_meters.energy_system_id', '!=', 100)
-            ->select(
-                'communities.english_name as community', 'all_energy_meters.meter_number',
-                'households.english_name as household_name', 'household_statuses.status',
-                'energy_systems.name as energy_name', 'energy_system_types.name as type',
-                'households.id as id', 'all_energy_meters.id as all_energy_meter_id',
-                'communities.id as community_id'
-                )
-            ->get();
+            // add the donors for users if it's exist in community-donors 
+            $missingUserEnergDonors = DB::table('all_energy_meters')
+                ->join('communities', 'all_energy_meters.community_id', 'communities.id')
+                ->join('energy_systems', 'all_energy_meters.energy_system_id', 'energy_systems.id')
+                ->leftJoin('energy_system_types', 'all_energy_meters.energy_system_type_id', 
+                    'energy_system_types.id')
+                ->leftJoin('all_energy_meter_donors', 'all_energy_meters.id', 
+                    'all_energy_meter_donors.all_energy_meter_id')
+                ->join('households', 'households.id', 'all_energy_meters.household_id')
+                ->join('household_statuses', 'households.household_status_id', 'household_statuses.id')
+                ->whereNull('all_energy_meter_donors.all_energy_meter_id')
+                ->where('all_energy_meters.energy_system_id', '!=', 100)
+                ->select(
+                    'communities.english_name as community', 'all_energy_meters.meter_number',
+                    'households.english_name as household_name', 'household_statuses.status',
+                    'energy_systems.name as energy_name', 'energy_system_types.name as type',
+                    'households.id as id', 'all_energy_meters.id as all_energy_meter_id',
+                    'communities.id as community_id'
+                    )
+                ->get();
 
-        if(count($missingUserEnergDonors) > 0) {
+            if(count($missingUserEnergDonors) > 0) {
 
-            foreach($missingUserEnergDonors as $missingUserEnergDonor) {
+                foreach($missingUserEnergDonors as $missingUserEnergDonor) {
 
-                $compoundHousehold = CompoundHousehold::where('household_id', $missingUserEnergDonor->id)->first();
-                if($compoundHousehold) {
+                    $compoundHousehold = CompoundHousehold::where('household_id', $missingUserEnergDonor->id)->first();
+                    if($compoundHousehold) {
 
-                    $compoundDonors = CommunityDonor::where('compound_id', $compoundHousehold->compound_id)
+                        $compoundDonors = CommunityDonor::where('compound_id', $compoundHousehold->compound_id)
+                            ->where('service_id', 1)
+                            ->get();
+
+                        if($compoundDonors) {
+
+                            foreach($compoundDonors as $compoundDonor) {
+                                
+                                $newAllEnergyCompoundMeterDonor = new AllEnergyMeterDonor();
+                                $newAllEnergyCompoundMeterDonor->compound_id = $compoundDonor->compound_id;
+                                $newAllEnergyCompoundMeterDonor->all_energy_meter_id = $missingUserEnergDonor->all_energy_meter_id;
+                                $newAllEnergyCompoundMeterDonor->donor_id = $compoundDonor->donor_id;
+                                $newAllEnergyCompoundMeterDonor->save();
+                            }
+                        }
+                    }
+                    $communityDonors = CommunityDonor::where('community_id', $missingUserEnergDonor->community_id)
                         ->where('service_id', 1)
                         ->get();
 
-                    if($compoundDonors) {
+                    if($communityDonors) {
 
-                        foreach($compoundDonors as $compoundDonor) {
+                        foreach($communityDonors as $communityDonor) {
                                 
-                            $newAllEnergyCompoundMeterDonor = new AllEnergyMeterDonor();
-                            $newAllEnergyCompoundMeterDonor->compound_id = $compoundDonor->compound_id;
-                            $newAllEnergyCompoundMeterDonor->all_energy_meter_id = $missingUserEnergDonor->all_energy_meter_id;
-                            $newAllEnergyCompoundMeterDonor->donor_id = $compoundDonor->donor_id;
-                            $newAllEnergyCompoundMeterDonor->save();
+                            $newAllEnergyCommunityMeterDonor = new AllEnergyMeterDonor();
+                            $newAllEnergyCommunityMeterDonor->community_id = $communityDonor->community_id;
+                            $newAllEnergyCommunityMeterDonor->all_energy_meter_id = $missingUserEnergDonor->all_energy_meter_id;
+                            $newAllEnergyCommunityMeterDonor->donor_id = $communityDonor->donor_id;
+                            $newAllEnergyCommunityMeterDonor->save();
                         }
-                    }
+                    } 
                 }
-                $communityDonors = CommunityDonor::where('community_id', $missingUserEnergDonor->community_id)
-                    ->where('service_id', 1)
-                    ->get();
-
-                if($communityDonors) {
-
-                    foreach($communityDonors as $communityDonor) {
-                                
-                        $newAllEnergyCommunityMeterDonor = new AllEnergyMeterDonor();
-                        $newAllEnergyCommunityMeterDonor->community_id = $communityDonor->community_id;
-                        $newAllEnergyCommunityMeterDonor->all_energy_meter_id = $missingUserEnergDonor->all_energy_meter_id;
-                        $newAllEnergyCommunityMeterDonor->donor_id = $communityDonor->donor_id;
-                        $newAllEnergyCommunityMeterDonor->save();
-                    }
-                } 
             }
-        }
+            });
     }
 
     // This method for generating the action buttons
@@ -288,7 +319,9 @@ class AllEnergyController extends Controller
             Auth::guard('user')->user()->user_type_id == 4 ||
             Auth::guard('user')->user()->user_type_id == 7 ||
             Auth::guard('user')->user()->user_type_id == 12 ||
-            Auth::guard('user')->user()->role_id == 21) 
+            Auth::guard('user')->user()->role_id == 21||
+                
+                Auth::guard('user')->user()->user_role_type_id == 8) 
         {
                 
             return $viewButton." ". $updateButton." ".$deleteButton;
@@ -354,7 +387,7 @@ class AllEnergyController extends Controller
      */
     public function index(Request $request)
     {
-        $this->getOtherValues();
+        // $this->getOtherValues(); 
 
         $communityFilter = $request->input('community_filter');
         $typeFilter = $request->input('type_filter');
@@ -366,113 +399,481 @@ class AllEnergyController extends Controller
         $cycleFilter = $request->input('cycle_filter');
 
         if (Auth::guard('user')->user() != null) {
-
+ 
             if ($request->ajax()) {
 
-                $data = DB::table('all_energy_meters')
-                    ->join('communities', 'all_energy_meters.community_id', 'communities.id')
+                $mainData = DB::table('all_energy_meters')
+                    ->join(
+                        'communities',
+                        'all_energy_meters.community_id',
+                        '=',
+                        'communities.id'
+                    )
                     ->leftJoin('households', function ($join) {
-                        $join->on('all_energy_meters.household_id', 'households.id')
-                            ->where('households.is_archived', 0);
+                        $join->on(
+                            'all_energy_meters.household_id',
+                            '=',
+                            'households.id'
+                        )->where('households.is_archived', 0);
                     })
                     ->leftJoin('public_structures', function ($join) {
-                        $join->on('all_energy_meters.public_structure_id', 'public_structures.id')
-                            ->where('public_structures.is_archived', 0);
+                        $join->on(
+                            'all_energy_meters.public_structure_id',
+                            '=',
+                            'public_structures.id'
+                        )->where('public_structures.is_archived', 0);
                     })
-
-                    ->join('energy_systems', 'all_energy_meters.energy_system_id', 'energy_systems.id')
-                    ->join('energy_system_types', 'all_energy_meters.energy_system_type_id', 'energy_system_types.id')
-                    ->join('meter_cases', 'all_energy_meters.meter_case_id', 'meter_cases.id')
-                    ->leftJoin('household_meters', 'household_meters.energy_user_id', 'all_energy_meters.id')
-                    ->leftJoin('households as shared_households', function ($join) {
-                        $join->on('shared_households.id', '=', 'household_meters.household_id')
-                            ->where('shared_households.is_archived', 0);
-                    })
-
-                    ->leftJoin('public_structures as shared_publics', function ($join) {
-                        $join->on('shared_publics.id', '=', 'household_meters.public_structure_id')
-                            ->where('shared_publics.is_archived', 0);
-                    })
+                    ->join(
+                        'energy_systems',
+                        'all_energy_meters.energy_system_id',
+                        '=',
+                        'energy_systems.id'
+                    )
+                    ->join(
+                        'energy_system_types',
+                        'all_energy_meters.energy_system_type_id',
+                        '=',
+                        'energy_system_types.id'
+                    )
+                    ->join(
+                        'meter_cases',
+                        'all_energy_meters.meter_case_id',
+                        '=',
+                        'meter_cases.id'
+                    )
                     ->where('all_energy_meters.is_archived', 0)
                     ->where(function ($q) {
                         $q->whereNotNull('all_energy_meters.meter_number')
                             ->orWhere('all_energy_meters.meter_number', 0);
-                    });
-                
-                $data->when($regionFilter, fn($q) => $q->where('communities.region_id', $regionFilter))
-                    ->when($communityFilter, fn($q) => $q->where('communities.id', $communityFilter))
-                    ->when($typeFilter, fn($q) => $q->where('all_energy_meters.installation_type_id', $typeFilter))
-                    ->when($energyTypeFilter, fn($q) => $q->where('energy_system_types.id', $energyTypeFilter))
-                    ->when($meterFilter, fn($q) => $q->where('meter_cases.id', $meterFilter))
-                    ->when($cycleFilter, fn($q) => $q->where('all_energy_meters.energy_system_cycle_id', $cycleFilter))
-                    ->when($yearFilter, fn($q) => $q->where('all_energy_meters.installation_date', $yearFilter))
-                    ->when($dateFilter, fn($q) => $q->where('all_energy_meters.installation_date', '>=', $dateFilter));
-
-                $search = $request->input('search.value'); 
-
-                if (!empty($search)) {
-                    $data->where(function ($w) use ($search) {
-                        $w->where('communities.english_name', 'LIKE', "%$search%")
-                        ->orWhere('households.english_name', 'LIKE', "%$search%")
-                        ->orWhere('households.arabic_name', 'LIKE', "%$search%")
-                        ->orWhere('public_structures.english_name', 'LIKE', "%$search%")
-                        ->orWhere('public_structures.arabic_name', 'LIKE', "%$search%")
-                        ->orWhere('shared_households.english_name', 'LIKE', "%$search%")
-                        ->orWhere('shared_publics.english_name', 'LIKE', "%$search%")
-                        ->orWhere('energy_systems.name', 'LIKE', "%$search%")
-                        ->orWhere('energy_system_types.name', 'LIKE', "%$search%")
-                        ->orWhere('all_energy_meters.meter_number', 'LIKE', "%$search%");
-                    });
-                }
-
-                $totalRecords = DB::table('all_energy_meters')
-                    ->leftJoin('households', function ($join) {
-                        $join->on('all_energy_meters.household_id', 'households.id')
-                            ->where('households.is_archived', 0);
                     })
-                    ->leftJoin('public_structures', function ($join) {
-                        $join->on('all_energy_meters.public_structure_id', 'public_structures.id')
-                            ->where('public_structures.is_archived', 0);
+                    ->select(
+                        'all_energy_meters.id as id', DB::raw('NULL as shared_id'),
+                        'all_energy_meters.meter_number',
+                        'all_energy_meters.meter_active',
+                        'all_energy_meters.created_at',
+                        'all_energy_meters.updated_at',
+                        'communities.english_name as community_name',
+                        DB::raw('
+                            IFNULL(
+                                households.english_name,
+                                public_structures.english_name
+                            ) as holder
+                        '),
+                        DB::raw('
+                            IFNULL(
+                                households.english_name,
+                                public_structures.english_name
+                            ) as main_holder
+                        '),
+                        'energy_systems.name as energy_name',
+                        'energy_system_types.name as energy_type_name',
+                        'meter_cases.meter_case_name_english',
+                        DB::raw("'Main' as main_shared"),
+                        DB::raw("'action' as action")
+                    );
+
+                $sharedData = DB::table('all_energy_meters')
+                    ->join(
+                        'household_meters',
+                        'household_meters.energy_user_id',
+                        '=',
+                        'all_energy_meters.id'
+                    )
+                    ->join(
+                        'communities',
+                        'all_energy_meters.community_id',
+                        '=',
+                        'communities.id'
+                    )
+                    ->leftJoin('households as main_households', function ($join) {
+                        $join->on(
+                            'all_energy_meters.household_id',
+                            '=',
+                            'main_households.id'
+                        )->where('main_households.is_archived', 0);
                     })
-                    ->where("all_energy_meters.is_archived", 0)
+                    ->leftJoin('public_structures as main_publics', function ($join) {
+                        $join->on(
+                            'all_energy_meters.public_structure_id',
+                            '=',
+                            'main_publics.id'
+                        )->where('main_publics.is_archived', 0);
+                    })
+                    ->leftJoin('households as shared_households', function ($join) {
+                        $join->on(
+                            'shared_households.id',
+                            '=',
+                            'household_meters.household_id'
+                        )->where('shared_households.is_archived', 0);
+                    })
+                    ->leftJoin('public_structures as shared_publics', function ($join) {
+                        $join->on(
+                            'shared_publics.id',
+                            '=',
+                            'household_meters.public_structure_id'
+                        )->where('shared_publics.is_archived', 0);
+                    })
+                    ->join(
+                        'energy_systems',
+                        'all_energy_meters.energy_system_id',
+                        '=',
+                        'energy_systems.id'
+                    )
+                    ->join(
+                        'energy_system_types',
+                        'all_energy_meters.energy_system_type_id',
+                        '=',
+                        'energy_system_types.id'
+                    )
+                    ->join(
+                        'meter_cases',
+                        'all_energy_meters.meter_case_id',
+                        '=',
+                        'meter_cases.id'
+                    )
+                    ->where('all_energy_meters.is_archived', 0)
+                    ->where('household_meters.is_archived', 0)
+
                     ->where(function ($q) {
                         $q->whereNotNull('all_energy_meters.meter_number')
                             ->orWhere('all_energy_meters.meter_number', 0);
-                        })
-                    ->distinct('all_energy_meters.id')
+                    })
+                    ->where(function ($q) {
+                        $q->whereNotNull('shared_households.id')
+                            ->orWhereNotNull('shared_publics.id');
+                    })
+                    ->select(
+                        'all_energy_meters.id as id', 'household_meters.id as shared_id',
+                        'all_energy_meters.meter_number',
+                        'all_energy_meters.meter_active',
+                        'all_energy_meters.created_at',
+                        'all_energy_meters.updated_at',
+                        'communities.english_name as community_name',
+                        DB::raw('
+                            IFNULL(
+                                shared_households.english_name,
+                                shared_publics.english_name
+                            ) as holder
+                        '),
+                        DB::raw('
+                            IFNULL(
+                                main_households.english_name,
+                                main_publics.english_name
+                            ) as main_holder
+                        '),
+                        'energy_systems.name as energy_name',
+                        'energy_system_types.name as energy_type_name',
+                        'meter_cases.meter_case_name_english',
+                        DB::raw("'Shared' as main_shared"),
+                        DB::raw("'action' as action")
+                    );
+
+                // Region
+                if ($regionFilter) {
+
+                    $mainData->where('communities.region_id', $regionFilter);
+                    $sharedData->where('communities.region_id', $regionFilter);
+                }
+
+                // Community
+                if ($communityFilter) {
+
+                    $mainData->where('communities.id', $communityFilter);
+                    $sharedData->where('communities.id', $communityFilter);
+                }
+
+
+                // Installation type
+                if ($typeFilter) {
+
+                    $mainData->where('all_energy_meters.installation_type_id', $typeFilter);
+                    $sharedData->where('all_energy_meters.installation_type_id', $typeFilter);
+                }
+
+                // Energy type
+                if ($energyTypeFilter) {
+
+                    $mainData->where('energy_system_types.id', $energyTypeFilter);
+                    $sharedData->where('energy_system_types.id', $energyTypeFilter);
+                }
+
+                // Meter case
+                if ($meterFilter) {
+
+                    $mainData->where('meter_cases.id', $meterFilter);
+                    $sharedData->where('meter_cases.id', $meterFilter);
+                }
+
+                // Cycle
+                if ($cycleFilter) {
+
+                    $mainData->where('all_energy_meters.energy_system_cycle_id', $cycleFilter);
+                    $sharedData->where('all_energy_meters.energy_system_cycle_id', $cycleFilter);
+                }
+
+                // Year
+                if ($yearFilter) {
+
+                    $mainData->where('all_energy_meters.installation_date', $yearFilter);
+                    $sharedData->where('all_energy_meters.installation_date', $yearFilter);
+                }
+
+                // Date from
+                if ($dateFilter) {
+
+                    $mainData->where('all_energy_meters.installation_date', '>=', $dateFilter);
+                    $sharedData->where('all_energy_meters.installation_date', '>=', $dateFilter);
+                }
+
+                $totalMainData = clone $mainData;
+                $totalSharedData = clone $sharedData;
+
+                $totalUnion = $totalMainData->unionAll($totalSharedData);
+
+                $recordsTotal = DB::query()
+                    ->fromSub(
+                        $totalUnion,
+                        'meter_rows'
+                    )
                     ->count();
 
-                $filteredRecords = (clone $data)->count();
+                $search = trim(
+                    $request->input('search.value', '')
+                );
 
-                $data = $data->select(
-                    'all_energy_meters.meter_number', 'all_energy_meters.meter_active',
-                    'all_energy_meters.id as id', 'all_energy_meters.created_at as created_at', 
-                    'all_energy_meters.updated_at as updated_at', 
-                    'communities.english_name as community_name',
-                    DB::raw('IFNULL(households.english_name, public_structures.english_name) 
-                        as holder'),
-                    'energy_systems.name as energy_name', 
-                    'energy_system_types.name as energy_type_name',
-                    'meter_cases.meter_case_name_english',
-                    DB::raw("'action' AS action")
+                if ($search !== '') {
+
+                    if (strtolower($search) === 'shared') {
+
+                        $mainData->whereRaw('1 = 0');
+                    }
+
+                    elseif (strtolower($search) === 'main') {
+
+                        $sharedData->whereRaw('1 = 0');
+                    }
+
+                    else {
+
+                        $mainData->where(function ($q) use ($search) {
+
+                            $q->where(
+                                'communities.english_name',
+                                'LIKE',
+                                "%{$search}%"
+                            )
+
+                            ->orWhere(
+                                'households.english_name',
+                                'LIKE',
+                                "%{$search}%"
+                            )
+
+                            ->orWhere(
+                                'households.arabic_name',
+                                'LIKE',
+                                "%{$search}%"
+                            )
+
+                            ->orWhere(
+                                'public_structures.english_name',
+                                'LIKE',
+                                "%{$search}%"
+                            )
+
+                            ->orWhere(
+                                'public_structures.arabic_name',
+                                'LIKE',
+                                "%{$search}%"
+                            )
+
+                            ->orWhere(
+                                'energy_systems.name',
+                                'LIKE',
+                                "%{$search}%"
+                            )
+
+                            ->orWhere(
+                                'energy_system_types.name',
+                                'LIKE',
+                                "%{$search}%"
+                            )
+
+                            ->orWhere(
+                                'meter_cases.meter_case_name_english',
+                                'LIKE',
+                                "%{$search}%"
+                            )
+
+                            ->orWhere(
+                                'all_energy_meters.meter_number',
+                                'LIKE',
+                                "%{$search}%"
+                            );
+                        });
+
+
+                        $sharedData->where(function ($q) use ($search) {
+
+                            $q->where(
+                                'communities.english_name',
+                                'LIKE',
+                                "%{$search}%"
+                            )
+
+                            // Shared holder
+                            ->orWhere(
+                                'shared_households.english_name',
+                                'LIKE',
+                                "%{$search}%"
+                            )
+
+                            ->orWhere(
+                                'shared_households.arabic_name',
+                                'LIKE',
+                                "%{$search}%"
+                            )
+
+                            ->orWhere(
+                                'shared_publics.english_name',
+                                'LIKE',
+                                "%{$search}%"
+                            )
+
+                            ->orWhere(
+                                'shared_publics.arabic_name',
+                                'LIKE',
+                                "%{$search}%"
+                            )
+
+                            // Main holder
+                            ->orWhere(
+                                'main_households.english_name',
+                                'LIKE',
+                                "%{$search}%"
+                            )
+
+                            ->orWhere(
+                                'main_households.arabic_name',
+                                'LIKE',
+                                "%{$search}%"
+                            )
+
+                            ->orWhere(
+                                'main_publics.english_name',
+                                'LIKE',
+                                "%{$search}%"
+                            )
+
+                            ->orWhere(
+                                'main_publics.arabic_name',
+                                'LIKE',
+                                "%{$search}%"
+                            )
+
+                            ->orWhere(
+                                'energy_systems.name',
+                                'LIKE',
+                                "%{$search}%"
+                            )
+
+                            ->orWhere(
+                                'energy_system_types.name',
+                                'LIKE',
+                                "%{$search}%"
+                            )
+
+                            ->orWhere(
+                                'meter_cases.meter_case_name_english',
+                                'LIKE',
+                                "%{$search}%"
+                            )
+
+                            ->orWhere(
+                                'all_energy_meters.meter_number',
+                                'LIKE',
+                                "%{$search}%"
+                            );
+                        });
+                    }
+                }
+
+                $filteredMainData = clone $mainData;
+                $filteredSharedData = clone $sharedData;
+
+                $filteredUnion = $filteredMainData->unionAll(
+                    $filteredSharedData
+                );
+
+                $filteredData = DB::query()
+                    ->fromSub(
+                        $filteredUnion,
+                        'meter_rows'
+                    );
+
+
+                $filteredRecords = (clone $filteredData)->count();
+
+                $data = $filteredData
+
+                    ->select(
+                        'id',
+                        'shared_id',
+                        'meter_number',
+                        'meter_active',
+                        'created_at',
+                        'updated_at',
+                        'community_name',
+                        'holder',
+                        'main_holder',
+                        'energy_name',
+                        'energy_type_name',
+                        'meter_case_name_english',
+                        'main_shared'
                     )
-                    ->distinct('all_energy_meters.id')
-                    ->latest()
-                    ->skip($request->start)->take($request->length)
+                    ->orderByDesc('created_at')
+                    ->orderByRaw("
+                        CASE
+                            WHEN main_shared = 'Main' THEN 0
+                            ELSE 1
+                        END
+                    ")
+
+                    ->skip($request->start)
+                    ->take($request->length)
+
                     ->get();
 
 
                 foreach ($data as $row) {
 
-                    $row->action = $this->generateActionButtons($row); // Add the action buttons
+                    if ($row->main_shared === 'Main') {
+
+                        $row->action = $this->generateActionButtons($row);
+
+                    } else {
+
+                        $row->action = '
+                            <button
+                                type="button"
+                                class="btn btn-sm btn-info viewHouseholdMeterUser"
+                                data-bs-toggle="modal" data-bs-target="#energySharedUserModal"
+                                data-id="' . $row->shared_id . '"
+                                title="View shared holder details"
+                            >
+                                <i class="fas fa-eye"></i>
+                                View
+                            </button>
+                        ';
+                    }
                 }
 
                 return response()->json([
-                    "draw" => $request->draw,  // DataTables draw count
-                    "recordsTotal" => $totalRecords,
-                    "recordsFiltered" => $filteredRecords,
-                    "data" => $data
-                ]); 
+                    'draw'            => intval($request->draw),
+                    'recordsTotal'    => $recordsTotal,
+                    'recordsFiltered' => $filteredRecords,
+                    'data'            => $data
+                ]);
             }
     
             $data = DB::table('all_energy_meters')
@@ -524,9 +925,11 @@ class AllEnergyController extends Controller
                 ->where('meter_number', '!=', 0)
                 ->count();
 
+            $refrigeratorModels = RefrigeratorModel::all();
+
             return view('users.energy.index', compact('communities', 'energySystemTypes', 
                 'meterCases', 'installationTypes', 'regions', 'totalMeters', 'totalHouseholdMeters',
-                'totalHouseholdPublicMeters', 'cycleYears', 'energySystems'))
+                'totalHouseholdPublicMeters', 'cycleYears', 'energySystems', 'refrigeratorModels'))
                 ->with('energy_users', json_encode($array)
             );
         } else {
@@ -588,7 +991,7 @@ class AllEnergyController extends Controller
     public function edit($id)
     {
         $energyUser = AllEnergyMeter::findOrFail($id);
-        // die($energyUser);
+        
         $energyDonors = AllEnergyMeterDonor::where("all_energy_meter_id", $id)
             ->where("is_archived", 0)
             ->get();
@@ -611,8 +1014,15 @@ class AllEnergyController extends Controller
             ->get();
         
         $energySystems = EnergySystem::where('is_archived', 0)->get();
-        
-        $household = Household::findOrFail($energyUser->household_id);
+        $household = null;
+        $displacedHousehold = null;
+
+        if ($energyUser->household_id) {
+            $household = Household::findOrFail($energyUser->household_id);
+
+            $displacedHousehold = DisplacedHousehold::where('household_id', $energyUser->household_id)
+                ->first();
+        }
         $meterCases = MeterCase::where('is_archived', 0)->get();
         $vendor = VendorUserName::where('id', $energyUser->vendor_username_id)->first();
         $donors = Donor::where('is_archived', 0)->get();
@@ -655,12 +1065,16 @@ class AllEnergyController extends Controller
                 ->pluck('english_name', 'id')
                 ->toArray();
         }
+            
+        $energyStatuses = EnergySystemStatus::where('is_archived', 0)
+            ->orderBy('name', 'ASC')
+            ->get();
 
-        return view('users.energy.not_active.edit_energy', compact('household', 'communities',
+        return view('users.energy.not_active.edit_energy', compact('household', 'displacedHousehold', 'communities',
             'meterCases', 'energyUser', 'communityVendors', 'vendor', 'energySystems', 'electricityPhases',
             'energyDonors', 'donors', 'installationTypes', 'energyCycles', 'electricityCollectionBoxes',
             'allEnergyMeterPhase', 'moreDonors', 'energySystemTypes', 'sharedHouseholdIds', 'sharedHouseholdMap',
-            'energyNewDonors', 'moreNewDonors'));
+            'energyNewDonors', 'moreNewDonors', 'energyStatuses'));
     }
 
     /**
@@ -737,7 +1151,11 @@ class AllEnergyController extends Controller
      */
     public function update(Request $request, $id)
     {
-        $energyUser = AllEnergyMeter::find($id);
+        $request->validate([
+            'reconnection_date' => ['nullable', 'date'],
+        ]);
+
+        $energyUser = AllEnergyMeter::findOrFail($id);
 
         $oldMeterCase = $energyUser->meter_case_id;
         // capture previous energy system type so we can detect changes to FBS (type id 2)
@@ -756,32 +1174,49 @@ class AllEnergyController extends Controller
                     $householdUser->save();
                 }
             }
+        } 
+        if($request->energy_system_status_id) {
+
+            $energyUser->energy_system_status_id = $request->energy_system_status_id;
         }
 
-        if($energyUser->household_id) {
+        if ($energyUser->household_id) {
 
-            $displacedHousehold = DisplacedHousehold::where('household_id', 
-                $energyUser->household_id)->first();
-                
-            if($displacedHousehold) {
-                
-                if($request->community_id) {
-    
+            $household = Household::find($energyUser->household_id);
+
+            $displacedHousehold = DisplacedHousehold::where('household_id', $energyUser->household_id)
+                ->first();
+
+            if ($household && $household->household_status_id == 6 && $displacedHousehold) {
+
+                if ($request->community_id) {
                     $community = Community::find($request->community_id);
-    
+
                     if (!$community) {
-                        
-                        return redirect()->back()->withErrors(['community_id' => 'Community not found.']);
-                    } else {
-                            
-                        $displacedHousehold->new_community_id = $request->community_id;
-                        $displacedHousehold->sub_region_id = $community->sub_region_id;
+                        return redirect()->back()->withErrors([
+                            'community_id' => 'Community not found.',
+                        ])->withInput();
                     }
+
+                    $displacedHousehold->new_community_id = $request->community_id;
+                    $displacedHousehold->sub_region_id = $community->sub_region_id;
                 }
-                if($request->energy_system_id) $displacedHousehold->new_energy_system_id = $request->energy_system_id;
-                if($request->meter_number) $displacedHousehold->new_meter_number = $request->meter_number;
-                $displacedHousehold->displaced_household_status_id = 4;
-                $displacedHousehold->system_retrieved = "Yes";
+
+                if ($request->energy_system_id) {
+                    $displacedHousehold->new_energy_system_id = $request->energy_system_id;
+                }
+
+                if ($request->meter_number) {
+                    $displacedHousehold->new_meter_number = $request->meter_number;
+                }
+
+                // Reconnect the displaced household only when a reconnection date is entered.
+                if ($request->filled('reconnection_date')) {
+                    $displacedHousehold->reconnection_date = $request->reconnection_date;
+                    $displacedHousehold->displaced_household_status_id = 4;
+                    $displacedHousehold->system_retrieved = 'Yes';
+                }
+
                 $displacedHousehold->save();
             }
         }
@@ -856,6 +1291,7 @@ class AllEnergyController extends Controller
 
         
         $energyUser->daily_limit = $request->daily_limit;
+        $energyUser->notes = $request->notes;
         $energyUser->installation_date = $request->installation_date;
         if($request->installation_type_id) $energyUser->installation_type_id = $request->installation_type_id;
         if($request->ground_connected) $energyUser->ground_connected = $request->ground_connected;
@@ -880,6 +1316,16 @@ class AllEnergyController extends Controller
             }
         }
         
+        if($request->last_update_date) {
+
+            $meterCaseHistory = new AllEnergyMeterHistoryCase();
+            $meterCaseHistory->old_meter_case_id = $oldMeterCase;
+            $meterCaseHistory->new_meter_case_id = $oldMeterCase;
+            $meterCaseHistory->all_energy_meter = $id;
+            if($request->last_update_date) $meterCaseHistory->last_update_date = $request->last_update_date;
+            $meterCaseHistory->save();
+        } 
+
         if($request->community_id) $energyUser->community_id = $request->community_id;
 
         if($request->meter_case_id == 1 || $request->meter_case_id == 2 ||

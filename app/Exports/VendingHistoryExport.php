@@ -48,6 +48,7 @@ class VendingHistoryExport implements FromCollection, WithHeadings, WithTitle, S
                 'vending_histories.total_amount_due',
                 'vending_histories.amount_collected',
                 'vending_histories.remaining_balance',
+                'vending_histories.receive_number',
                 'users.name',
                 'vending_histories.notes',
             )->groupBy('vending_histories.id');
@@ -87,7 +88,8 @@ class VendingHistoryExport implements FromCollection, WithHeadings, WithTitle, S
     {
 
         return ["Vending Point", "Phone Number", "Status", "Visit Date", "Service", "Collecting Date From",
-            "Collecting Date To", "Total Amount", "Collected Amount", "Remaining Amount", "Visit By", "Notes"];
+            "Collecting Date To", "Total Amount", "Collected Amount", "Remaining Amount", "Receive Number",
+            "Visit By", "Notes"];
     }
 
 
@@ -114,7 +116,7 @@ class VendingHistoryExport implements FromCollection, WithHeadings, WithTitle, S
      */
     public function styles(Worksheet $sheet)
     {
-        $sheet->setAutoFilter('A1:M1');
+        $sheet->setAutoFilter('A1:N1');
 
         return [
 

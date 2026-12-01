@@ -17,16 +17,21 @@ label, table {
 
 @section('content')
 <h4 class="py-3 breadcrumb-wrapper mb-4">
-    <span class="text-muted fw-light">Edit </span> 
+    <span class="text-muted fw-light">Edit </span>
     @if($cameraCommunity->community_id)
-
-        {{$cameraCommunity->Community->english_name}} 
-        @else @if($cameraCommunity->repository_id)
-
-        {{$cameraCommunity->Repository->name}} 
-        @endif
+        {{ optional($cameraCommunity->Community)->english_name }}
+    @elseif($cameraCommunity->repository_id)
+        {{ optional($cameraCommunity->Repository)->name }}
+    @elseif($cameraCommunity->town_id)
+        {{ optional($towns->firstWhere('id', $cameraCommunity->town_id))->english_name }}
+    @elseif($cameraCommunity->greenhouse_id)
+        {{ optional($greenHouses->firstWhere('id', $cameraCommunity->greenhouse_id))->english_name }}
+    @elseif($cameraCommunity->energy_system_id)
+        {{ optional($energySystems->firstWhere('id', $cameraCommunity->energy_system_id))->name }}
+    @else
+        Unknown Location
     @endif
-    <span class="text-muted fw-light">Information </span> 
+    <span class="text-muted fw-light">Information</span>
 </h4>
 
 <div class="card">
@@ -41,27 +46,138 @@ label, table {
                 </div>
                 <div class="row">
                     <div class="col-xl-6 col-lg-6 col-md-6">
-                        @if($cameraCommunity->community_id)
-                            <fieldset class="form-group">
-                                <label class='col-md-12 control-label'>Community</label>
-                                <input type="text" value="{{$cameraCommunity->Community->english_name}}"
-                                    class="form-control" disabled>
-                            </fieldset>
-                        @else @if($cameraCommunity->repository_id)
+                        <fieldset class="form-group">
+                            <label class="control-label">Installation Location Type</label>
+                            <select name="location_type" id="editLocationType"
+                                class="selectpicker form-control" required>
+                                <option value="community" @selected($locationType === 'community')>
+                                    Community
+                                </option>
+                                <option value="repository" @selected($locationType === 'repository')>
+                                    Repository
+                                </option>
+                                <option value="town" @selected($locationType === 'town')>
+                                    Town
+                                </option>
+                                <option value="greenhouse" @selected($locationType === 'greenhouse')>
+                                    Green House
+                                </option>
+                                <option value="energy_system" @selected($locationType === 'energy_system')>
+                                    Energy Room
+                                </option>
+                            </select>
+                        </fieldset>
+                    </div>
 
-                            <fieldset class="form-group">
-                                <label class='col-md-12 control-label'>Repository</label>
-                                <input type="text" value="{{$cameraCommunity->Repository->name}}"
-                                    class="form-control" disabled>
-                            </fieldset>
-                        @endif
-                        @endif
-                    </div> 
                     <div class="col-xl-6 col-lg-6 col-md-6">
                         <fieldset class="form-group">
                             <label class='col-md-12 control-label'>Date Of Installation</label>
                             <input type="date" name="date" class="form-control"
                             value="{{$cameraCommunity->date}}">
+                        </fieldset>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-6 edit-location-field" id="editCommunityField">
+                        <fieldset class="form-group">
+                            <label class="control-label">Community</label>
+                            <select name="community_id" id="editCommunity"
+                                class="selectpicker form-control" data-live-search="true">
+                                <option value="">Choose one...</option>
+                                @foreach($communities as $community)
+                                    <option value="{{ $community->id }}"
+                                        @selected($cameraCommunity->community_id == $community->id)>
+                                        {{ $community->english_name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </fieldset>
+                        
+                    </div>
+                    <div class="col-xl-6 col-lg-6 col-md-6" id="editCompoundField">
+                        <fieldset class="form-group">
+                            <label class='col-md-12 control-label'>Compound</label>
+                            
+                           @php
+                                $compoundsForCommunity = collect($compounds)->where('community_id', $cameraCommunity->community_id);
+                            @endphp
+                            <select id="compound_id_select" name="compound_id" class="form-control" @if($compoundsForCommunity->count() == 0) disabled @endif>
+                                @if($compoundsForCommunity->count() == 0)
+                                    <option value="" selected disabled>No compounds available</option>
+                                @else
+                                    <option value="" disabled @if(!$cameraCommunity->compound_id) selected @endif>Choose Compound...</option>
+                                    @foreach($compoundsForCommunity as $compound)
+                                        <option value="{{$compound->id}}" data-community="{{ $compound->community_id }}" @if($cameraCommunity->compound_id == $compound->id) selected @endif>
+                                            {{$compound->english_name}}
+                                        </option>
+                                    @endforeach
+                                @endif
+                            </select>
+                        </fieldset>
+                    </div>
+
+                    <div class="col-md-6 edit-location-field" id="editRepositoryField">
+                        <fieldset class="form-group">
+                            <label class="control-label">Repository</label>
+                            <select name="repository_id" id="editRepository"
+                                class="selectpicker form-control" data-live-search="true">
+                                <option value="">Choose one...</option>
+                                @foreach($repositories as $repository)
+                                    <option value="{{ $repository->id }}"
+                                        @selected($cameraCommunity->repository_id == $repository->id)>
+                                        {{ $repository->name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </fieldset>
+                    </div>
+
+                    <div class="col-md-6 edit-location-field" id="editTownField">
+                        <fieldset class="form-group">
+                            <label class="control-label">Town</label>
+                            <select name="town_id" id="editTown"
+                                class="selectpicker form-control" data-live-search="true">
+                                <option value="">Choose one...</option>
+                                @foreach($towns as $town)
+                                    <option value="{{ $town->id }}"
+                                        @selected($cameraCommunity->town_id == $town->id)>
+                                        {{ $town->english_name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </fieldset>
+                    </div>
+
+                    <div class="col-md-6 edit-location-field" id="editGreenhouseField">
+                        <fieldset class="form-group">
+                            <label class="control-label">Green House</label>
+                            <select name="greenhouse_id" id="editGreenhouse"
+                                class="selectpicker form-control" data-live-search="true">
+                                <option value="">Choose one...</option>
+                                @foreach($greenHouses as $greenHouse)
+                                    <option value="{{ $greenHouse->id }}"
+                                        @selected($cameraCommunity->greenhouse_id == $greenHouse->id)>
+                                        {{ $greenHouse->english_name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </fieldset>
+                    </div>
+
+                    <div class="col-md-6 edit-location-field" id="editEnergySystemField">
+                        <fieldset class="form-group">
+                            <label class="control-label">Energy Room</label>
+                            <select name="energy_system_id" id="editEnergySystem"
+                                class="selectpicker form-control" data-live-search="true">
+                                <option value="">Choose one...</option>
+                                @foreach($energySystems as $energySystem)
+                                    <option value="{{ $energySystem->id }}"
+                                        @selected($cameraCommunity->energy_system_id == $energySystem->id)>
+                                        {{ $energySystem->name }}
+                                    </option>
+                                @endforeach
+                            </select>
                         </fieldset>
                     </div>
                 </div>
@@ -89,56 +205,24 @@ label, table {
                             </select>
                         </fieldset>
                     </div> 
-                    @if($cameraCommunity->community_id)
-                    <div class="col-xl-6 col-lg-6 col-md-6">
+                    <div class="col-xl-6 col-lg-6 col-md-6" id="editResponsibleField">
                         <fieldset class="form-group">
                             <label class='col-md-12 control-label'>Responsible</label>
                             <select class="selectpicker form-control" 
                                 data-live-search="true" name="household_id">
-                                @if($cameraCommunity->household_id)
-                                    <option value="{{$cameraCommunity->Household->id}}" disabled selected>
-                                        {{$cameraCommunity->Household->english_name}}
-                                    </option>
-                                    @foreach($households as $household)
-                                    <option value="{{$household->id}}">
+                                <option value="">Choose one...</option>
+                                @foreach($households as $household)
+                                    <option value="{{$household->id}}"
+                                        @selected($cameraCommunity->household_id == $household->id)>
                                         {{$household->english_name}}
                                     </option>
-                                    @endforeach
-                                @else
-                                <option selected disabled>Choose one...</option>
-                                @foreach($households as $household)
-                                <option value="{{$household->id}}">
-                                    {{$household->english_name}}
-                                </option>
                                 @endforeach
-                                @endif
-                            </select>
-                        </fieldset>
-                    </div> 
-                    @endif
-                </div>
-                <div class="row">
-                    <div class="col-xl-6 col-lg-6 col-md-6">
-                        <fieldset class="form-group">
-                            <label class='col-md-12 control-label'>Compound</label>
-                            
-                           @php
-                                $compoundsForCommunity = collect($compounds)->where('community_id', $cameraCommunity->community_id);
-                            @endphp
-                            <select id="compound_id_select" name="compound_id" class="form-control" @if($compoundsForCommunity->count() == 0) disabled @endif>
-                                @if($compoundsForCommunity->count() == 0)
-                                    <option value="" selected disabled>No compounds available</option>
-                                @else
-                                    <option value="" disabled @if(!$cameraCommunity->compound_id) selected @endif>Choose Compound...</option>
-                                    @foreach($compoundsForCommunity as $compound)
-                                        <option value="{{$compound->id}}" data-community="{{ $compound->community_id }}" @if($cameraCommunity->compound_id == $compound->id) selected @endif>
-                                            {{$compound->english_name}}
-                                        </option>
-                                    @endforeach
-                                @endif
                             </select>
                         </fieldset>
                     </div>
+                </div>
+                <div class="row">
+                    
                     <div class="col-xl-6 col-lg-6 col-md-6">
                         <fieldset class="form-group">
                             <label class='col-md-12 control-label'>Ci4</label>
@@ -607,10 +691,100 @@ label, table {
             </form>
         </div>
     </div>
+</div>
 
 <script>
 
 $(document).ready(function() {
+
+    function showEditLocationFields(type, clearValues) {
+        $('.edit-location-field').hide();
+        $('#editCompoundField').hide();
+        $('#editResponsibleField').hide();
+
+        if (clearValues) {
+            $('#editCommunity, #editRepository, #editTown, #editGreenhouse, #editEnergySystem').val('');
+            $('#compound_id_select').html(
+                '<option value="">Choose Compound...</option>'
+            );
+            $('select[name="household_id"]').html(
+                '<option value="">Choose one...</option>'
+            );
+        }
+
+        if (type === 'community') {
+            $('#editCommunityField').show();
+            $('#editCompoundField').show();
+            $('#editResponsibleField').show();
+        } else if (type === 'repository') {
+            $('#editRepositoryField').show();
+        } else if (type === 'town') {
+            $('#editTownField').show();
+        } else if (type === 'greenhouse') {
+            $('#editGreenhouseField').show();
+        } else if (type === 'energy_system') {
+            $('#editEnergySystemField').show();
+        }
+
+        $('.selectpicker').selectpicker('refresh');
+    }
+
+    showEditLocationFields($('#editLocationType').val(), false);
+
+    $('#editLocationType').on('change', function () {
+        showEditLocationFields($(this).val(), true);
+    });
+
+    $('#editCommunity').on('change', function () {
+        const communityId = $(this).val();
+        const householdSelect = $('select[name="household_id"]');
+        const compoundSelect = $('#compound_id_select');
+
+        householdSelect.html('<option value="">Choose one...</option>');
+        compoundSelect
+            .html('<option value="">Choose Compound...</option>')
+            .prop('disabled', true);
+
+        $('.selectpicker').selectpicker('refresh');
+
+        if (!communityId) {
+            return;
+        }
+
+        $.ajax({
+            url: "{{ url('progress-household/household/get_by_community') }}/" +
+                communityId,
+            method: 'GET',
+            success: function (data) {
+                householdSelect.html(data.html);
+                householdSelect.selectpicker('refresh');
+            }
+        });
+
+        $.ajax({
+            url: "{{ url('compounds/by-community') }}/" + communityId,
+            method: 'GET',
+            success: function (compounds) {
+                let options =
+                    '<option value="">Choose Compound...</option>';
+                const hasCompounds =
+                    Array.isArray(compounds) && compounds.length > 0;
+
+                if (hasCompounds) {
+                    compounds.forEach(function (compound) {
+                        options += '<option value="' + compound.id + '">' +
+                            compound.english_name + '</option>';
+                    });
+                }
+
+                compoundSelect
+                    .html(options)
+                    .prop('disabled', !hasCompounds);
+
+                compoundSelect.selectpicker('refresh');
+            }
+        });
+    });
 
     // delete camera donor
     $('#cameraDonorsTable').on('click', '.deleteCameraDonor',function() {

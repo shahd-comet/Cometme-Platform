@@ -110,15 +110,21 @@ class AllIncidents implements FromCollection, WithHeadings, WithTitle,
                 })
 
                 ->leftJoin('all_camera_incidents', 'all_incidents.id', 'all_camera_incidents.all_incident_id')
+                ->leftJoin('internet_system_communities as internet_system_cameras', 'internet_system_cameras.id', 
+                    'all_camera_incidents.internet_system_community_id')
+                ->leftJoin('internet_systems as camerass', 'camerass.id', 'internet_system_cameras.internet_system_id')
                 ->leftJoin('communities as cameras_communities', 'cameras_communities.id', 'all_camera_incidents.community_id')
                 ->leftJoinSub($equipmentCostSubqueryCamera, 'camera_equipment_costs', function ($join) {
                     $join->on('all_camera_incidents.id', '=', 'camera_equipment_costs.all_camera_incident_id');
                 })
 
-                // Energy, Internet system donors
-                ->leftJoin('community_donors', 'community_donors.community_id', 'communities.id')
+                // Energy donors
+                ->leftJoin('community_donors', 'community_donors.energy_system_id', 'energy_systems.id')
                 ->leftJoin('donors as energy_system_donors', 'community_donors.donor_id', 'energy_system_donors.id')
-                ->leftJoin('donors as internet_system_donors', 'community_donors.donor_id', 'internet_system_donors.id')
+
+                // Internet system donors
+                ->leftJoin('community_donors as internet_cd', 'internet_cd.community_id', 'communities.id')
+                ->leftJoin('donors as internet_system_donors', 'internet_cd.donor_id', 'internet_system_donors.id')
 
                 // Energy holder donors
                 ->leftJoin('all_energy_meter_donors', 'all_energy_meter_donors.all_energy_meter_id','all_energy_meters.id')
@@ -138,6 +144,13 @@ class AllIncidents implements FromCollection, WithHeadings, WithTitle,
                 ->leftJoin('donors as camera_donors', 'camera_community_donors.donor_id', 'camera_donors.id')
                 ->select([
                     'all_incidents.comet_id',
+                    DB::raw("
+                        GROUP_CONCAT(
+                            DISTINCT all_incidents.comet_id
+                            ORDER BY all_incidents.comet_id
+                            SEPARATOR ', '
+                        ) AS comet_ids
+                    "),
                     DB::raw("
                         GROUP_CONCAT(DISTINCT 
                             CONCAT_WS(', ',
@@ -168,6 +181,10 @@ class AllIncidents implements FromCollection, WithHeadings, WithTitle,
                                 energy_systems.name,
                                 water_systems.name,
                                 internet_systems.system_name,
+                                CASE 
+                                    WHEN all_incidents.service_type_id = 3 THEN internet_systems.system_name
+                                    WHEN all_incidents.service_type_id = 4 THEN camerass.system_name
+                                END,
                                 cameras_communities.english_name
                             )
                             SEPARATOR ', '
@@ -268,7 +285,7 @@ class AllIncidents implements FromCollection, WithHeadings, WithTitle,
                         COALESCE(SUM(DISTINCT CASE WHEN internet_holders.id IS NOT NULL 
                             THEN internet_holders.number_of_male ELSE 0 END), 0)
                         AS number_of_male
-                    "),
+                    "), 
                     DB::raw("
                         COALESCE(SUM(DISTINCT CASE WHEN energy_users.id IS NOT NULL THEN 
                             energy_users.number_of_female ELSE 0 END), 0) +
@@ -349,7 +366,7 @@ class AllIncidents implements FromCollection, WithHeadings, WithTitle,
 
         $filtered = $data->map(function ($item) {
             return [
-                'Ticket ID' => $item->comet_id,
+                'Ticket ID' => $item->comet_ids,
                 'Agent Type' => $item->agent_type,
                 'User/Public/System' => $item->agent,
                 'Incident Date' => $item->date,

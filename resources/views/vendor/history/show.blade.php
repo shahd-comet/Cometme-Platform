@@ -145,10 +145,18 @@
                                                 </li>
 
                                                 <li class="d-flex justify-content-start align-items-center text-danger mb-3">
-                                                    <i class="bx bx-shekel bx-sm me-3"></i>
+                                                    <i class="bx bx-hourglass bx-sm me-3"></i>
                                                     <div class="ps-3 border-start">
                                                         <small class="text-muted mb-1">Remaining Balance</small>
                                                         <h6 class="mb-0" id="vendingPointRemainingBalance"></h6>
+                                                    </div>
+                                                </li>
+
+                                                <li class="d-flex justify-content-start align-items-center text-info mb-3">
+                                                    <i class="bx bx-receipt bx-sm me-3"></i>
+                                                    <div class="ps-3 border-start">
+                                                        <small class="text-muted mb-1">Receive Number: </small>
+                                                        <h6 class="mb-0" id="vendingHistoryReceiveNumber"></h6>
                                                     </div>
                                                 </li>
                                             </ul>
@@ -172,10 +180,17 @@
                                                     </div>
                                                 </li>
                                                 <li class="d-flex justify-content-start align-items-center text-info mb-3">
-                                                    <i class="bx bx-shekel bx-sm me-3"></i>
+                                                    <i class="bx bx-box bx-sm me-3"></i>
                                                     <div class="ps-3 border-start">
                                                         <small class="text-muted mb-1">Amount Collected</small>
                                                         <h6 class="mb-0" id="vendingPointAmountCollected"></h6>
+                                                    </div>
+                                                </li>
+                                                <li class="d-flex justify-content-start align-items-center text-primary mb-3">
+                                                    <i class="bx bx-history bx-sm me-3"></i>
+                                                    <div class="ps-3 border-start">
+                                                        <small class="text-muted mb-1">Old Amount</small>
+                                                        <h6 class="mb-0" id="vendingPointOldAmount"></h6>
                                                     </div>
                                                 </li>
 

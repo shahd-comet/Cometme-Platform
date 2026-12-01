@@ -13,19 +13,75 @@
                     <div class="row">
 
                         {{-- Camera Community --}}
-                        <div class="col-md-6">
-                            <label>Camera Community</label>
-                            <select id="camera_community_id"
-                                    name="camera_community_id"
-                                    class="selectpicker form-control"
-                                    data-live-search="true"
-                                    required>
-                                <option value="" disabled selected>Choose Camera Community</option>
-                                @foreach($cameraCommunities as $cc)
-                                    <option value="{{ $cc->id }}" data-community="{{ $cc->community_id }}" title="{{ $cc->display_name ?? 'Unknown' }}">{{ $cc->display_name ?? 'Unknown' }}</option>
-                                @endforeach
-                            </select>
-                        </div>
+                        <div class="col-md-12">
+                        <label>Camera Location</label>
+
+                        <select
+                            id="returned_camera_community_id"
+                            name="camera_community_id"
+                            class="selectpicker form-control"
+                            data-live-search="true"
+                            required
+                        >
+                            <option value="" disabled selected>
+                                Choose Camera Location
+                            </option>
+
+                            @foreach($cameraCommunities as $cc)
+                                @php
+                                    if ($cc->community_id) {
+                                        $locationType = 'community';
+
+                                        $locationName =
+                                            'Community: ' .
+                                            optional($cc->community)->english_name;
+
+                                        if ($cc->compound) {
+                                            $locationName .=
+                                                ' - ' .
+                                                $cc->compound->english_name;
+                                        }
+                                    } elseif ($cc->repository_id) {
+                                        $locationType = 'repository';
+
+                                        $locationName =
+                                            'Repository: ' .
+                                            optional($cc->repository)->name;
+                                    } elseif ($cc->town_id) {
+                                        $locationType = 'town';
+
+                                        $locationName =
+                                            'Town: ' .
+                                            optional($cc->town)->english_name;
+                                    } elseif ($cc->greenhouse_id) {
+                                        $locationType = 'greenhouse';
+
+                                        $locationName =
+                                            'Green House: ' .
+                                            ($cc->greenhouse_name ?? 'N/A');
+                                    } elseif ($cc->energy_system_id) {
+                                        $locationType = 'energy_system';
+
+                                        $locationName =
+                                            'Energy Room: ' .
+                                            ($cc->energy_system_name ?? 'N/A');
+                                    } else {
+                                        $locationType = 'unknown';
+                                        $locationName = 'Unknown Location';
+                                    }
+                                @endphp
+
+                                <option
+                                    value="{{ $cc->id }}"
+                                    data-type="{{ $locationType }}"
+                                    data-community="{{ $cc->community_id ?? '' }}"
+                                    title="{{ $locationName }}"
+                                >
+                                    {{ $locationName }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
 
                         <!--<div class="col-md-6">-->
                         <!--    <label>Compound</label>-->

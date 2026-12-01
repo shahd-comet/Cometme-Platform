@@ -13,6 +13,16 @@ use App\Http\Controllers\CameraReturnedController;
 use App\Http\Controllers\DataCollectionController;
 use App\Http\Controllers\MeterHistoryAllController;
 use App\Http\Controllers\MeterHistoryComponentController;
+use App\Exports\InternetSystemsExport;
+use App\Http\Controllers\AgricultureSamplingController;
+use App\Http\Controllers\AgricultureFeedingController;
+use App\Http\Controllers\AllWaterController;
+use App\Http\Controllers\WaterConfirmedSystemController;
+use App\Http\Controllers\AgricultureSamplingAnalysisController;
+use App\Http\Controllers\AgricultureAnalysisController;
+use App\Http\Controllers\AgricultureMonitoringSurveyController;
+use App\Http\Controllers\EnergySystemController;
+use App\Http\Controllers\WaterSystemUpgradeController;
 
 /*
 |--------------------------------------------------------------------------
@@ -27,29 +37,45 @@ use App\Http\Controllers\MeterHistoryComponentController;
 
 Auth::routes();
 
+//testing route 
+Route::get('/speed-test', function () {
+    return 'ok';
+});
 
+Route::get('/', [App\Http\Controllers\HomeController::class, 'showMainPage']);
 
-Route::get('/home', [App\Http\Controllers\HomeController::class, 'index'])->name('home')->middleware('2fa');
+Route::middleware('auth:user')->group(function () {
+    Route::get('2fa', [App\Http\Controllers\TwoFAController::class, 'index'])->name('2fa.index');
+    Route::post('2fa', [App\Http\Controllers\TwoFAController::class, 'store'])->name('2fa.post');
+    Route::get('2fa/reset', [App\Http\Controllers\TwoFAController::class, 'resend'])->name('2fa.resend');
+});
+
+Route::middleware(['auth:user', \App\Http\Middleware\Check2FA::class])->group(function () {
+
+Route::get('/home', [App\Http\Controllers\HomeController::class, 'index'])->name('home');
   
 Route::get('/ticket', [App\Http\Controllers\HomeController::class, 'Ticket'])->name('ticket');
 Route::get('/scan', [App\Http\Controllers\HomeController::class, 'Scan'])->name('scan');
 
 
-Route::get('2fa', [App\Http\Controllers\TwoFAController::class, 'index'])->name('2fa.index');
-Route::post('2fa', [App\Http\Controllers\TwoFAController::class, 'store'])->name('2fa.post');
-Route::get('2fa/reset', [App\Http\Controllers\TwoFAController::class, 'resend'])->name('2fa.resend');
 
-Route::get('mail-send', [App\Http\Controllers\SendMailController::class, 'index']);
+// // Route::get('mail-send', [App\Http\Controllers\SendMailController::class, 'index']);
 
 Route::get('/profile-user/{id}', [App\Http\Controllers\Auth\LoginController::class, 'profile'])->name('profile');
 Route::resource('user', App\Http\Controllers\UserController::class);
 Route::get('/delete-user', [App\Http\Controllers\UserController::class, 'deleteUser'])->name('deleteUser');
 Route::get('user/{id}/editpage', [App\Http\Controllers\UserController::class, 'editPage']);
 
+//Sampling Analysis Route
+Route::get('/agriculture-sampling/analysis', [AgricultureSamplingAnalysisController::class, 'index'])
+    ->name('agriculture-sampling.analysis');
+    
+
+
 /**
  * Logout Routes 
  */
-Route::get('/logout', [App\Http\Controllers\Auth\LoginController::class, 'logout'])->name('logout');
+
 
 Route::resource('quality-result', App\Http\Controllers\WaterQualityResultController::class);
 Route::resource('community', App\Http\Controllers\CommunityController::class);
@@ -168,7 +194,8 @@ Route::get('energy-system/{id}/editpage', [App\Http\Controllers\EnergySystemCont
 Route::resource('energy-component', App\Http\Controllers\EnergyComponentController::class);
 Route::get('energy-system/{id}/showPage', [App\Http\Controllers\EnergySystemController::class, 'showPage']);
 Route::get('/delete-energy-system', [App\Http\Controllers\EnergySystemController::class, 'deleteEnergySystem'])->name('deleteEnergySystem');
-Route::post('energy-system-export', [App\Http\Controllers\EnergySystemController::class, 'export'])->name('energy-system.export');
+Route::post('energy-system-summary-export', [App\Http\Controllers\EnergySystemSummaryController::class, 'export'])->name('energy-system-summary.export');
+
 
 // Agriculture component AJAX endpoints
 Route::get('agriculture-system/component-categories', [App\Http\Controllers\AgricultureSystemController::class, 'getComponentCategories']);
@@ -296,7 +323,7 @@ Route::post('/delete-internet-system-electrician', [App\Http\Controllers\Interne
 
 Route::resource('internet-component', App\Http\Controllers\InternetComponentController::class);
 
-Route::get('/', [App\Http\Controllers\HomeController::class, 'showMainPage']);
+
 Route::get('downloadPdf', [App\Http\Controllers\HomeController::class, 'downloadPdf']);
 
 Route::get('allMeter/donor/{id}/editDonor', [App\Http\Controllers\AllEnergyController::class, 'editDonor']);
@@ -446,7 +473,6 @@ Route::get('displaced-household/{id}/editpage', [App\Http\Controllers\DisplacedH
 
 Route::get('filter_map', [App\Http\Controllers\HomeController::class, 'CommunityMapFilter']);
 
-Route::resource('camera', App\Http\Controllers\CameraCommunityController::class);
 //New Camera Routes :
 Route::get('/camera', [CameraCommunityController::class, 'index'])->name('camera.index');
 Route::get('/all-cameras', [CameraCommunityController::class, 'all'])->name('camera.all');
@@ -817,34 +843,34 @@ Route::post('data-collection-import-requested-agriculture', [DataCollectionContr
 
 
 // Agriculture user export route -> New 
-Route::get('argiculture-user/export', [App\Http\Controllers\AgricultureUserController::class, 'export'])->name('argiculture-user.export');
-Route::get('argiculture-user/export-smartboard', [App\Http\Controllers\AgricultureUserController::class, 'exportSmartboard'])->name('argiculture-user.export-smartboard');
+Route::get('agriculture-user/export', [App\Http\Controllers\AgricultureUserController::class, 'export'])->name('agriculture-user.export');
+Route::get('agriculture-user/export-smartboard', [App\Http\Controllers\AgricultureUserController::class, 'exportSmartboard'])->name('agriculture-user.export-smartboard');
 // Download all QR codes as a ZIP (generates missing QR svgs as needed)
-Route::get('argiculture-user/download-all-qrcodes', [App\Http\Controllers\AgricultureUserController::class, 'downloadAllQrcodes'])->name('argiculture-user.download-all-qrcodes');
+Route::get('agriculture-user/download-all-qrcodes', [App\Http\Controllers\AgricultureUserController::class, 'downloadAllQrcodes'])->name('agriculture-user.download-all-qrcodes');
 
 
 Route::resource('agriculture-system', App\Http\Controllers\AgricultureSystemController::class);
-Route:: resource('argiculture-user', App\Http\Controllers\AgricultureUserController::class);
+Route:: resource('agriculture-user', App\Http\Controllers\AgricultureUserController::class);
 // QR code generation route for agriculture holders
-Route::get('/argiculture-user/qrcode/{id}', [App\Http\Controllers\AgricultureUserController::class, 'qrcode'])->name('argiculture-user.qrcode');
+Route::get('/agriculture-user/qrcode/{id}', [App\Http\Controllers\AgricultureUserController::class, 'qrcode'])->name('agriculture-user.qrcode');
 // QR code JSON endpoint - returns existing QR URL or generates and returns URL (one-time generation)
-Route::get('/argiculture-user/qrcode-json/{id}', [App\Http\Controllers\AgricultureUserController::class, 'qrcodeJson'])->name('argiculture-user.qrcode-json');
-Route::post('/argiculture-user/approve/{id}', [App\Http\Controllers\AgricultureUserController::class, 
-    'approve'])->name('argiculture-user.approve');
-Route::post('/argiculture-user/reject/{id}', [App\Http\Controllers\AgricultureUserController::class, 
-    'reject'])->name('argiculture-user.reject');
-Route::post('/argiculture-user/move-to-progress/{id}', [App\Http\Controllers\AgricultureUserController::class, 
-    'moveToProgress'])->name('argiculture-user.moveToProgress');
-Route::post('/argiculture-user/mark-complete/{id}', [App\Http\Controllers\AgricultureUserController::class, 
-    'markComplete'])->name('argiculture-user.markComplete');
+Route::get('/agriculture-user/qrcode-json/{id}', [App\Http\Controllers\AgricultureUserController::class, 'qrcodeJson'])->name('agriculture-user.qrcode-json');
+Route::post('/agriculture-user/approve/{id}', [App\Http\Controllers\AgricultureUserController::class, 
+    'approve'])->name('agriculture-user.approve');
+Route::post('/agriculture-user/reject/{id}', [App\Http\Controllers\AgricultureUserController::class, 
+    'reject'])->name('agriculture-user.reject');
+Route::post('/agriculture-user/move-to-progress/{id}', [App\Http\Controllers\AgricultureUserController::class, 
+    'moveToProgress'])->name('agriculture-user.moveToProgress');
+Route::post('/agriculture-user/mark-complete/{id}', [App\Http\Controllers\AgricultureUserController::class, 
+    'markComplete'])->name('agriculture-user.markComplete');
     
     // Revert confirmed holder back to Requested
-Route::post('/argiculture-user/revert-to-requested/{id}', [App\Http\Controllers\AgricultureUserController::class, 'revertToRequested'])->name('argiculture-user.revertToRequested');
+Route::post('/agriculture-user/revert-to-requested/{id}', [App\Http\Controllers\AgricultureUserController::class, 'revertToRequested'])->name('agriculture-user.revertToRequested');
 
     // Holder-specific system component management
-Route::get('/argiculture-user/{holder}/system/{system}/components/edit', [App\Http\Controllers\AgricultureUserController::class, 'editSystemComponents'])->name('argiculture-user.systems.components.edit');
-Route::post('/argiculture-user/{holder}/system/{system}/components', [App\Http\Controllers\AgricultureUserController::class, 'updateSystemComponents'])->name('argiculture-user.systems.components.update');
-Route::post('/argiculture-user/{holder}/system/{system}/components/{holder_component}/delete', [App\Http\Controllers\AgricultureUserController::class, 'destroySystemComponent'])->name('argiculture-user.systems.components.delete');
+Route::get('/agriculture-user/{holder}/system/{system}/components/edit', [App\Http\Controllers\AgricultureUserController::class, 'editSystemComponents'])->name('agriculture-user.systems.components.edit');
+Route::post('/agriculture-user/{holder}/system/{system}/components', [App\Http\Controllers\AgricultureUserController::class, 'updateSystemComponents'])->name('agriculture-user.systems.components.update');
+Route::post('/agriculture-user/{holder}/system/{system}/components/{holder_component}/delete', [App\Http\Controllers\AgricultureUserController::class, 'destroySystemComponent'])->name('agriculture-user.systems.components.delete');
 
     
     // new routes 2/12
@@ -961,10 +987,282 @@ Route::get('api/community/{communityId}/households', [App\Http\Controllers\Meter
 
 // Add status update route
 Route::post('meter-history/add-update', [App\Http\Controllers\MeterHistoryAllController::class, 'store'])->name('meter-history.add-update');
+//New Routes for the Agriculture 
+Route::get('agriculture-system/component-categories', [App\Http\Controllers\AgricultureSystemController::class, 'getComponentCategories']);
 
-// new routes
+Route::get('agriculture-system/components/{category_id}', [App\Http\Controllers\AgricultureSystemController::class, 'getComponentsByCategory']);
+
+Route::get('agriculture-system/models/{component_id}', [App\Http\Controllers\AgricultureSystemController::class, 'getModelsByComponent']);
+
+Route::get('agriculture-system/{id}/components', [App\Http\Controllers\AgricultureSystemController::class, 'getSystemComponents']);
+
+
 Route::resource('vending-history', App\Http\Controllers\VendingHistoryController::class);
-Route::get('/vending-counts', [App\Http\Controllers\VendingHistoryController::class, 'getCounts'])->name('vending.counts');
+Route::get('/vending-counts', [App\Http\Controllers\VendingSummaryController::class, 'getCounts'])->name('vending.counts');
 Route::post('vending-history-import', [App\Http\Controllers\VendingHistoryController::class, 'import'])->name('vending-history.import');
 Route::get('/delete-vending-history', [App\Http\Controllers\VendingHistoryController::class, 'deleteVendingHistory'])->name('deleteVendingHistory');
 Route::get('vending-history/get_by_vendor/{vendor_id}', [App\Http\Controllers\VendingHistoryController::class, 'getServiceByVendor']);
+Route::get('vending-history/get_last_history/{vendor_id}/{service_id}', [App\Http\Controllers\VendingHistoryController::class, 'getLastHistory']);
+Route::resource('vending-summary', App\Http\Controllers\VendingSummaryController::class);
+
+//New Internet Routes :: 
+
+// Export: Internet Systems full export (components + cabinets)
+Route::post('internet-system/full-export', function (Request $request) {
+    return Excel::download(new InternetSystemsExport(), 'internet-systems-full.xlsx');
+})->name('internet-system.full.export');
+// Internet returns (removed systems)
+Route::get('internet/returns/create', [App\Http\Controllers\InternetReturnController::class, 'create'])->name('internet.returns.create');
+Route::post('internet/returns', [App\Http\Controllers\InternetReturnController::class, 'store'])->name('internet.returns.store');
+// Additional routes for managing removed internet systems - New
+Route::get('internet/returns', [App\Http\Controllers\InternetReturnController::class, 'index'])->name('internet.returns.index');
+Route::get('internet/returns/{id}', [App\Http\Controllers\InternetReturnController::class, 'show'])->name('internet.returns.show');
+Route::get('internet/returns/{id}/edit', [App\Http\Controllers\InternetReturnController::class, 'edit'])->name('internet.returns.edit');
+Route::put('internet/returns/{id}', [App\Http\Controllers\InternetReturnController::class, 'update'])->name('internet.returns.update');
+Route::delete('internet/returns/{id}', [App\Http\Controllers\InternetReturnController::class, 'destroy'])->name('internet.returns.destroy');
+
+// hyphenated aliases for the above routes (some views call the hyphenated route names) - New 
+Route::get('internet-returns', [App\Http\Controllers\InternetReturnController::class, 'index'])->name('internet-returns.index');
+Route::get('internet-returns/{id}', [App\Http\Controllers\InternetReturnController::class, 'show'])->name('internet-returns.show');
+Route::get('internet-returns/{id}/edit', [App\Http\Controllers\InternetReturnController::class, 'edit'])->name('internet-returns.edit');
+Route::put('internet-returns/{id}', [App\Http\Controllers\InternetReturnController::class, 'update'])->name('internet-returns.update');
+Route::delete('internet-returns/{id}', [App\Http\Controllers\InternetReturnController::class, 'destroy'])->name('internet-returns.destroy');
+Route::get('/api/components', [App\Http\Controllers\InternetReturnController::class, 'components']);
+Route::get('/api/internet-systems', [App\Http\Controllers\InternetReturnController::class, 'systems']);
+Route::get('/api/internet-returns', [App\Http\Controllers\InternetReturnController::class, 'returnsList']);
+Route::get('/api/internet-returns/{id}', [App\Http\Controllers\InternetReturnController::class, 'returnDetails']);
+Route::get('/api/internet-returns/{id}/html', [App\Http\Controllers\InternetReturnController::class, 'returnHtml']);
+
+//New Agriculture routes 12May ( Feeding and Sampling)
+Route::get('/agriculture-sampling/{id}', [AgricultureSamplingController::class, 'show'])
+    ->name('agriculture-sampling.show');
+Route::resource('agriculture-feeding', App\Http\Controllers\AgricultureFeedingController::class);
+Route::get('/agriculture-feeding/details/{holder}', [AgricultureFeedingController::class, 'details'])
+    ->name('agriculture-feeding.details');
+Route::post('/agriculture-feeding/store/{holderId}', [AgricultureFeedingController::class, 'store'])
+    ->name('agriculture-feeding.store');
+
+//Sampling routes
+Route::get('/agriculture-sampling/{holder}', [AgricultureSamplingController::class, 'show'])
+    ->name('agriculture-sampling.show');
+
+Route::post('/agriculture-sampling/store/{holder}', [AgricultureSamplingController::class, 'store'])
+    ->name('agriculture-sampling.store');
+Route::get('/agriculture-sampling/{holder}/edit', [AgricultureSamplingController::class, 'edit'])
+    ->name('agriculture-sampling.edit');
+Route::put('/agriculture-sampling/{holder}', [AgricultureSamplingController::class, 'update'])
+    ->name('agriculture-sampling.update');
+Route::delete('/agriculture-sampling/{holder}', [AgricultureSamplingController::class, 'destroy'])
+    ->name('agriculture-sampling.destroy');
+
+
+
+
+Route::delete('/agriculture-sampling/{id}', [AgricultureSamplingController::class, 'destroy'])
+    ->name('agriculture-sampling.destroy');
+Route::get('/agriculture-sampling/{id}/edit', [AgricultureSamplingController::class, 'edit'])
+    ->name('agriculture-sampling.edit');
+Route::put('/agriculture-sampling/{id}', [AgricultureSamplingController::class, 'update'])
+    ->name('agriculture-sampling.update');
+
+// New route for agriculture sampling import
+Route::post('/agriculture-sampling/import', [AgricultureSamplingController::class, 'import'])
+    ->name('agriculture-sampling.import');
+
+Route::post('/agriculture-feeding/import', [AgricultureFeedingController::class, 'import'])
+    ->name('agriculture-feeding.import');
+
+
+// New Route for kobo data collection
+Route::post('data-collection-export-partially', [App\Http\Controllers\DataCollectionController::class, 'exportPartially'])
+    ->name('data-collection.exportPartially');
+
+// New Routes for displaced
+Route::resource('displaced-summary', App\Http\Controllers\DisplacedSummaryController::class);
+Route::get('/displaced-summary-counts', [App\Http\Controllers\DisplacedSummaryController::class, 'getCounts'])->name('displaced-summary.counts');
+Route::get('/displaced-summary/communities/{region}', [App\Http\Controllers\DisplacedSummaryController::class, 'getCommunitiesByRegion'])
+    ->name('displaced-summary.communities');
+    
+    
+    // new route 
+Route::post('data-collection-export-survey-agriculture', [DataCollectionController::class, 
+    'exportSurveyAgriculture'])->name('data-collection.export-survey-agriculture');
+    
+    
+// new routes foe returned energy system
+Route::resource('energy-system-summary', App\Http\Controllers\EnergySystemSummaryController::class);
+Route::get('/energy-system-counts', [App\Http\Controllers\EnergySystemSummaryController::class, 'getCounts'])->name('energy-system.counts');
+Route::resource('energy-system-returned', App\Http\Controllers\EnergySystemReturnedController::class);
+Route::get('/energy-system-returned/components/{id}', [App\Http\Controllers\EnergySystemReturnedController::class, 'getComponents']);
+Route::get('/delete-energy-system-returned', [App\Http\Controllers\EnergySystemReturnedController::class, 'deleteEnergySystemReturned'])->name('deleteEnergySystemReturned');
+Route::get('/validate-component-numbers', [App\Http\Controllers\EnergySystemReturnedController::class, 'validateComponentNumbers']);
+
+Route::get('/energy-system-returned/check/{id}',[App\Http\Controllers\EnergySystemReturnedController::class, 'checkReturned']);
+Route::resource('fire-extinguisher', App\Http\Controllers\FireExtinguisherController::class);
+Route::post('fire-extinguisher-import', [App\Http\Controllers\FireExtinguisherController::class, 'import'])->name('fire-extinguisher.import');
+Route::delete('/fire-installation-team/{id}',[App\Http\Controllers\FireExtinguisherController::class,'deleteTeam']);
+Route::delete('/fire-installation-type/{id}',[App\Http\Controllers\FireExtinguisherController::class,'deleteType']);
+Route::get('/delete-fire-extinguisher', [App\Http\Controllers\FireExtinguisherController::class, 'deleteFire'])->name('deleteFire');
+
+// test
+Route::post('data-collection-export-displacement-test', [App\Http\Controllers\DataCollectionController::class, 
+    'exportDisplacementTest'])->name('data-collection.export-displacement-test');
+
+
+//Meter-History route: Get Public Meter History by Meter Number
+Route::get(
+    '/meter-history/public-structures/{communityId}',
+    [MeterHistoryAllController::class, 'getPublicStructuresByCommunity']
+)->name('meter-history.public-structures');
+
+
+Route::post('agriculture-user/delete/{id}', [App\Http\Controllers\AgricultureUserController::class, 'destroy'])->name('agriculture-user.destroy');
+
+
+// new route
+Route::get('system-component', [App\Http\Controllers\SystemComponentController::class, 'index']);
+Route::get('/system-component/type/{type}', [App\Http\Controllers\SystemComponentController::class, 'manage'])
+    ->name('components.manage');
+Route::get('/system-component/{type}/create', [App\Http\Controllers\SystemComponentController::class, 'create'])
+    ->name('components.create');
+Route::post('/system-component/{type}', [App\Http\Controllers\SystemComponentController::class, 'store'])
+    ->name('components.store');
+Route::get('/system-component/{type}/{id}/edit', [App\Http\Controllers\SystemComponentController::class, 'edit'])
+    ->name('components.edit');
+Route::put('/system-component/{type}/{id}', [App\Http\Controllers\SystemComponentController::class, 'update'])
+    ->name('components.update');
+Route::delete('/system-component/{type}/{id}', [App\Http\Controllers\SystemComponentController::class, 'destroy'])
+    ->name('components.destroy');
+Route::get('/system-component/export',[App\Http\Controllers\SystemComponentController::class, 'export'])
+    ->name('system-component.export');
+    
+    
+// Greenhouses routes
+Route::post(
+    'agriculture-system/greenhouses',
+    [AgricultureSystemController::class, 'storeGreenhouse']
+)->name('agriculture-system.greenhouses.store');
+
+Route::put(
+    'agriculture-system/greenhouses/{id}',
+    [AgricultureSystemController::class, 'updateGreenhouse']
+)->name('agriculture-system.greenhouses.update');
+
+Route::delete(
+    'agriculture-system/greenhouses/{id}',
+    [AgricultureSystemController::class, 'deleteGreenhouse']
+)->name('agriculture-system.greenhouses.delete');
+
+Route::resource(
+    'agriculture-system',
+    AgricultureSystemController::class
+);
+Route::get('/greenhouses/{greenhouseId}/sampling', [
+    AgricultureSamplingController::class, 'showGreenhouse',
+])->name('greenhouse-sampling.show');
+
+Route::post('/greenhouses/{greenhouseId}/sampling', [
+    AgricultureSamplingController::class, 'storeGreenhouse',
+])->name('greenhouse-sampling.store');
+
+    //New Water Routes 
+    
+Route::get('/water-completed-users', [AllWaterController::class, 'completedUsers'])
+    ->name('water-completed-users.index');
+
+Route::post('/water-confirmed-user/serve', [WaterConfirmedSystemController::class, 'serveConfirmedWaterUser'])
+    ->name('serveConfirmedWaterUser');
+
+//Language Switcher Route
+Route::get('/language/{locale}', function ($locale) {
+    if (!in_array($locale, ['en', 'ar'])) {
+        abort(404);
+    }
+
+    session(['locale' => $locale]);
+
+    return redirect()->back();
+})->name('language.switch');
+
+Route::get('/employee-activities', [App\Http\Controllers\EmployeeActivityController::class, 'index'])
+    ->name('employee-activities.index');
+});
+
+Route::get('/delete-workshop-ommunity', [App\Http\Controllers\AllWorkshopsController::class, 'deleteWorkshopCommunity'])->name('deleteWorkshopCommunity');
+
+// Agriculture Analysis
+Route::get('/agriculture-analysis', [AgricultureAnalysisController::class, 'index'])
+    ->name('agriculture-sampling.analysis');
+Route::post('agriculture-monitoring-import', [AgricultureMonitoringSurveyController::class, 'import'])
+    ->name('agriculture-monitoring.import');
+Route::resource('agriculture-monitoring', AgricultureMonitoringSurveyController::class);
+Route::post('agriculture-analysis-export', [AgricultureAnalysisController::class, 'export'])
+    ->name('agriculture-analysis.export');
+
+
+
+//Agriculture Survey Routes 
+Route::get('/agriculture-survey', [\App\Http\Controllers\AgricultureSurveyController::class, 'index'])
+    ->name('agriculture-survey.index');
+Route::get('/agriculture-survey/export', [\App\Http\Controllers\AgricultureSurveyController::class, 'export'])
+    ->name('agriculture-survey.export');
+
+
+//Inline energy system Edit
+Route::patch('/energy-system/{id}/inline-update',
+    [EnergySystemController::class, 'inlineUpdate']
+)->name('energy-system.inline-update');
+
+Route::patch('/energy-system/{id}/inline-component-update',
+    [EnergySystemController::class, 'inlineComponentUpdate']
+)->name('energy-system.inline-component-update');
+
+
+Route::get('water-system/{systemId}/upgrade', [WaterSystemUpgradeController::class, 'create'])
+    ->name('water-system-upgrade.create');
+Route::post('water-system/{systemId}/upgrade', [WaterSystemUpgradeController::class, 'store'])
+    ->name('water-system-upgrade.store');
+Route::get('water-system/{systemId}/upgrade/{upgradeId}/edit', [WaterSystemUpgradeController::class, 'edit'])
+    ->name('water-system-upgrade.edit');
+Route::put('water-system/{systemId}/upgrade/{upgradeId}', [WaterSystemUpgradeController::class, 'update'])
+    ->name('water-system-upgrade.update');
+Route::delete('water-system/{systemId}/upgrade/{upgradeId}', [WaterSystemUpgradeController::class, 'destroy'])
+    ->name('water-system-upgrade.destroy');
+
+Route::get('export-water-systems', [App\Http\Controllers\WaterSystemController::class, 'exportAllSystemComponents'])
+    ->name('water-systems.export');
+
+Route::get('water-system/{id}/export-components', [App\Http\Controllers\WaterSystemController::class, 'exportSystemComponents'])
+    ->name('water-system.export-components');
+    
+    
+    
+// system Compmnents API 
+Route::get('/energy-systems-api-preview/{id?}', function (
+    \Illuminate\Http\Request $request, $id = null
+) {
+    abort_unless(
+        in_array(auth('user')->user()->user_type_id, [1, 2, 6, 10]),
+        403
+    );
+
+    $controller = app(
+        \App\Http\Controllers\Api\EnergySystemApiController::class
+    );
+
+    return $id === null
+        ? $controller->index($request)
+        : $controller->show($id);
+
+})->middleware('auth:user')->whereNumber('id');
+Route::get('/energy-systems-api-preview', function (\Illuminate\Http\Request $request) {
+
+    abort_unless(
+        in_array(auth('user')->user()->user_type_id, [1, 2 , 6 , 10 ]),
+        403
+    );
+
+    return app(\App\Http\Controllers\Api\EnergySystemApiController::class)
+        ->index($request);
+
+})->middleware('auth:user');

@@ -259,7 +259,10 @@ class InternetUserController extends Controller
         $deleteButton = "<a type='button' class='deleteInternetUser' data-id='".$row->id."'><i class='fa-solid fa-trash text-danger'></i></a>";
         
         if(Auth::guard('user')->user()->user_type_id == 1 || 
-            Auth::guard('user')->user()->user_type_id == 2 ) 
+            Auth::guard('user')->user()->user_type_id == 2 || 
+            Auth::guard('user')->user()->user_type_id == 10 || 
+            Auth::guard('user')->user()->user_type_id == 6  
+            ) 
         {
                 
             return  $detailsButton." ".$updateButton." ".$deleteButton;
@@ -319,23 +322,23 @@ class InternetUserController extends Controller
         //     }
         // }
 
-        // Out of comet households
-        $householdIds = Household::where('out_of_comet', 1)
-            ->pluck('id');
+        // // Out of comet households
+        // $householdIds = Household::where('out_of_comet', 1)
+        //     ->pluck('id');
 
-        InternetUser::where("is_archived", 0)
-            ->whereNull("public_structure_id")
-            ->whereIn('household_id', $householdIds)
-            ->delete();
+        // InternetUser::where("is_archived", 0)
+        //     ->whereNull("public_structure_id")
+        //     ->whereIn('household_id', $householdIds)
+        //     ->delete();
 
-        // Out of comet public
-        $publicIds = PublicStructure::where('out_of_comet', 1)
-            ->pluck('id');
+        // // Out of comet public
+        // $publicIds = PublicStructure::where('out_of_comet', 1)
+        //     ->pluck('id');
 
-        InternetUser::where("is_archived", 0)
-            ->whereNull("household_id")
-            ->whereIn('public_structure_id', $publicIds)
-            ->delete();
+        // InternetUser::where("is_archived", 0)
+        //     ->whereNull("household_id")
+        //     ->whereIn('public_structure_id', $publicIds)
+        //     ->delete();
 
 
         if (Auth::guard('user')->user() != null) {

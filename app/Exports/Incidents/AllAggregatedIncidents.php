@@ -110,15 +110,21 @@ class AllAggregatedIncidents implements FromCollection, WithHeadings, WithTitle,
             })
 
             ->leftJoin('all_camera_incidents', 'all_incidents.id', 'all_camera_incidents.all_incident_id')
+            ->leftJoin('internet_system_communities as internet_system_cameras', 'internet_system_cameras.id', 
+                'all_camera_incidents.internet_system_community_id')
+            ->leftJoin('internet_systems as camerass', 'camerass.id', 'internet_system_cameras.internet_system_id')
             ->leftJoin('communities as cameras_communities', 'cameras_communities.id', 'all_camera_incidents.community_id')
 
             ->leftJoinSub($equipmentCostSubqueryCamera, 'camera_equipment_costs', function ($join) {
                 $join->on('all_camera_incidents.id', '=', 'camera_equipment_costs.all_camera_incident_id');
             })
-            // Energy, Internet system donors
-            ->leftJoin('community_donors', 'community_donors.community_id', 'communities.id')
+            // Energy donors
+            ->leftJoin('community_donors', 'community_donors.energy_system_id', 'energy_systems.id')
             ->leftJoin('donors as energy_system_donors', 'community_donors.donor_id', 'energy_system_donors.id')
-            ->leftJoin('donors as internet_system_donors', 'community_donors.donor_id', 'internet_system_donors.id')
+ 
+            // Internet system donors
+            ->leftJoin('community_donors as internet_cd', 'internet_cd.community_id', 'communities.id')
+            ->leftJoin('donors as internet_system_donors', 'internet_cd.donor_id', 'internet_system_donors.id')
 
             // Energy holder donors
             ->leftJoin('all_energy_meter_donors', 'all_energy_meter_donors.all_energy_meter_id','all_energy_meters.id')
@@ -150,6 +156,7 @@ class AllAggregatedIncidents implements FromCollection, WithHeadings, WithTitle,
                     WHEN energy_systems.name IS NOT NULL THEN 'Energy System'
                     WHEN water_systems.name IS NOT NULL THEN 'Water System'
                     WHEN internet_systems.system_name IS NOT NULL THEN 'Internet System'
+                    WHEN camerass.system_name IS NOT NULL THEN 'Camera Community'
                     WHEN cameras_communities.english_name IS NOT NULL THEN 'Camera Community'
                     ELSE 'Unknown'
                 END as agent_type"),
@@ -158,8 +165,13 @@ class AllAggregatedIncidents implements FromCollection, WithHeadings, WithTitle,
                     water_users.english_name, water_publics.english_name, 
                     internet_holders.english_name, internet_publics.english_name,
                     energy_systems.name, water_systems.name, internet_systems.system_name, 
+                    CASE 
+                        WHEN all_incidents.service_type_id = 3 THEN internet_systems.system_name
+                        WHEN all_incidents.service_type_id = 4 THEN camerass.system_name
+                    END,
                     cameras_communities.english_name ) as agent"),
-                'all_incidents.date',
+
+                'all_incidents.date', 
                 DB::raw('
                     CASE
                         WHEN old_communities_energy.english_name IS NOT NULL THEN CONCAT(old_communities_energy.english_name, " (", communities.english_name, ")")
@@ -173,32 +185,30 @@ class AllAggregatedIncidents implements FromCollection, WithHeadings, WithTitle,
                 "service_types.service_name as department",
                 'all_incidents.response_date', 
 
-
+ 
                 DB::raw('CASE 
                     WHEN all_incidents.response_date IS NULL THEN NULL
                     ELSE TIMESTAMPDIFF(DAY, all_incidents.date, all_incidents.response_date)
                 END as response_days'),
 
-                DB::raw('CASE 
+                DB::raw('CASE
                     WHEN all_incidents.response_date IS NULL THEN NULL
 
-                    WHEN TIMESTAMPDIFF(DAY, all_incidents.date, all_incidents.response_date) <= 1 
+                    WHEN TIMESTAMPDIFF(DAY, all_incidents.date, all_incidents.response_date) <= 1
                         THEN "Within 1 day"
 
-                    WHEN TIMESTAMPDIFF(DAY, all_incidents.date, all_incidents.response_date) <= 7 
-                        THEN "Within 7 days"
+                    WHEN TIMESTAMPDIFF(DAY, all_incidents.date, all_incidents.response_date) BETWEEN 2 AND 7
+                        THEN "Within 2 days to 7 days"
 
-                    WHEN TIMESTAMPDIFF(DAY, all_incidents.date, all_incidents.response_date) <= 30 
-                        THEN "Within 30 days"
+                    WHEN TIMESTAMPDIFF(DAY, all_incidents.date, all_incidents.response_date) BETWEEN 8 AND 30
+                        THEN "1 week to 1 month"
 
-                    WHEN TIMESTAMPDIFF(DAY, all_incidents.date, all_incidents.response_date) <= 60 
-                        THEN "Within 60 days"
-
-                    WHEN TIMESTAMPDIFF(DAY, all_incidents.date, all_incidents.response_date) <= 90 
-                        THEN "Within 90 days"
-
-                    ELSE "Over 90 days"
+                    WHEN TIMESTAMPDIFF(DAY, all_incidents.date, all_incidents.response_date) BETWEEN 31 AND 60
+                        THEN "Over a month"
+ 
+                    ELSE "Over 2 months"
                 END as days_flag'),
+
 
                 'maintenance_actions.category_action_issue',
 

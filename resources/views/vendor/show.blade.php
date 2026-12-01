@@ -142,6 +142,20 @@
 
                                                 </li>
 
+                                                <li class="d-flex justify-content-start align-items-center text-info mb-3">
+
+                                                    <i class="bx bx-text bx-sm me-3"></i>
+
+                                                    <div class="ps-3 border-start">
+
+                                                        <small class="text-muted mb-1"> Notes: </small>
+
+                                                        <h6 class="mb-0" id="notesVendingPoint"></h6>
+
+                                                    </div>
+
+                                                </li>
+
                                             </ul>
 
                                         </div>
@@ -206,15 +220,15 @@
 
                                                 </li>
 
-                                                <li class="d-flex justify-content-start align-items-center text-info mb-3">
+                                                <li class="d-flex justify-content-start align-items-center text-success mb-3">
 
-                                                    <i class="bx bx-text bx-sm me-3"></i>
+                                                    <i class="bx bx-location-plus bx-sm me-3"></i>
 
                                                     <div class="ps-3 border-start">
 
-                                                        <small class="text-muted mb-1"> Notes: </small>
+                                                        <small class="text-muted mb-1">Served Towns</small>
 
-                                                        <h6 class="mb-0" id="notesVendingPoint"></h6>
+                                                        <h6 class="mb-0" id="townsVendingPoint"></h6>
 
                                                     </div>
 

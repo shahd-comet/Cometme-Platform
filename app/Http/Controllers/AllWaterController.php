@@ -41,6 +41,7 @@ use DB;
 use Route;
 use DataTables;
 use Excel;
+use Illuminate\Support\Facades\Schema;
 
 class AllWaterController extends Controller
 {
@@ -380,12 +381,14 @@ class AllWaterController extends Controller
 
 
         $confirmedWaterCount = DB::table('all_water_holders')
-            ->leftJoin('water_request_systems as requested_households',
-                'all_water_holders.household_id','requested_households.household_id'
-            )
-            ->leftJoin('water_request_systems as requested_publics',
-                'all_water_holders.public_structure_id', '=','requested_publics.public_structure_id'
-            )
+            ->leftJoin('water_request_systems as requested_households', function ($join) {
+                $join->on('all_water_holders.household_id', '=', 'requested_households.household_id')
+                    ->where('requested_households.is_archived', 0);
+            })
+            ->leftJoin('water_request_systems as requested_publics', function ($join) {
+                $join->on('all_water_holders.public_structure_id', '=', 'requested_publics.public_structure_id')
+                    ->where('requested_publics.is_archived', 0);
+            })
             ->where('all_water_holders.is_archived', 0)
             ->where(function ($q) {
                 $q->where('requested_households.water_holder_status_id', 2)
@@ -401,6 +404,246 @@ class AllWaterController extends Controller
             'network'   => $networkWaterCount,
             'confirmed' => $confirmedWaterCount
         ]);
+    }
+
+    /**
+     * One row per completed water holder (main or shared), with all installed
+     * systems combined in a single column.
+     */
+    public function completedUsers(Request $request)
+    {
+        if (!Auth::guard('user')->user()) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        }
+
+        $query = DB::table('all_water_holders')
+            ->join('communities', 'all_water_holders.community_id', '=', 'communities.id')
+            ->leftJoin('households', 'all_water_holders.household_id', '=', 'households.id')
+            ->leftJoin('public_structures', 'all_water_holders.public_structure_id', '=', 'public_structures.id')
+            ->where('all_water_holders.is_archived', 0)
+            ->where(function ($query) {
+                $query->whereExists(function ($subQuery) {
+                        $subQuery->select(DB::raw(1))->from('h2o_users')
+                            ->whereColumn('h2o_users.household_id', 'all_water_holders.household_id')
+                            ->where('h2o_users.is_archived', 0)
+                            ->where('h2o_users.number_of_h20', '>', 0);
+                    })
+                    ->orWhereExists(function ($subQuery) {
+                        $subQuery->select(DB::raw(1))->from('h2o_shared_users')
+                            ->join('h2o_users', 'h2o_users.id', '=', 'h2o_shared_users.h2o_user_id')
+                            ->whereColumn('h2o_shared_users.household_id', 'all_water_holders.household_id')
+                            ->where('h2o_shared_users.is_archived', 0)
+                            ->where('h2o_users.is_archived', 0)
+                            ->where('h2o_users.number_of_h20', '>', 0);
+                    })
+                    ->orWhereExists(function ($subQuery) {
+                        $subQuery->select(DB::raw(1))->from('h2o_public_structures')
+                            ->whereColumn('h2o_public_structures.public_structure_id', 'all_water_holders.public_structure_id')
+                            ->where('h2o_public_structures.is_archived', 0)
+                            ->where('h2o_public_structures.number_of_h20', '>', 0);
+                    })
+                    ->orWhereExists(function ($subQuery) {
+                        $subQuery->select(DB::raw(1))->from('h2o_shared_public_structures')
+                            ->join('h2o_public_structures', 'h2o_public_structures.id', '=', 'h2o_shared_public_structures.h2o_public_structure_id')
+                            ->whereColumn('h2o_shared_public_structures.public_structure_id', 'all_water_holders.public_structure_id')
+                            ->where('h2o_shared_public_structures.is_archived', 0)
+                            ->where('h2o_public_structures.is_archived', 0)
+                            ->where('h2o_public_structures.number_of_h20', '>', 0);
+                    })
+                    ->orWhereExists(function ($subQuery) {
+                        $subQuery->select(DB::raw(1))->from('grid_users')
+                            ->whereColumn('grid_users.household_id', 'all_water_holders.household_id')
+                            ->where('grid_users.is_archived', 0)
+                            ->where(function ($gridQuery) {
+                                $gridQuery->where('grid_users.grid_integration_small', '>', 0)
+                                    ->orWhere('grid_users.grid_integration_large', '>', 0);
+                            });
+                    })
+                    ->orWhereExists(function ($subQuery) {
+                        $subQuery->select(DB::raw(1))->from('grid_shared_users')
+                            ->join('grid_users', 'grid_users.id', '=', 'grid_shared_users.grid_user_id')
+                            ->whereColumn('grid_shared_users.household_id', 'all_water_holders.household_id')
+                            ->where('grid_shared_users.is_archived', 0)
+                            ->where('grid_users.is_archived', 0)
+                            ->where(function ($gridQuery) {
+                                $gridQuery->where('grid_users.grid_integration_small', '>', 0)
+                                    ->orWhere('grid_users.grid_integration_large', '>', 0);
+                            });
+                    })
+                    ->orWhereExists(function ($subQuery) {
+                        $subQuery->select(DB::raw(1))->from('grid_public_structures')
+                            ->whereColumn('grid_public_structures.public_structure_id', 'all_water_holders.public_structure_id')
+                            ->where('grid_public_structures.is_archived', 0)
+                            ->where(function ($gridQuery) {
+                                $gridQuery->where('grid_public_structures.grid_integration_small', '>', 0)
+                                    ->orWhere('grid_public_structures.grid_integration_large', '>', 0);
+                            });
+                    })
+                    ->orWhereExists(function ($subQuery) {
+                        $subQuery->select(DB::raw(1))->from('water_network_users')
+                            ->where(function ($networkQuery) {
+                                $networkQuery->whereColumn('water_network_users.household_id', 'all_water_holders.household_id')
+                                    ->orWhereColumn('water_network_users.public_structure_id', 'all_water_holders.public_structure_id');
+                            })
+                            ->where('water_network_users.is_archived', 0);
+                    });
+            })
+            ->select(
+                'all_water_holders.id',
+                DB::raw("CASE
+                    WHEN all_water_holders.household_id IS NOT NULL THEN CONCAT('H-', all_water_holders.household_id)
+                    ELSE CONCAT('P-', all_water_holders.public_structure_id)
+                END as holder_key"),
+                DB::raw('COALESCE(households.english_name, public_structures.english_name) as holder'),
+                'communities.english_name as community_name',
+                DB::raw("CONCAT_WS(', ',
+                    IF(
+                        EXISTS(SELECT 1 FROM grid_users role_gu WHERE role_gu.household_id = all_water_holders.household_id AND role_gu.is_archived = 0 AND (COALESCE(role_gu.grid_integration_small, 0) > 0 OR COALESCE(role_gu.grid_integration_large, 0) > 0))
+                        OR EXISTS(SELECT 1 FROM grid_public_structures role_gp WHERE role_gp.public_structure_id = all_water_holders.public_structure_id AND role_gp.is_archived = 0 AND (COALESCE(role_gp.grid_integration_small, 0) > 0 OR COALESCE(role_gp.grid_integration_large, 0) > 0)),
+                        'Main', NULL
+                    ),
+                    IF(
+                        EXISTS(SELECT 1 FROM h2o_users role_hu WHERE role_hu.household_id = all_water_holders.household_id AND role_hu.is_archived = 0 AND COALESCE(role_hu.number_of_h20, 0) > 0)
+                        OR EXISTS(SELECT 1 FROM h2o_public_structures role_hp WHERE role_hp.public_structure_id = all_water_holders.public_structure_id AND role_hp.is_archived = 0 AND COALESCE(role_hp.number_of_h20, 0) > 0),
+                        'Main', NULL
+                    ),
+                    IF(
+                        EXISTS(SELECT 1 FROM grid_shared_users role_gsu JOIN grid_users role_gu2 ON role_gu2.id = role_gsu.grid_user_id WHERE role_gsu.household_id = all_water_holders.household_id AND role_gsu.is_archived = 0 AND role_gu2.is_archived = 0 AND (COALESCE(role_gu2.grid_integration_small, 0) > 0 OR COALESCE(role_gu2.grid_integration_large, 0) > 0)),
+                        'Shared', NULL
+                    ),
+                    IF(
+                        EXISTS(SELECT 1 FROM h2o_shared_users role_hsu JOIN h2o_users role_hu2 ON role_hu2.id = role_hsu.h2o_user_id WHERE role_hsu.household_id = all_water_holders.household_id AND role_hsu.is_archived = 0 AND role_hu2.is_archived = 0 AND COALESCE(role_hu2.number_of_h20, 0) > 0)
+                        OR EXISTS(SELECT 1 FROM h2o_shared_public_structures role_hsp JOIN h2o_public_structures role_hp2 ON role_hp2.id = role_hsp.h2o_public_structure_id WHERE role_hsp.public_structure_id = all_water_holders.public_structure_id AND role_hsp.is_archived = 0 AND role_hp2.is_archived = 0 AND COALESCE(role_hp2.number_of_h20, 0) > 0),
+                        'Shared', NULL
+                    )
+                ) as holder_type"),
+                DB::raw("CONCAT_WS(', ',
+                    IF(
+                        EXISTS(SELECT 1 FROM h2o_users hu WHERE hu.household_id = all_water_holders.household_id AND hu.is_archived = 0 AND COALESCE(hu.number_of_h20, 0) > 0)
+                        OR EXISTS(SELECT 1 FROM h2o_shared_users hsu JOIN h2o_users hu2 ON hu2.id = hsu.h2o_user_id WHERE hsu.household_id = all_water_holders.household_id AND hsu.is_archived = 0 AND hu2.is_archived = 0 AND COALESCE(hu2.number_of_h20, 0) > 0)
+                        OR EXISTS(SELECT 1 FROM h2o_public_structures hp WHERE hp.public_structure_id = all_water_holders.public_structure_id AND hp.is_archived = 0 AND COALESCE(hp.number_of_h20, 0) > 0)
+                        OR EXISTS(SELECT 1 FROM h2o_shared_public_structures hsp JOIN h2o_public_structures hp2 ON hp2.id = hsp.h2o_public_structure_id WHERE hsp.public_structure_id = all_water_holders.public_structure_id AND hsp.is_archived = 0 AND hp2.is_archived = 0 AND COALESCE(hp2.number_of_h20, 0) > 0),
+                        'H2O', NULL
+                    ),
+                    IF(
+                        EXISTS(SELECT 1 FROM grid_users gu WHERE gu.household_id = all_water_holders.household_id AND gu.is_archived = 0 AND COALESCE(gu.grid_integration_large, 0) > 0)
+                        OR EXISTS(SELECT 1 FROM grid_shared_users gsu JOIN grid_users gu2 ON gu2.id = gsu.grid_user_id WHERE gsu.household_id = all_water_holders.household_id AND gsu.is_archived = 0 AND COALESCE(gu2.grid_integration_large, 0) > 0)
+                        OR EXISTS(SELECT 1 FROM grid_public_structures gp WHERE gp.public_structure_id = all_water_holders.public_structure_id AND gp.is_archived = 0 AND COALESCE(gp.grid_integration_large, 0) > 0),
+                        'Grid Large', NULL
+                    ),
+                    IF(
+                        EXISTS(SELECT 1 FROM grid_users gu WHERE gu.household_id = all_water_holders.household_id AND gu.is_archived = 0 AND COALESCE(gu.grid_integration_small, 0) > 0)
+                        OR EXISTS(SELECT 1 FROM grid_shared_users gsu JOIN grid_users gu2 ON gu2.id = gsu.grid_user_id WHERE gsu.household_id = all_water_holders.household_id AND gsu.is_archived = 0 AND COALESCE(gu2.grid_integration_small, 0) > 0)
+                        OR EXISTS(SELECT 1 FROM grid_public_structures gp WHERE gp.public_structure_id = all_water_holders.public_structure_id AND gp.is_archived = 0 AND COALESCE(gp.grid_integration_small, 0) > 0),
+                        'Grid Small', NULL
+                    ),
+                    IF(
+                        EXISTS(SELECT 1 FROM water_network_users wnu WHERE wnu.is_archived = 0 AND (wnu.household_id = all_water_holders.household_id OR wnu.public_structure_id = all_water_holders.public_structure_id)),
+                        'Network', NULL
+                    )
+                ) as systems")
+            );
+
+        if ($request->filled('region_filter')) {
+            $query->where('communities.region_id', $request->region_filter);
+        }
+
+        if ($request->filled('community_filter')) {
+            $query->where('communities.id', $request->community_filter);
+        }
+
+        // Network subscribers are authoritative in water_network_users. Add
+        // them directly so a missing/inconsistent holder link cannot hide
+        // them from the completed users list.
+        $networkQuery = DB::table('water_network_users')
+            ->join('households', 'water_network_users.household_id', '=', 'households.id')
+            ->join('communities', 'water_network_users.community_id', '=', 'communities.id')
+            ->leftJoin('all_water_holders', function ($join) {
+                $join->on('all_water_holders.household_id', '=', 'water_network_users.household_id')
+                    ->where('all_water_holders.is_archived', 0);
+            })
+            ->where('water_network_users.is_archived', 0)
+            ->select(
+                'all_water_holders.id',
+                DB::raw("CONCAT('H-', water_network_users.household_id) as holder_key"),
+                'households.english_name as holder',
+                'communities.english_name as community_name',
+                DB::raw("NULL as holder_type"),
+                DB::raw("'Network' as systems")
+            );
+
+        if ($request->filled('region_filter')) {
+            $networkQuery->where('communities.region_id', $request->region_filter);
+        }
+
+        if ($request->filled('community_filter')) {
+            $networkQuery->where('communities.id', $request->community_filter);
+        }
+
+        $query = DB::query()
+            ->fromSub($query->unionAll($networkQuery), 'completed_water_users')
+            ->select(
+                DB::raw('MAX(id) as id'),
+                'holder_key',
+                'holder',
+                'community_name',
+                DB::raw("GROUP_CONCAT(DISTINCT NULLIF(holder_type, '') ORDER BY holder_type SEPARATOR ', ') as holder_type"),
+                DB::raw("GROUP_CONCAT(DISTINCT systems SEPARATOR ', ') as systems")
+            )
+            ->groupBy('holder_key', 'holder', 'community_name');
+
+        return DataTables::of($query)
+            ->filter(function ($query) use ($request) {
+                $search = data_get($request->input('search'), 'value', $request->input('search'));
+
+                if ($search) {
+                    $query->where(function ($subQuery) use ($search) {
+                        $subQuery->where('holder', 'LIKE', "%{$search}%")
+                            ->orWhere('community_name', 'LIKE', "%{$search}%")
+                            ->orWhere('holder_type', 'LIKE', "%{$search}%");
+                    });
+                }
+            })
+            ->editColumn('holder_type', function ($row) {
+                if (!$row->holder_type) {
+                    return "<span class='text-muted'>—</span>";
+                }
+
+                return collect(explode(',', $row->holder_type))
+                    ->map(fn ($type) => trim($type))
+                    ->filter()
+                    ->unique()
+                    ->map(function ($type) {
+                        $class = $type === 'Main'
+                            ? 'bg-label-primary'
+                            : 'bg-label-info';
+
+                        return "<span class='badge {$class} me-1'>{$type}</span>";
+                    })
+                    ->implode(' ');
+            })
+            ->editColumn('systems', function ($row) {
+                return collect(explode(', ', $row->systems))
+                    ->map(fn ($system) => trim($system))
+                    ->filter()
+                    ->unique()
+                    ->map(fn ($system) => "<span class='badge bg-label-success me-1'>{$system}</span>")
+                    ->implode(' ');
+            })
+            ->addColumn('action', function ($row) {
+                $viewButton = "<a type='button' class='viewCompletedWaterUser' data-id='{$row->id}' title='View'><i class='fa-solid fa-eye text-info'></i></a>";
+
+                if (!in_array(Auth::guard('user')->user()->user_type_id, [1, 2, 5, 11])) {
+                    return $viewButton;
+                }
+
+                $updateButton = "<a type='button' class='updateCompletedWaterUser ms-2' data-id='{$row->id}' title='Edit'><i class='fa-solid fa-pen-to-square text-success'></i></a>";
+                $deleteButton = "<a type='button' class='deleteCompletedWaterUser ms-2' data-id='{$row->id}' title='Delete'><i class='fa-solid fa-trash text-danger'></i></a>";
+
+                return $viewButton.' '.$updateButton.' '.$deleteButton;
+            })
+            ->rawColumns(['holder_type', 'systems', 'action'])
+            ->make(true);
     }
 
 
@@ -508,507 +751,336 @@ class AllWaterController extends Controller
      */
     public function update(Request $request, $id)
     {
-        //dd($request->all());  
+        $request->validate([
+            'community_id' => ['nullable', 'integer', 'exists:communities,id'],
+            'notes' => ['nullable', 'string'],
+            'donors' => ['nullable', 'array'],
+            'donors.*' => ['integer', 'exists:donors,id'],
+            'new_donors' => ['nullable', 'array'],
+            'new_donors.*' => ['integer', 'exists:donors,id'],
+        ]);
 
-        $waterHolder = AllWaterHolder::findOrFail($id);
+        DB::transaction(function () use ($request, $id) {
+            $waterHolder = AllWaterHolder::lockForUpdate()->findOrFail($id);
 
-        $waterHolder->notes = $request->input('notes', $waterHolder->notes);
-        $waterHolder->save();
-       
-        $h2o = H2oUser::where("household_id", $waterHolder->household_id)->first();
-        $gridUser = GridUser::where('household_id', $waterHolder->household_id)->first();
-        $networkUser = WaterNetworkUser::where("household_id", $waterHolder->household_id)->first();
-
-        $h2oPublic = H2oPublicStructure::where("public_structure_id", $waterHolder->public_structure_id)->first();
-        $gridPublic = GridPublicStructure::where('public_structure_id', $waterHolder->public_structure_id)->first();
-
-        // H2O
-        $h2oFields = [
-            'number_of_h20',
-            'h2o_status_id',
-            'number_of_bsf',
-            'bsf_status_id',
-            'h2o_request_date',
-            'installation_year',
-            'h2o_installation_date',
-        ];
-        $h2oSelectFields = [
-            'is_delivery' => 'is_delivery_h2o',
-            'is_paid' => 'is_paid_h2o',
-            'is_complete' => 'is_complete_h2o',
-        ];
-
-        $isHousehold = $request->input('is_household'); // 1 = household, 0 = public
-        $h2oObjects = [];
-
-        if ($isHousehold == "household") {
-
-            //$waterHolder->household_id = $request->holder_id;
-            $waterHolder->community_id = $request->community_id;
-            $waterHolder->save();
-
-            $h2o = $h2o ?? new H2oUser();
-            $h2o->household_id = $request->holder_id;
-            $h2o->community_id = $waterHolder->community_id;
-            $h2oObjects = [$h2o];
-        } else if($isHousehold == "public") {
-            
-            //$waterHolder->public_structure_id = $request->holder_id;
-            $waterHolder->community_id = $request->community_id;
-            $waterHolder->save();
-
-            $h2oPublic = $h2oPublic ?? new H2oPublicStructure();
-            $h2oPublic->public_structure_id = $request->holder_id;
-            $h2oPublic->community_id = $waterHolder->community_id;
-
-            $h2oObjects = [$h2oPublic];
-        }
-
-        foreach ($h2oObjects as $obj) {
-
-            if (!$obj) continue;
-
-            foreach ($h2oFields as $field) {
-                $obj->$field = $request->input($field);
+            if ($request->filled('community_id')) {
+                $waterHolder->community_id = $request->integer('community_id');
             }
 
-            foreach ($h2oSelectFields as $modelField => $requestField) {
-                $obj->$modelField = $request->input($requestField, $obj->$modelField);
+            if ($request->exists('notes')) {
+                $waterHolder->notes = $request->input('notes');
             }
 
-            $obj->save();
-        }
-
-        // Grid
-        $gridFields = [
-            'grid_integration_large',
-            'large_date',
-            'grid_integration_small',
-            'small_date',
-            'request_date',
-        ];
-        $gridSelectFields = [
-            'is_delivery' => 'is_delivery_grid',
-            'is_paid' => 'is_paid_grid',
-            'is_complete' => 'is_complete_grid',
-        ];
-
-        $gridObjects = [];
-
-        if ($isHousehold == "household") {
-
-            //$waterHolder->household_id = $request->holder_id;
-            $waterHolder->community_id = $request->community_id;
             $waterHolder->save();
 
-            $gridUser = $gridUser ?? new GridUser();
-            $gridUser->household_id = $request->holder_id;
-            $gridUser->community_id = $waterHolder->community_id;
-            $gridObjects = [$gridUser];
-        } else if($isHousehold == "public") {
-            
-            //$waterHolder->public_structure_id = $request->holder_id;
-            $waterHolder->community_id = $request->community_id;
-            $waterHolder->save();
+            $holderColumn = $waterHolder->household_id
+                ? 'household_id'
+                : 'public_structure_id';
+            $holderId = $waterHolder->{$holderColumn};
 
-            $gridPublic = $gridPublic ?? new GridPublicStructure();
-            $gridPublic->public_structure_id = $request->holder_id;
-            $gridPublic->community_id = $waterHolder->community_id;
+            abort_if(!$holderId, 422, 'The water holder is not linked to a household or public structure.');
 
-            $gridObjects = [$gridPublic];
-        }
+            $confirmedRequests = WaterRequestSystem::where('is_archived', 0)
+                ->where('water_holder_status_id', 2)
+                ->where($holderColumn, $holderId)
+                ->latest('id')
+                ->lockForUpdate()
+                ->get();
 
-        foreach ($gridObjects as $obj) {
-            if (!$obj) continue;
+            $requestTypeNames = WaterSystemType::whereIn(
+                'id',
+                $confirmedRequests->pluck('water_system_type_id')->filter()
+            )->pluck('type', 'id');
 
-            foreach ($gridFields as $field) {
-                $obj->$field = $request->input($field);
+            $requestForSystem = static function (string $system) use (
+                $confirmedRequests,
+                $requestTypeNames
+            ) {
+                return $confirmedRequests->first(function ($waterRequest) use (
+                    $system,
+                    $requestTypeNames
+                ) {
+                    $typeId = (int) $waterRequest->water_system_type_id;
+                    $typeName = strtolower((string) $requestTypeNames->get($typeId));
+
+                    if ($system === 'h2o') {
+                        return $typeId === 1 || str_contains($typeName, 'h2o');
+                    }
+
+                    if ($system === 'grid') {
+                        return $typeId === 2 || str_contains($typeName, 'grid');
+                    }
+
+                    return str_contains($typeName, 'network');
+                });
+            };
+
+            $h2oRequest = $requestForSystem('h2o');
+            $gridRequest = $requestForSystem('grid');
+            $networkRequest = $requestForSystem('network');
+
+            $hasValue = static function (Request $request, string $field): bool {
+                if (!$request->exists($field)) {
+                    return false;
+                }
+
+                $value = $request->input($field);
+
+                return $value !== null && $value !== '';
+            };
+
+            $sectionHasData = static function (
+                Request $request,
+                array $requestFields
+            ) use ($hasValue): bool {
+                foreach ($requestFields as $field) {
+                    if ($hasValue($request, $field)) {
+                        return true;
+                    }
+                }
+
+                return false;
+            };
+
+            $fillSubmitted = static function (
+                $model,
+                Request $request,
+                array $fieldMap
+            ) use ($hasValue): void {
+                foreach ($fieldMap as $modelField => $requestField) {
+                    if ($hasValue($request, $requestField)) {
+                        $model->{$modelField} = $request->input($requestField);
+                    }
+                }
+            };
+
+            $isMainHolder = strtolower((string) $waterHolder->is_main) !== 'no';
+            $requestedSystemChanged = [
+                'h2o' => false,
+                'grid' => false,
+                'network' => false,
+            ];
+
+            /*
+             * H2O is saved only in h2o_users / h2o_public_structures.
+             * An empty section never creates an H2O record.
+             */
+            $h2oModel = $waterHolder->household_id
+                ? H2oUser::where('is_archived', 0)
+                    ->where('household_id', $holderId)
+                    ->lockForUpdate()
+                    ->first()
+                : H2oPublicStructure::where('is_archived', 0)
+                    ->where('public_structure_id', $holderId)
+                    ->lockForUpdate()
+                    ->first();
+
+            $h2oMap = [
+                'number_of_h20' => 'number_of_h20',
+                'h2o_status_id' => 'h2o_status_id',
+                'number_of_bsf' => 'number_of_bsf',
+                'bsf_status_id' => 'bsf_status_id',
+                'installation_year' => 'installation_year',
+                'h2o_installation_date' => 'h2o_installation_date',
+                'is_delivery' => 'is_delivery_h2o',
+                'is_paid' => 'is_paid_h2o',
+                'is_complete' => 'is_complete_h2o',
+            ];
+            $h2oSubmitted = $sectionHasData($request, array_values($h2oMap));
+
+            if ($h2oModel || ($isMainHolder && $h2oRequest && $h2oSubmitted)) {
+                $h2oWasNew = !$h2oModel;
+
+                if (!$h2oModel) {
+                    $h2oModel = $waterHolder->household_id
+                        ? new H2oUser()
+                        : new H2oPublicStructure();
+
+                    $h2oModel->{$holderColumn} = $holderId;
+                    $h2oModel->community_id = $waterHolder->community_id;
+                    $h2oModel->is_archived = 0;
+                }
+
+                $fillSubmitted($h2oModel, $request, $h2oMap);
+
+                if ($h2oRequest) {
+                    $h2oModel->h2o_request_date = $h2oRequest->date;
+                }
+
+                $h2oChanged = $h2oWasNew || $h2oModel->isDirty(array_keys($h2oMap));
+                $h2oModel->save();
+
+                if ($h2oRequest && $h2oChanged) {
+                    $requestedSystemChanged['h2o'] = true;
+                }
             }
 
-            foreach ($gridSelectFields as $modelField => $requestField) {
-                $obj->$modelField = $request->input($requestField, $obj->$modelField);
+            /*
+             * Grid is saved only in grid_users / grid_public_structures.
+             * Small and Large may coexist in the same Grid record.
+             */
+            $gridModel = $waterHolder->household_id
+                ? GridUser::where('is_archived', 0)
+                    ->where('household_id', $holderId)
+                    ->lockForUpdate()
+                    ->first()
+                : GridPublicStructure::where('is_archived', 0)
+                    ->where('public_structure_id', $holderId)
+                    ->lockForUpdate()
+                    ->first();
+
+            $gridMap = [
+                'grid_integration_large' => 'grid_integration_large',
+                'large_date' => 'large_date',
+                'grid_integration_small' => 'grid_integration_small',
+                'small_date' => 'small_date',
+                'is_delivery' => 'is_delivery_grid',
+                'is_paid' => 'is_paid_grid',
+                'is_complete' => 'is_complete_grid',
+            ];
+            $gridSubmitted = $sectionHasData($request, array_values($gridMap));
+
+            if ($gridModel || ($isMainHolder && $gridRequest && $gridSubmitted)) {
+                $gridWasNew = !$gridModel;
+
+                if (!$gridModel) {
+                    $gridModel = $waterHolder->household_id
+                        ? new GridUser()
+                        : new GridPublicStructure();
+
+                    $gridModel->{$holderColumn} = $holderId;
+                    $gridModel->community_id = $waterHolder->community_id;
+                    $gridModel->is_archived = 0;
+                }
+
+                $fillSubmitted($gridModel, $request, $gridMap);
+
+                if ($gridRequest) {
+                    $gridModel->request_date = $gridRequest->date;
+                }
+
+                $gridChanged = $gridWasNew || $gridModel->isDirty(array_keys($gridMap));
+                $gridModel->save();
+
+                if ($gridRequest && $gridChanged) {
+                    $requestedSystemChanged['grid'] = true;
+                }
             }
 
-            $obj->save();
-        }
+            /*
+             * Network is saved only in water_network_users.
+             * It supports households and public structures.
+             */
+            $networkModel = WaterNetworkUser::where('is_archived', 0)
+                ->where($holderColumn, $holderId)
+                ->lockForUpdate()
+                ->first();
 
-        // Network
-        if ($networkUser) {
+            $networkMap = [
+                'is_delivery' => 'is_delivery_network',
+                'is_paid' => 'is_paid_network',
+                'is_complete' => 'is_complete_network',
+                'date' => 'network_date',
+                'notes' => 'network_notes',
+            ];
+            $networkSubmitted = $sectionHasData(
+                $request,
+                array_values($networkMap)
+            );
 
-            $networkUser->is_delivery = $request->input('is_delivery_network', $networkUser->is_delivery);
-            $networkUser->is_complete = $request->input('is_complete_network', $networkUser->is_complete);
-            $networkUser->save();
-        }
+            if ($networkModel || ($isMainHolder && $networkRequest && $networkSubmitted)) {
+                $networkWasNew = !$networkModel;
 
+                if (!$networkModel) {
+                    $networkModel = new WaterNetworkUser();
+                    $networkModel->{$holderColumn} = $holderId;
+                    $networkModel->community_id = $waterHolder->community_id;
+                    $networkModel->is_archived = 0;
+                }
 
-        if ($request->has('donors')) {
-            // Sync existing donors (attach new ones without duplicating)
-            $waterHolder->donors()->syncWithoutDetaching($request->input('donors'));
-        }
+                $fillSubmitted($networkModel, $request, $networkMap);
+                $networkChanged = $networkWasNew
+                    || $networkModel->isDirty(array_keys($networkMap));
+                $networkModel->save();
 
-        if ($request->has('new_donors')) {
-            $waterHolder->donors()->syncWithoutDetaching($request->input('new_donors'));
-        }
-        // $h2oUser = H2oUser::where("household_id", $allWaterHolder->household_id)->first();
-        // $gridUser = GridUser::where('household_id', $allWaterHolder->household_id)->first();
+                if ($networkRequest && $networkChanged) {
+                    $requestedSystemChanged['network'] = true;
+                }
+            }
 
-        // $h2oPublic = H2oPublicStructure::where("public_structure_id", $allWaterHolder->public_structure_id)->first();
-        // $gridPublic = GridPublicStructure::where('public_structure_id', $allWaterHolder->public_structure_id)->first();
+            /*
+             * These flags describe real main-system records only.
+             * Shared holders remain linked through their shared-user tables.
+             */
+            if ($isMainHolder) {
+                $waterHolder->is_h2o = $h2oModel
+                    && ((float) $h2oModel->number_of_h20 > 0
+                        || (float) $h2oModel->number_of_bsf > 0);
 
- 
-        // if($h2oUser) {
+                $waterHolder->is_small_grid = $gridModel
+                    && (float) $gridModel->grid_integration_small > 0;
 
-        //     if($request->h2o_status_id) {
-        //         $h2oUser->h2o_status_id = $request->h2o_status_id;
-        //     }
-        //     if($request->bsf_status_id) {
-        //         $h2oUser->bsf_status_id = $request->bsf_status_id;
-        //     }
+                $waterHolder->is_large_grid = $gridModel
+                    && (float) $gridModel->grid_integration_large > 0;
 
-        //     $h2oUser->number_of_bsf = $request->number_of_bsf;
-        //     $h2oUser->number_of_h20 = $request->number_of_h20; 
-        //     $h2oUser->installation_year = $request->installation_year;
-        //     $h2oUser->h2o_request_date = $request->h2o_request_date; 
-        //     $h2oUser->h2o_installation_date = $request->h2o_installation_date;
-        //     $h2oUser->save();
-            
-        //     $allWaterHolder->installation_year = $request->installation_year;
-        //     $allWaterHolder->request_date = $request->h2o_request_date; 
-        //     $allWaterHolder->installation_date = $request->h2o_installation_date;
-        //     $allWaterHolder->notes = $request->notes;
-        //     $allWaterHolder->save();
-        // } else if($h2oPublic) {
+                $waterHolder->is_network = (bool) $networkModel;
+                $waterHolder->save();
+            }
 
-        //     if($request->h2o_status_id) {
-        //         $h2oPublic->h2o_status_id = $request->h2o_status_id;
-        //     }
-        //     if($request->bsf_status_id) {
-        //         $h2oPublic->bsf_status_id = $request->bsf_status_id;
-        //     }
+            /*
+             * Each changed Confirmed request is moved to Completed/Served.
+             * With multiple systems, only the request belonging to the
+             * system that was actually changed is completed.
+             */
+            $completedRequests = collect([
+                'h2o' => $h2oRequest,
+                'grid' => $gridRequest,
+                'network' => $networkRequest,
+            ])->filter(function ($waterRequest, $system) use (
+                $requestedSystemChanged
+            ) {
+                return $waterRequest && $requestedSystemChanged[$system];
+            });
 
-        //     $h2oPublic->number_of_bsf = $request->number_of_bsf;
-        //     $h2oPublic->number_of_h20 = $request->number_of_h20; 
-        //     $h2oPublic->installation_year = $request->installation_year;
-        //     $h2oPublic->h2o_request_date = $request->h2o_request_date; 
-        //     $h2oPublic->h2o_installation_date = $request->h2o_installation_date;
-        //     $h2oPublic->save();
-            
-        //     $allWaterHolder->installation_year = $request->installation_year;
-        //     $allWaterHolder->request_date = $request->h2o_request_date; 
-        //     $allWaterHolder->installation_date = $request->h2o_installation_date;
-        //     $allWaterHolder->notes = $request->notes;
-        //     $allWaterHolder->save();
-        // } else if($allWaterHolder->household_id) {
+            foreach ($completedRequests as $waterRequest) {
+                $waterRequest->water_holder_status_id = 5;
+                $waterRequest->save();
+            }
 
-        //     $newH2oUser =new H2oUser();
-        //     $newH2oUser->community_id = $allWaterHolder->community_id;
-        //     $newH2oUser->household_id = $allWaterHolder->household_id;
-        //     if($request->h2o_status_id) {
-        //         $newH2oUser->h2o_status_id = $request->h2o_status_id;
-        //     }
-        //     if($request->bsf_status_id) {
-        //         $newH2oUser->bsf_status_id = $request->bsf_status_id;
-        //     }
+            if ($completedRequests->isNotEmpty()) {
 
-        //     $newH2oUser->number_of_bsf = $request->number_of_bsf;
-        //     $newH2oUser->number_of_h20 = $request->number_of_h20; 
-        //     $newH2oUser->installation_year = $request->installation_year;
-        //     $newH2oUser->h2o_request_date = $request->h2o_request_date; 
-        //     $newH2oUser->h2o_installation_date = $request->h2o_installation_date;
-        //     $newH2oUser->save();
-            
-        //     $allWaterHolder->installation_year = $request->installation_year;
-        //     $allWaterHolder->request_date = $request->h2o_request_date; 
-        //     $allWaterHolder->installation_date = $request->h2o_installation_date;
-        //     $allWaterHolder->notes = $request->notes;
-        //     $allWaterHolder->save();
+                if ($waterHolder->household_id) {
+                    Household::whereKey($waterHolder->household_id)
+                        ->update(['water_system_status' => 'Served']);
+                } elseif (
+                    Schema::hasColumn(
+                        'public_structures',
+                        'water_system_status'
+                    )
+                ) {
+                    PublicStructure::whereKey($waterHolder->public_structure_id)
+                        ->update(['water_system_status' => 'Served']);
+                }
+            }
 
-        // } else if($allWaterHolder->public_structure_id) {
+            $donorIds = collect($request->input('donors', []))
+                ->merge($request->input('new_donors', []))
+                ->filter()
+                ->unique()
+                ->values()
+                ->all();
 
-        //     $newH2oPublic =new H2oPublicStructure();
-        //     $newH2oPublic->community_id = $allWaterHolder->community_id;
-        //     if($request->h2o_status_id) {
-        //         $newH2oPublic->h2o_status_id = $request->h2o_status_id;
-        //     }
-        //     if($request->bsf_status_id) {
-        //         $newH2oPublic->bsf_status_id = $request->bsf_status_id;
-        //     }
+            if ($donorIds) {
+                $waterHolder->donors()->syncWithoutDetaching($donorIds);
+            }
+        });
 
-        //     $newH2oPublic->number_of_bsf = $request->number_of_bsf;
-        //     $newH2oPublic->number_of_h20 = $request->number_of_h20; 
-        //     $newH2oPublic->installation_year = $request->installation_year;
-        //     $newH2oPublic->h2o_request_date = $request->h2o_request_date; 
-        //     $newH2oPublic->h2o_installation_date = $request->h2o_installation_date;
-        //     $newH2oPublic->save();
-            
-        //     $allWaterHolder->installation_year = $request->installation_year;
-        //     $allWaterHolder->request_date = $request->h2o_request_date; 
-        //     $allWaterHolder->installation_date = $request->h2o_installation_date;
-        //     $allWaterHolder->notes = $request->notes;
-        //     $allWaterHolder->save();
-        // }
-
-        // if($gridUser) {
-
-        //     if($request->request_date) {
-        //         $gridUser->request_date = $request->request_date;
-        //     }
-        //     if($request->small_date == null) $gridUser->small_date = null;
-        //     if($request->large_date == null) $gridUser->large_date = null;
-        //     if($request->grid_integration_large == null) $gridUser->grid_integration_large = null;
-        //     if($request->grid_integration_small == null) $gridUser->grid_integration_small = null;
-        //     if($request->grid_integration_large) $gridUser->grid_integration_large = $request->grid_integration_large;
-        //     if($request->large_date) $gridUser->large_date = $request->large_date;
-        //     if($request->grid_integration_small) $gridUser->grid_integration_small = $request->grid_integration_small;
-        //     if($request->small_date) $gridUser->small_date = $request->small_date;
-    
-        //     if($request->is_delivery) {
-        //         $gridUser->is_delivery = $request->is_delivery;
-        //     }
-        //     if($request->is_paid) {
-        //         $gridUser->is_paid = $request->is_paid;
-        //     }
-        //     if($request->is_complete) {
-        //         $gridUser->is_complete = $request->is_complete;
-        //     }
-    
-        //     $gridUser->save();
-        // } else if($gridPublic) {
-
-        //     if($request->request_date) {
-        //         $gridPublic->request_date = $request->request_date;
-        //     }
-        //     if($request->small_date == null) $gridPublic->small_date = null;
-        //     if($request->large_date == null) $gridPublic->large_date = null;
-        //     if($request->grid_integration_large == null) $gridPublic->grid_integration_large = null;
-        //     if($request->grid_integration_small == null) $gridPublic->grid_integration_small = null;
-        //     if($request->grid_integration_large) $gridPublic->grid_integration_large = $request->grid_integration_large;
-        //     if($request->large_date) $gridPublic->large_date = $request->large_date;
-        //     if($request->grid_integration_small) $gridPublic->grid_integration_small = $request->grid_integration_small;
-        //     if($request->small_date) $gridPublic->small_date = $request->small_date;
-    
-        //     if($request->is_delivery) {
-        //         $gridPublic->is_delivery = $request->is_delivery;
-        //     }
-        //     if($request->is_paid) {
-        //         $gridPublic->is_paid = $request->is_paid;
-        //     }
-        //     if($request->is_complete) {
-        //         $gridPublic->is_complete = $request->is_complete;
-        //     }
-    
-        //     $gridPublic->save();
-        // } else if($allWaterHolder->household_id) {
-
-        //     $newGridUser = new GridUser();
-        //     $newGridUser->household_id = $allWaterHolder->household_id;
-        //     $newGridUser->community_id = $allWaterHolder->community_id;
-        //     if($request->request_date) {
-        //         $newGridUser->request_date = $request->request_date;
-        //     }
-        //     if($request->small_date == null) $newGridUser->small_date = null;
-        //     if($request->large_date == null) $newGridUser->large_date = null;
-        //     if($request->grid_integration_large) $newGridUser->grid_integration_large = $request->grid_integration_large;
-        //     if($request->large_date) $newGridUser->large_date = $request->large_date;
-        //     if($request->grid_integration_small) $newGridUser->grid_integration_small = $request->grid_integration_small;
-        //     if($request->small_date) $newGridUser->small_date = $request->small_date;
-    
-        //     if($request->is_delivery) {
-        //         $newGridUser->is_delivery = $request->is_delivery;
-        //     }
-        //     if($request->is_paid) {
-        //         $newGridUser->is_paid = $request->is_paid;
-        //     }
-        //     if($request->is_complete) {
-        //         $newGridUser->is_complete = $request->is_complete;
-        //     }
-    
-    
-        //     $newGridUser->save();
-        // } else if($allWaterHolder->public_structure_id) {
-
-        //     $newGridPublic = new GridPublicStructure();
-        //     $newGridPublic->public_structure_id = $allWaterHolder->public_structure_id;
-        //     $newGridPublic->community_id = $allWaterHolder->community_id;
-            
-        //     if($request->request_date) {
-        //         $newGridPublic->request_date = $request->request_date;
-        //     }
-        //     if($request->small_date == null) $newGridPublic->small_date = null;
-        //     if($request->large_date == null) $newGridPublic->large_date = null;
-        //     if($request->grid_integration_large) $newGridPublic->grid_integration_large = $request->grid_integration_large;
-        //     if($request->large_date) $newGridPublic->large_date = $request->large_date;
-        //     if($request->grid_integration_small) $newGridPublic->grid_integration_small = $request->grid_integration_small;
-        //     if($request->small_date) $newGridPublic->small_date = $request->small_date;
-    
-        //     if($request->is_delivery) {
-        //         $newGridPublic->is_delivery = $request->is_delivery;
-        //     }
-        //     if($request->is_paid) {
-        //         $newGridPublic->is_paid = $request->is_paid;
-        //     }
-        //     if($request->is_complete) {
-        //         $newGridPublic->is_complete = $request->is_complete;
-        //     }
-    
-        //     $newGridPublic->save();
-        // }
-
-
-        // if($request->donors) {
-
-        //     if($allWaterHolder->public_structure_id) {
-
-        //         $h2oMainPublic = H2oPublicStructure::where("public_structure_id", $allWaterHolder->public_structure_id)->first();
-
-        //         if($h2oMainPublic) {
-
-        //             $sharedWaterPublics = H2oSharedPublicStructure::where('h2o_public_structure_id', $h2oMainPublic->id)
-        //                 ->where('is_archived', 0)->get();
-
-        //             if($sharedWaterPublics) {
-        //                 foreach($sharedWaterPublics as $sharedWaterPublic) {
-
-        //                     $sharedWaterHolder = AllWaterHolder::where('public_structure_id', $sharedWaterPublic->public_structure_id)->first();
-        //                     for($i=0; $i < count($request->donors); $i++) {
-            
-        //                         $waterHolderDonor = new AllWaterHolderDonor();
-        //                         $waterHolderDonor->donor_id = $request->donors[$i];
-        //                         $waterHolderDonor->all_water_holder_id = $sharedWaterHolder->id;
-        //                         $waterHolderDonor->community_id = $sharedWaterHolder->community_id;
-        //                         $waterHolderDonor->save();
-        //                     }
-        //                 }
-        //             }
-        //         }
- 
-        //         for($i=0; $i < count($request->donors); $i++) {
-        
-        //             $waterHolderDonor = new AllWaterHolderDonor();
-        //             $waterHolderDonor->donor_id = $request->donors[$i];
-        //             $waterHolderDonor->all_water_holder_id = $allWaterHolder->id;
-        //             $waterHolderDonor->community_id = $allWaterHolder->community_id;
-        //             $waterHolderDonor->save();
-        //         } 
-        //     }   
-            
-        //     if($allWaterHolder->household_id) {
-
-        //         $h2oMainUser = H2oUser::where("household_id", $allWaterHolder->household_id)->first();
-        //         if($h2oMainUser) {
-
-        //             $sharedWaterUsers = H2oSharedUser::where('h2o_user_id', $h2oMainUser->id)
-        //                 ->where('is_archived', 0)->get();
-                    
-        //             if($sharedWaterUsers) {
-
-        //                 foreach($sharedWaterUsers as $sharedWaterUser) {
-
-        //                     $sharedWaterHolder = AllWaterHolder::where('household_id', $sharedWaterUser->household_id)->first();
-        //                     for($i=0; $i < count($request->donors); $i++) {
-            
-        //                         $waterHolderDonor = new AllWaterHolderDonor();
-        //                         $waterHolderDonor->donor_id = $request->donors[$i];
-        //                         $waterHolderDonor->all_water_holder_id = $sharedWaterHolder->id;
-        //                         $waterHolderDonor->community_id = $sharedWaterHolder->community_id;
-        //                         $waterHolderDonor->save();
-        //                     }
-        //                 }
-        //             }
-        //         }
-                
-        //         for($i=0; $i < count($request->donors); $i++) {
-
-        //             $waterHolderDonor = new AllWaterHolderDonor();
-        //             $waterHolderDonor->donor_id = $request->donors[$i];
-        //             $waterHolderDonor->all_water_holder_id = $id;
-        //             $waterHolderDonor->community_id = $allWaterHolder->community_id;
-        //             $waterHolderDonor->save();
-        //         }
-        //     }
-        // }
-
-        // if($request->new_donors) {
-            
-        //     if($allWaterHolder->public_structure_id) {
-
-        //         $h2oMainPublic = H2oPublicStructure::where("public_structure_id", $allWaterHolder->public_structure_id)->first();
-
-        //         if($h2oMainPublic) {
-
-        //             $sharedWaterPublics = H2oSharedPublicStructure::where('h2o_public_structure_id', $h2oMainPublic->id)
-        //                 ->where('is_archived', 0)->get();
-
-        //             if($sharedWaterPublics) {
-        //                 foreach($sharedWaterPublics as $sharedWaterPublic) {
-
-        //                     $sharedWaterHolder = AllWaterHolder::where('public_structure_id', $sharedWaterPublic->public_structure_id)->first();
-        //                     for($i=0; $i < count($request->new_donors); $i++) {
-            
-        //                         $waterHolderDonor = new AllWaterHolderDonor();
-        //                         $waterHolderDonor->donor_id = $request->new_donors[$i];
-        //                         $waterHolderDonor->all_water_holder_id = $sharedWaterHolder->id;
-        //                         $waterHolderDonor->community_id = $sharedWaterHolder->community_id;
-        //                         $waterHolderDonor->save();
-        //                     }
-        //                 }
-        //             }
-        //         }
-
-        //         for($i=0; $i < count($request->new_donors); $i++) {
-        
-        //             $waterHolderDonor = new AllWaterHolderDonor();
-        //             $waterHolderDonor->donor_id = $request->new_donors[$i];
-        //             $waterHolderDonor->all_water_holder_id = $allWaterHolder->id;
-        //             $waterHolderDonor->community_id = $allWaterHolder->community_id;
-        //             $waterHolderDonor->save();
-        //         } 
-        //     }   
-            
-        //     if($allWaterHolder->household_id) {
-        //         $h2oMainUser = H2oUser::where("household_id", $allWaterHolder->household_id)->first();
-        //         if($h2oMainUser) {
-    
-        //             $sharedWaterUsers = H2oSharedUser::where('h2o_user_id', $h2oMainUser->id)
-        //                 ->where('is_archived', 0)->get();
-    
-        //             if($sharedWaterUsers) {
-    
-        //                 foreach($sharedWaterUsers as $sharedWaterUser) {
-    
-        //                     $sharedWaterHolder = AllWaterHolder::where('household_id', $sharedWaterUser->household_id)->first();
-        //                     for($i=0; $i < count($request->new_donors); $i++) {
-            
-        //                         $waterHolderDonor = new AllWaterHolderDonor();
-        //                         $waterHolderDonor->donor_id = $request->new_donors[$i];
-        //                         $waterHolderDonor->all_water_holder_id = $sharedWaterHolder->id;
-        //                         $waterHolderDonor->community_id = $sharedWaterHolder->community_id;
-        //                         $waterHolderDonor->save();
-        //                     }
-        //                 }
-        //             }
-        //         } 
-    
-        //         for($i=0; $i < count($request->new_donors); $i++) {
-    
-        //             $waterHolderDonor = new AllWaterHolderDonor();
-        //             $waterHolderDonor->donor_id = $request->new_donors[$i];
-        //             $waterHolderDonor->all_water_holder_id = $id;
-        //             $waterHolderDonor->community_id = $allWaterHolder->community_id;
-        //             $waterHolderDonor->save();
-        //         }
-        //     }
-            
-        // }
-
-        return redirect('/all-water')->with('message', 'User Updated Successfully!');
+        return redirect('/all-water')
+            ->with('message', 'User Updated Successfully!');
     }
 
-     /**
-     * Show the specified resource from storage.
-     *
-     * @param  int $id
-     * @return \Illuminate\Http\Response
+    /**
+     * Display the selected water holder and all of their systems.
      */
     public function show($id)
     {

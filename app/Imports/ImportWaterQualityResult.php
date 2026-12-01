@@ -1,76 +1,119 @@
-<?php
-
-namespace App\Imports;
-
-use App\Models\WaterQualityResult;
-use Maatwebsite\Excel\Concerns\ToModel;
-use Maatwebsite\Excel\Concerns\WithHeadingRow;
-use App\Models\Community;
-use App\Models\PublicStructure;
-use App\Models\AllWaterHolder;
-use App\Models\Household;
-use App\Models\H2oUser;
-use App\Models\H2oSharedUser;
-use Carbon\Carbon;
-use Excel;
-
-class ImportWaterQualityResult implements ToModel, WithHeadingRow
-{ 
-
-    /**
-    * @param array $row
-    *
-    * @return \Illuminate\Database\Eloquent\Model|null
-    */
-    public function model(array $row)
-    {
-       // dd(\PhpOffice\PhpSpreadsheet\Shared\Date::excelToDateTimeObject($row['date']));
-        $reg_date = \PhpOffice\PhpSpreadsheet\Shared\Date::excelToDateTimeObject($row['date']);
-
-        //dd(date_timestamp_get($reg_date));
-
-        $community = Community::where("english_name", $row['community'])->first();
-        $household = Household::where("english_name", $row["household"])->first();
-        $public = PublicStructure::where("english_name", $row['public'])->first();
-
-        $waterResult = new WaterQualityResult();
-        $waterResult->community_id = $community->id;
-
-        if($household) {
-
-            $waterResult->household_id = $household->id;
-
-            $h2o_user_id = H2oUser::where('household_id', $household->id)->first();
-            if($h2o_user_id != null) {
-
-                $waterResult->h2o_user_id = $h2o_user_id->id;
-            } 
-
-            $h2oSharedUser = H2oSharedUser::where('household_id', $household->id)->first();
-            if($h2oSharedUser) {
-
-                $waterResult->h2o_shared_user_id = $h2oSharedUser->id;
-            }
-               
-        } else if($public) {
-
-            if($public) $waterResult->public_structure_id = $public->id;
-        }
-        
-        if(date_timestamp_get($reg_date)) {
-
-            $waterResult->date = date_timestamp_get($reg_date) ? $reg_date->format('Y-m-d') : null;
-            $year = explode('-', date_timestamp_get($reg_date) ? $reg_date->format('Y-m-d') : null);
-            $waterResult->year = $year[0];
-        }
-             
-        $waterResult->cfu = $row['cfu'];
-        $waterResult->ph = $row['ph'];
-        $waterResult->fci = $row['fci'];
-        $waterResult->ec = $row['ec'];
-        $waterResult->notes = $row['notes'];
-        $waterResult->save();
-
-        return $waterResult;
-    }
-}
+<?php
+
+namespace App\Imports;
+
+use App\Models\AgricultureHolder;
+use App\Models\AgricultureWaterQuality;
+use Illuminate\Support\Collection;
+use Maatwebsite\Excel\Concerns\ToCollection;
+use PhpOffice\PhpSpreadsheet\Shared\Date;
+
+class WaterQualityImport implements ToCollection
+{
+    public function collection(Collection $rows)
+    {
+        
+        $expectedHeaders = [
+    'community',
+    'household',
+    'date',
+    'ph',
+    'ec/ms',
+    'tds/ppm',
+    'turbidity/ntu',
+    'colony',
+    'notes',
+];
+
+$actualHeaders = collect($rows->first())
+    ->take(9) 
+    ->map(fn ($header) => strtolower(trim((string) $header)))
+    ->values()
+    ->toArray();
+
+$expectedHeaders = [
+    'community',
+    'household',
+    'date',
+    'ph',
+    'ec/ms',
+    'tds/ppm',
+    'turbidity/ntu',
+    'colony',
+    'notes',
+];
+
+if ($actualHeaders !== $expectedHeaders) {
+    throw new \Exception(
+        'Invalid file format. Please use the Water Quality template.'
+    );
+}
+        foreach ($rows as $index => $row) {
+
+            if ($index === 0) {
+                continue;
+            }
+
+            // skip empty rows
+            if ($row->filter(fn ($value) => trim((string) $value) !== '')->isEmpty()) {
+                continue;
+            }
+
+            $communityName = trim($row[0] ?? '');
+            $householdName = trim($row[1] ?? '');
+            $dateValue = $row[2] ?? null;
+
+            $ph = $row[3] ?? null;
+            $ec = $row[4] ?? null;
+            $tds = $row[5] ?? null;
+            $turbidity = $row[6] ?? null;
+            $colony = $row[7] ?? null;
+            $notes = $row[8] ?? null;
+
+            if ($communityName === '' || $householdName === '') {
+                continue;
+            }
+
+            $holder = AgricultureHolder::where('is_archived', 0)
+                ->whereHas('household', function ($q) use ($householdName) {
+                    $q->where('english_name', $householdName);
+                })
+                ->whereHas('community', function ($q) use ($communityName) {
+                    $q->where('english_name', $communityName);
+                })
+                ->latest('id')
+                ->first();
+                
+                
+
+            if (!$holder) {
+                continue;
+            }
+
+            $date = null;
+
+            if ($dateValue) {
+                if (is_numeric($dateValue)) {
+                    $date = Date::excelToDateTimeObject($dateValue)->format('Y-m-d');
+                } else {
+                    $date = date('Y-m-d', strtotime($dateValue));
+                }
+            }
+        
+        AgricultureWaterQuality::updateOrCreate(
+            [
+                'agriculture_holder_id' => $holder->id,
+                'date' => $date,
+            ],
+            [
+                'ph' => $ph,
+                'ec' => $ec,
+                'tds' => $tds,
+                'turbidity' => $turbidity,
+                'colony' => $colony,
+                'notes' => $notes,
+            ]
+        );
+        }
+    }
+}

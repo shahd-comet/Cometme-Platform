@@ -94,6 +94,48 @@ label {
                             </fieldset>
                         </div>
                     </div>
+                    <hr class="mt-4">
+
+<h5>Beneficiaries</h5>
+
+@php
+    $beneficiaryFields = [
+        'number_of_people' => 'Total Beneficiaries',
+        'number_of_male' => 'Male',
+        'number_of_female' => 'Female',
+        'number_of_adults' => 'Adults',
+        'number_of_children' => 'Children',
+        'school_students' => 'School Students',
+        'university_students' => 'University Students',
+    ];
+@endphp
+
+<div class="row">
+    @foreach($beneficiaryFields as $field => $label)
+        <div class="col-xl-4 col-lg-4 col-md-4 mb-3">
+            <fieldset class="form-group">
+                <label for="edit_town_{{ $field }}">
+                    {{ $label }}
+                </label>
+
+                <input
+                    type="number"
+                    name="{{ $field }}"
+                    id="edit_town_{{ $field }}"
+                    class="form-control @error($field) is-invalid @enderror"
+                    value="{{ old($field, $townHolder->{$field}) }}"
+                    min="0"
+                    step="1"
+                    placeholder="Enter {{ $label }}"
+                >
+
+                @error($field)
+                    <div class="invalid-feedback">{{ $message }}</div>
+                @enderror
+            </fieldset>
+        </div>
+    @endforeach
+</div>
 
                 <div class="row" style="margin-top:20px">
                     <div class="col-xl-4 col-lg-4 col-md-4">

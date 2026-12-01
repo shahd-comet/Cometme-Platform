@@ -1,6 +1,6 @@
 @extends('layouts/layoutMaster')
 
-@section('title', 'community camera')
+@section('title', 'Installed Camera Information')
 
 @include('layouts.all')
 
@@ -8,84 +8,134 @@
 
 <h4 class="py-3 breadcrumb-wrapper mb-4">
     <span class="text-muted fw-light">
-        @if($cameraCommunity->community_id)
-
-            {{$cameraCommunity->Community->english_name}} 
-        @else @if($cameraCommunity->repository_id)
-
-            {{$cameraCommunity->Repository->name}} 
-        @endif
-        @endif
-    </span> Information 
+        {{ $locationName }}
+    </span>
+    Information
 </h4>
 
 <div class="col-xl-12">
     <div class="card">
         <div class="card-body">
             <ul class="timeline timeline-dashed mt-4">
-            @if($cameraCommunity->community_id)
                 <li class="timeline-item timeline-item-primary mb-4">
                     <span class="timeline-indicator timeline-indicator-primary">
-                        <i class="bx bx-home"></i>
+                        <i class="bx bx-map"></i>
                     </span>
+
                     <div class="timeline-event">
                         <div class="timeline-header border-bottom mb-3">
                             <h6 class="mb-0">
-                                {{$cameraCommunity->Community->english_name}} -  
-                                <span class="text-primary">Details</span>
+                                {{ $locationName }} -
+                                <span class="text-primary">Location Details</span>
                             </h6>
                         </div>
+
                         <div class="row">
                             <div class="col-lg-6">
                                 <ul class="list-unstyled">
-                                    <li class="d-flex justify-content-start align-items-center text-success mb-3">
-                                        <i class="bx bx-user bx-sm me-3"></i>
+                                    <li class="d-flex align-items-center text-primary mb-3">
+                                        <i class="bx bx-map-pin bx-sm me-3"></i>
                                         <div class="ps-3 border-start">
-                                            <small class="text-muted mb-1"># of People</small>
-                                            <h6 class="mb-0">
-                                                @if($cameraCommunity->community_id)
-                                                {{$cameraCommunity->Community->number_of_people}}
-                                                @endif
-                                            </h6>
+                                            <small class="text-muted mb-1">Location Type</small>
+                                            <h6 class="mb-0">{{ $locationType }}</h6>
                                         </div>
                                     </li>
-                                    <li class="d-flex justify-content-start align-items-center text-warning mb-3">
-                                        <i class="bx bx-group bx-sm me-3"></i>
+
+                                    <li class="d-flex align-items-center text-success mb-3">
+                                        <i class="bx bx-building-house bx-sm me-3"></i>
                                         <div class="ps-3 border-start">
-                                            <small class="text-muted mb-1"># of Households</small>
-                                            <h6 class="mb-0">
-                                                @if($cameraCommunity->community_id)
-                                                {{$cameraCommunity->Community->number_of_household}}
-                                                @endif
-                                            </h6>
+                                            <small class="text-muted mb-1">Location Name</small>
+                                            <h6 class="mb-0">{{ $locationName }}</h6>
                                         </div>
                                     </li>
+
+                                    @if($locationRegion)
+                                        <li class="d-flex align-items-center text-warning mb-3">
+                                            <i class="bx bx-map-alt bx-sm me-3"></i>
+                                            <div class="ps-3 border-start">
+                                                <small class="text-muted mb-1">Region</small>
+                                                <h6 class="mb-0">
+                                                    {{ $locationRegion->english_name }}
+                                                </h6>
+                                            </div>
+                                        </li>
+                                    @endif
+
+                                    @if($town && !empty($town->arabic_name))
+                                        <li class="d-flex align-items-center text-info mb-3">
+                                            <i class="bx bx-font bx-sm me-3"></i>
+                                            <div class="ps-3 border-start">
+                                                <small class="text-muted mb-1">Arabic Name</small>
+                                                <h6 class="mb-0">{{ $town->arabic_name }}</h6>
+                                            </div>
+                                        </li>
+                                    @endif
                                 </ul>
                             </div>
+
                             <div class="col-lg-6">
                                 <ul class="list-unstyled">
-                                    <li class="d-flex justify-content-start align-items-center text-info mb-3">
-                                        <i class="bx bx-male bx-sm me-3"></i>
-                                        <div class="ps-3 border-start">
-                                            <small class="text-muted mb-1">Responsible Household</small>
-                                            <h6 class="mb-0">
-                                                @if($cameraCommunity->household_id)
-                                                {{$cameraCommunity->Household->english_name}}
-                                                @endif
-                                            </h6>
-                                        </div>
-                                    </li>
-                                    <li class="d-flex justify-content-start align-items-center text-danger mb-3">
+                                    @if($community)
+                                        <li class="d-flex align-items-center text-success mb-3">
+                                            <i class="bx bx-user bx-sm me-3"></i>
+                                            <div class="ps-3 border-start">
+                                                <small class="text-muted mb-1"># of People</small>
+                                                <h6 class="mb-0">
+                                                    {{ $community->number_of_people ?? 0 }}
+                                                </h6>
+                                            </div>
+                                        </li>
+
+                                        <li class="d-flex align-items-center text-warning mb-3">
+                                            <i class="bx bx-group bx-sm me-3"></i>
+                                            <div class="ps-3 border-start">
+                                                <small class="text-muted mb-1"># of Households</small>
+                                                <h6 class="mb-0">
+                                                    {{ $community->number_of_household ?? 0 }}
+                                                </h6>
+                                            </div>
+                                        </li>
+
+                                        @if($compound)
+                                            <li class="d-flex align-items-center text-primary mb-3">
+                                                <i class="bx bx-buildings bx-sm me-3"></i>
+                                                <div class="ps-3 border-start">
+                                                    <small class="text-muted mb-1">Compound</small>
+                                                    <h6 class="mb-0">
+                                                        {{ $compound->english_name }}
+                                                    </h6>
+                                                </div>
+                                            </li>
+                                        @endif
+
+                                        @if($responsibleHousehold)
+                                            <li class="d-flex align-items-center text-info mb-3">
+                                                <i class="bx bx-user-check bx-sm me-3"></i>
+                                                <div class="ps-3 border-start">
+                                                    <small class="text-muted mb-1">
+                                                        Responsible Household
+                                                    </small>
+                                                    <h6 class="mb-0">
+                                                        {{ $responsibleHousehold->english_name }}
+                                                    </h6>
+                                                </div>
+                                            </li>
+                                        @endif
+                                    @endif
+
+                                    <li class="d-flex align-items-center text-danger mb-3">
                                         <i class="bx bx-dollar bx-sm me-3"></i>
                                         <div class="ps-3 border-start">
                                             <small class="text-muted mb-1">Donors</small>
-                                            <h6 class="mb-0">
-                                                @if($cameraDonors)
-                                                    @foreach($cameraDonors as $cameraDonor)
-                                                    <li>{{$cameraDonor->Donor->donor_name}}</li>
-                                                    @endforeach
-                                                @endif
-                                            </h6>
+                                            <ul class="mb-0 ps-3">
+                                                @forelse($cameraDonors as $cameraDonor)
+                                                    <li>
+                                                        {{ optional($cameraDonor->Donor)->donor_name }}
+                                                    </li>
+                                                @empty
+                                                    <li>No donors</li>
+                                                @endforelse
+                                            </ul>
                                         </div>
                                     </li>
                                 </ul>
@@ -93,7 +143,6 @@
                         </div>
                     </div>
                 </li>
-            @endif 
                 <li class="timeline-item timeline-item-info mb-4">
                     <span class="timeline-indicator timeline-indicator-info">
                         <i class="bx bx-error"></i>

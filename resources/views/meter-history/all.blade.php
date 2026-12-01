@@ -370,5 +370,8 @@ document.addEventListener('DOMContentLoaded', function () {
     
     // Household filter removed — no dynamic population required.
 
+
+    
+
 </script>
 @endsection

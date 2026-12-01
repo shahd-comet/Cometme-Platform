@@ -14,8 +14,9 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" 
                     aria-label="Close">
                 </button>
-            </div>
+            </div> 
             <div class="modal-body">
+                
                 <div class="col-xl-12">
                     <div class="">
                         <ul class="timeline timeline-dashed mt-4">
@@ -99,6 +100,13 @@
                                                     <div class="ps-3 border-start">
                                                         <small class="text-muted mb-1">Energy System Type</small>
                                                         <h6 class="mb-0" id="systemTypeUser"></h6>
+                                                    </div>
+                                                </li>
+                                                <li class="d-flex justify-content-start align-items-center text-info mb-3">
+                                                    <i class="bx bx-bulb bx-sm me-3"></i>
+                                                    <div class="ps-3 border-start">
+                                                        <small class="text-muted mb-1">Energy System "Old/New"</small>
+                                                        <h6 class="mb-0" id="systemStatus"></h6>
                                                     </div>
                                                 </li>
                                             </ul>

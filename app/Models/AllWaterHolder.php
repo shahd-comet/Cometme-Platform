@@ -2,16 +2,25 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\TracksWaterActivity;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class AllWaterHolder extends Model
 {
-    use HasFactory;
+    use HasFactory, TracksWaterActivity;
 
     protected $fillable = ['community_id', 'household_id', 'public_structure_id'];
 
-    public function Community() 
+    public function donors()
+    {
+        return $this->belongsToMany(Donor::class, 'all_water_holder_donors',
+            'all_water_holder_id', 'donor_id')
+            ->using(WaterHolderDonorPivot::class)
+            ->withPivot('id', 'is_archived');
+    }
+
+    public function Community()
     {
         return $this->belongsTo(Community::class, 'community_id', 'id');
     }
@@ -23,7 +32,6 @@ class AllWaterHolder extends Model
 
     public function PublicStructure()
     {
-        
         return $this->belongsTo(PublicStructure::class, 'public_structure_id', 'id');
     }
 
@@ -42,34 +50,6 @@ class AllWaterHolder extends Model
         return $this->hasOne(WaterNetworkUser::class, 'household_id', 'household_id');
     }
 
-    public function getSystemType()
-    {
-        $types = [];
-
-        if ($this->h2oUser) {
-            $types[] = 'H2O';
-        }
-
-        if ($this->gridUser) {
-            $types[] = 'Grid Integration';
-        }
-
-        return implode(' / ', $types);
-    }
-
-    public function getInstallationDate()
-    {
-        if ($this->h2oUser) {
-            return $this->h2oUser->h2o_installation_date;
-        }
-
-        if ($this->gridUser) {
-            return $this->gridUser->grid_installation_date; // adjust field name
-        }
-
-        return null;
-    }
-
     public function h2oPublic()
     {
         return $this->hasOne(H2oPublicStructure::class, 'public_structure_id', 'public_structure_id');
@@ -78,5 +58,20 @@ class AllWaterHolder extends Model
     public function gridPublic()
     {
         return $this->hasOne(GridPublicStructure::class, 'public_structure_id', 'public_structure_id');
+    }
+
+    public function getSystemType()
+    {
+        $types = [];
+        if ($this->h2oUser) $types[] = 'H2O';
+        if ($this->gridUser) $types[] = 'Grid Integration';
+        return implode(' / ', $types);
+    }
+
+    public function getInstallationDate()
+    {
+        if ($this->h2oUser) return $this->h2oUser->h2o_installation_date;
+        if ($this->gridUser) return $this->gridUser->grid_installation_date;
+        return null;
     }
 }

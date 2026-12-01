@@ -92,6 +92,7 @@ class ActionItemController extends Controller
      */
     public function index(Request $request)
     {
+
         if (Auth::guard('user')->user() != null) {
             
             $internetUsers = InternetUser::where("is_archived", 0)->get();

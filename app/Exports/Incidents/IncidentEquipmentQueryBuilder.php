@@ -6,6 +6,96 @@ use Illuminate\Support\Facades\DB;
 
 class IncidentEquipmentQueryBuilder
 {
+    public static function getEnergyEquipmentRowsSubquery()
+    {
+        $holderEquipment = DB::table('all_energy_incident_damaged_equipment as damaged')
+            ->leftJoin('incident_equipment as equipment', 'damaged.incident_equipment_id', '=', 'equipment.id')
+            ->select([
+                DB::raw("CONVERT(CONCAT('holder-', damaged.id) USING utf8mb4) COLLATE utf8mb4_unicode_ci as equipment_row_id"),
+                'damaged.all_energy_incident_id',
+                DB::raw("CONVERT('Energy Holder' USING utf8mb4) COLLATE utf8mb4_unicode_ci as equipment_source"),
+                DB::raw("CONVERT(equipment.name USING utf8mb4) COLLATE utf8mb4_unicode_ci as equipment_name"),
+                DB::raw('COALESCE(damaged.count, 0) as equipment_count'),
+                DB::raw('COALESCE(damaged.cost, 0) as equipment_cost'),
+                DB::raw('COALESCE(damaged.count, 0) * COALESCE(damaged.cost, 0) as equipment_total_cost'),
+            ]);
+
+        $systemEquipment = DB::table('all_energy_incident_system_damaged_equipment as damaged')
+            ->leftJoin('energy_system_batteries', 'energy_system_batteries.id', '=', 'damaged.energy_system_battery_id')
+            ->leftJoin('energy_batteries', 'energy_batteries.id', '=', 'energy_system_batteries.battery_type_id')
+            ->leftJoin('energy_system_battery_mounts', 'energy_system_battery_mounts.id', '=', 'damaged.energy_system_battery_mount_id')
+            ->leftJoin('energy_battery_mounts', 'energy_battery_mounts.id', '=', 'energy_system_battery_mounts.energy_battery_mount_id')
+            ->leftJoin('energy_system_battery_status_processors', 'energy_system_battery_status_processors.id', '=', 'damaged.energy_system_battery_status_processor_id')
+            ->leftJoin('energy_battery_status_processors', 'energy_battery_status_processors.id', '=', 'energy_system_battery_status_processors.energy_battery_status_processor_id')
+            ->leftJoin('energy_system_battery_temperature_sensors', 'energy_system_battery_temperature_sensors.id', '=', 'damaged.energy_system_battery_temperature_sensor_id')
+            ->leftJoin('energy_battery_temperature_sensors', 'energy_battery_temperature_sensors.id', '=', 'energy_system_battery_temperature_sensors.energy_battery_temperature_sensor_id')
+            ->leftJoin('energy_system_charge_controllers', 'energy_system_charge_controllers.id', '=', 'damaged.energy_system_charge_controller_id')
+            ->leftJoin('energy_charge_controllers', 'energy_charge_controllers.id', '=', 'energy_system_charge_controllers.energy_charge_controller_id')
+            ->leftJoin('energy_system_generators', 'energy_system_generators.id', '=', 'damaged.energy_system_generator_id')
+            ->leftJoin('energy_generators', 'energy_generators.id', '=', 'energy_system_generators.energy_generator_id')
+            ->leftJoin('energy_system_inverters', 'energy_system_inverters.id', '=', 'damaged.energy_system_inverter_id')
+            ->leftJoin('energy_inverters', 'energy_inverters.id', '=', 'energy_system_inverters.energy_inverter_id')
+            ->leftJoin('energy_system_load_relays', 'energy_system_load_relays.id', '=', 'damaged.energy_system_load_relay_id')
+            ->leftJoin('energy_load_relays', 'energy_load_relays.id', '=', 'energy_system_load_relays.energy_load_relay_id')
+            ->leftJoin('energy_system_mcb_charge_controllers', 'energy_system_mcb_charge_controllers.id', '=', 'damaged.energy_system_mcb_charge_controller_id')
+            ->leftJoin('energy_mcb_charge_controllers', 'energy_mcb_charge_controllers.id', '=', 'energy_system_mcb_charge_controllers.energy_mcb_charge_controller_id')
+            ->leftJoin('energy_system_mcb_inverters', 'energy_system_mcb_inverters.id', '=', 'damaged.energy_system_mcb_inverter_id')
+            ->leftJoin('energy_mcb_inverters', 'energy_mcb_inverters.id', '=', 'energy_system_mcb_inverters.energy_mcb_inverter_id')
+            ->leftJoin('energy_system_mcb_pvs', 'energy_system_mcb_pvs.id', '=', 'damaged.energy_system_mcb_pv_id')
+            ->leftJoin('energy_mcb_pvs', 'energy_mcb_pvs.id', '=', 'energy_system_mcb_pvs.energy_mcb_pv_id')
+            ->leftJoin('energy_system_monitorings', 'energy_system_monitorings.id', '=', 'damaged.energy_system_monitoring_id')
+            ->leftJoin('energy_monitorings', 'energy_monitorings.id', '=', 'energy_system_monitorings.energy_monitoring_id')
+            ->leftJoin('energy_system_pvs', 'energy_system_pvs.id', '=', 'damaged.energy_system_pv_id')
+            ->leftJoin('energy_pvs', 'energy_pvs.id', '=', 'energy_system_pvs.pv_type_id')
+            ->leftJoin('energy_system_pv_mounts', 'energy_system_pv_mounts.id', '=', 'damaged.energy_system_pv_mount_id')
+            ->leftJoin('energy_pv_mounts', 'energy_pv_mounts.id', '=', 'energy_system_pv_mounts.energy_pv_mount_id')
+            ->leftJoin('energy_system_relay_drivers', 'energy_system_relay_drivers.id', '=', 'damaged.energy_system_relay_driver_id')
+            ->leftJoin('energy_relay_drivers', 'energy_relay_drivers.id', '=', 'energy_system_relay_drivers.relay_driver_type_id')
+            ->leftJoin('energy_system_remote_control_centers', 'energy_system_remote_control_centers.id', '=', 'damaged.energy_system_remote_control_center_id')
+            ->leftJoin('energy_remote_control_centers', 'energy_remote_control_centers.id', '=', 'energy_system_remote_control_centers.energy_remote_control_center_id')
+            ->leftJoin('energy_system_wind_turbines', 'energy_system_wind_turbines.id', '=', 'damaged.energy_system_wind_turbine_id')
+            ->leftJoin('energy_wind_turbines', 'energy_wind_turbines.id', '=', 'energy_system_wind_turbines.energy_wind_turbine_id')
+            ->leftJoin('energy_system_air_conditioners', 'energy_system_air_conditioners.id', '=', 'damaged.energy_system_air_conditioner_id')
+            ->leftJoin('energy_air_conditioners', 'energy_air_conditioners.id', '=', 'energy_system_air_conditioners.energy_air_conditioner_id')
+            ->select([
+                DB::raw("CONVERT(CONCAT('system-', damaged.id) USING utf8mb4) COLLATE utf8mb4_unicode_ci as equipment_row_id"),
+                'damaged.all_energy_incident_id',
+                DB::raw("CONVERT('Energy System' USING utf8mb4) COLLATE utf8mb4_unicode_ci as equipment_source"),
+                DB::raw("CONVERT(COALESCE(
+                    CONCAT(energy_batteries.battery_model, ' (Battery)'),
+                    CONCAT(energy_battery_mounts.model, ' (Battery Mount)'),
+                    CONCAT(energy_battery_status_processors.model, ' (BSP)'),
+                    CONCAT(energy_battery_temperature_sensors.BTS_model, ' (BTS)'),
+                    CONCAT(energy_charge_controllers.charge_controller_model, ' (Charge Controller)'),
+                    CONCAT(energy_generators.generator_model, ' (Generator)'),
+                    CONCAT(energy_inverters.inverter_model, ' (Inverter)'),
+                    CONCAT(energy_load_relays.load_relay_model, ' (Load Relay)'),
+                    CONCAT(energy_mcb_charge_controllers.model, ' (Charge Controller MCB)'),
+                    CONCAT(energy_mcb_inverters.inverter_MCB_model, ' (Inverter MCB)'),
+                    CONCAT(energy_mcb_pvs.model, ' (PV MCB)'),
+                    CONCAT(energy_monitorings.monitoring_model, ' (Logger)'),
+                    CONCAT(energy_pvs.pv_model, ' (PV)'),
+                    CONCAT(energy_pv_mounts.model, ' (PV Mount)'),
+                    CONCAT(energy_relay_drivers.model, ' (Relay Driver)'),
+                    CONCAT(energy_remote_control_centers.model, ' (RCC)'),
+                    CONCAT(energy_wind_turbines.wind_turbine_model, ' (Turbine)'),
+                    CONCAT(energy_air_conditioners.model, ' (Air Conditioner)'),
+                    CASE
+                        WHEN damaged.energy_system_cable_id IS NOT NULL THEN 'Cables'
+                        WHEN damaged.energy_system_wiring_house_id IS NOT NULL THEN 'Wiring House'
+                        WHEN damaged.energy_system_grid_id IS NOT NULL THEN 'Grid'
+                        WHEN damaged.energy_system_electricity_room_id IS NOT NULL THEN 'Electricity Room'
+                        WHEN damaged.energy_system_electricity_bos_room_id IS NOT NULL THEN 'Electricity BOS Room'
+                    END
+                ) USING utf8mb4) COLLATE utf8mb4_unicode_ci as equipment_name"),
+                DB::raw('COALESCE(damaged.count, 0) as equipment_count'),
+                DB::raw('COALESCE(damaged.cost, 0) as equipment_cost'),
+                DB::raw('COALESCE(damaged.count, 0) * COALESCE(damaged.cost, 0) as equipment_total_cost'),
+            ]);
+
+        return $holderEquipment->unionAll($systemEquipment);
+    }
+
     public static function getEnergyEquipmentSubquery()
     {
         return DB::table('all_energy_incident_system_damaged_equipment as energy_system_equipment')
@@ -92,6 +182,57 @@ class IncidentEquipmentQueryBuilder
             ->groupBy('energy_system_equipment.all_energy_incident_id');
     }
 
+    public static function getWaterEquipmentRowsSubquery()
+    {
+        $holderEquipment = DB::table('all_water_incident_damaged_equipment as damaged')
+            ->leftJoin('incident_equipment as equipment', 'damaged.incident_equipment_id', '=', 'equipment.id')
+            ->select([
+                DB::raw("CONVERT(CONCAT('holder-', damaged.id) USING utf8mb4) COLLATE utf8mb4_unicode_ci as equipment_row_id"),
+                'damaged.all_water_incident_id',
+                DB::raw("CONVERT('Water Holder' USING utf8mb4) COLLATE utf8mb4_unicode_ci as equipment_source"),
+                DB::raw("CONVERT(equipment.name USING utf8mb4) COLLATE utf8mb4_unicode_ci as equipment_name"),
+                DB::raw('COALESCE(damaged.count, 0) as equipment_count'),
+                DB::raw('COALESCE(damaged.cost, 0) as equipment_cost'),
+                DB::raw('COALESCE(damaged.count, 0) * COALESCE(damaged.cost, 0) as equipment_total_cost'),
+            ]);
+
+        $systemEquipment = DB::table('all_water_incident_system_damaged_equipment as damaged')
+            ->leftJoin('water_system_connectors', 'water_system_connectors.id', '=', 'damaged.water_system_connector_id')
+            ->leftJoin('water_connectors', 'water_connectors.id', '=', 'water_system_connectors.water_connector_id')
+            ->leftJoin('water_system_filters', 'water_system_filters.id', '=', 'damaged.water_system_filter_id')
+            ->leftJoin('water_filters', 'water_filters.id', '=', 'water_system_filters.water_filter_id')
+            ->leftJoin('water_system_pipes', 'water_system_pipes.id', '=', 'damaged.water_system_pipe_id')
+            ->leftJoin('water_pipes', 'water_pipes.id', '=', 'water_system_pipes.water_pipe_id')
+            ->leftJoin('water_system_pumps', 'water_system_pumps.id', '=', 'damaged.water_system_pump_id')
+            ->leftJoin('water_pumps', 'water_pumps.id', '=', 'water_system_pumps.water_pump_id')
+            ->leftJoin('water_system_tanks', 'water_system_tanks.id', '=', 'damaged.water_system_tank_id')
+            ->leftJoin('water_tanks', 'water_tanks.id', '=', 'water_system_tanks.water_tank_id')
+            ->leftJoin('water_system_taps', 'water_system_taps.id', '=', 'damaged.water_system_tap_id')
+            ->leftJoin('water_taps', 'water_taps.id', '=', 'water_system_taps.water_tap_id')
+            ->leftJoin('water_system_valves', 'water_system_valves.id', '=', 'damaged.water_system_valve_id')
+            ->leftJoin('water_valves', 'water_valves.id', '=', 'water_system_valves.water_valve_id')
+            ->select([
+                DB::raw("CONVERT(CONCAT('system-', damaged.id) USING utf8mb4) COLLATE utf8mb4_unicode_ci as equipment_row_id"),
+                'damaged.all_water_incident_id',
+                DB::raw("CONVERT('Water System' USING utf8mb4) COLLATE utf8mb4_unicode_ci as equipment_source"),
+                DB::raw("CONVERT(COALESCE(
+                    CONCAT(water_connectors.model, ' (Connector)'),
+                    CONCAT(water_filters.model, ' (Filter)'),
+                    CONCAT(water_pipes.model, ' (Pipe)'),
+                    CONCAT(water_pumps.model, ' (Pump)'),
+                    CONCAT(water_tanks.model, ' (Tank)'),
+                    CONCAT(water_taps.model, ' (Tap)'),
+                    CONCAT(water_valves.model, ' (Valve)'),
+                    CASE WHEN damaged.water_system_cable_id IS NOT NULL THEN 'Cables' END
+                ) USING utf8mb4) COLLATE utf8mb4_unicode_ci as equipment_name"),
+                DB::raw('COALESCE(damaged.count, 0) as equipment_count'),
+                DB::raw('COALESCE(damaged.cost, 0) as equipment_cost'),
+                DB::raw('COALESCE(damaged.count, 0) * COALESCE(damaged.cost, 0) as equipment_total_cost'),
+            ]);
+
+        return $holderEquipment->unionAll($systemEquipment);
+    }
+
     public static function getWaterEquipmentSubquery() 
     {
 
@@ -155,6 +296,72 @@ class IncidentEquipmentQueryBuilder
                 DB::raw('SUM(water_system_equipment.cost * water_system_equipment.count) as total_water_system_cost'),
             )
             ->groupBy('water_system_equipment.all_water_incident_id');
+    }
+
+    public static function getInternetEquipmentRowsSubquery()
+    {
+        $holderEquipment = DB::table('all_internet_incident_damaged_equipment as damaged')
+            ->leftJoin('incident_equipment as equipment', 'damaged.incident_equipment_id', '=', 'equipment.id')
+            ->select([
+                DB::raw("CONVERT(CONCAT('holder-', damaged.id) USING utf8mb4) COLLATE utf8mb4_unicode_ci as equipment_row_id"),
+                'damaged.all_internet_incident_id',
+                DB::raw("CONVERT('Internet Holder' USING utf8mb4) COLLATE utf8mb4_unicode_ci as equipment_source"),
+                DB::raw("CONVERT(equipment.name USING utf8mb4) COLLATE utf8mb4_unicode_ci as equipment_name"),
+                DB::raw('COALESCE(damaged.count, 0) as equipment_count'),
+                DB::raw('COALESCE(damaged.cost, 0) as equipment_cost'),
+                DB::raw('COALESCE(damaged.count, 0) * COALESCE(damaged.cost, 0) as equipment_total_cost'),
+                DB::raw('NULL as network_component_id'),
+                DB::raw('NULL as network_component_type'),
+                DB::raw('NULL as network_cabinet_model'),
+            ]);
+
+        $systemEquipment = DB::table('all_internet_incident_system_damaged_equipment as damaged')
+            ->leftJoin('router_internet_systems', 'router_internet_systems.id', '=', 'damaged.router_internet_system_id')
+            ->leftJoin('routers', 'routers.id', '=', 'router_internet_systems.router_id')
+            ->leftJoin('switch_internet_systems', 'switch_internet_systems.id', '=', 'damaged.switch_internet_system_id')
+            ->leftJoin('switches', 'switches.id', '=', 'switch_internet_systems.switch_id')
+            ->leftJoin('controller_internet_systems', 'controller_internet_systems.id', '=', 'damaged.controller_internet_system_id')
+            ->leftJoin('internet_controllers', 'internet_controllers.id', '=', 'controller_internet_systems.internet_controller_id')
+            ->leftJoin('ptp_internet_systems', 'ptp_internet_systems.id', '=', 'damaged.ptp_internet_system_id')
+            ->leftJoin('internet_ptps', 'internet_ptps.id', '=', 'ptp_internet_systems.internet_ptp_id')
+            ->leftJoin('ap_internet_systems', 'ap_internet_systems.id', '=', 'damaged.ap_internet_system_id')
+            ->leftJoin('internet_aps', 'internet_aps.id', '=', 'ap_internet_systems.internet_ap_id')
+            ->leftJoin('ap_lite_internet_systems', 'ap_lite_internet_systems.id', '=', 'damaged.ap_lite_internet_system_id')
+            ->leftJoin('internet_aps as aplites', 'aplites.id', '=', 'ap_lite_internet_systems.internet_ap_id')
+            ->leftJoin('uisp_internet_systems', 'uisp_internet_systems.id', '=', 'damaged.uisp_internet_system_id')
+            ->leftJoin('internet_uisps', 'internet_uisps.id', '=', 'uisp_internet_systems.internet_uisp_id')
+            ->leftJoin('connector_internet_systems', 'connector_internet_systems.id', '=', 'damaged.connector_internet_system_id')
+            ->leftJoin('internet_connectors', 'internet_connectors.id', '=', 'connector_internet_systems.internet_connector_id')
+            ->leftJoin('electrician_internet_systems', 'electrician_internet_systems.id', '=', 'damaged.electrician_internet_system_id')
+            ->leftJoin('internet_electricians', 'internet_electricians.id', '=', 'electrician_internet_systems.internet_electrician_id')
+            ->leftJoin('network_cabinet_components', 'network_cabinet_components.id', '=', 'damaged.network_cabinet_component_id')
+            ->leftJoin('network_cabinet_internet_systems', 'network_cabinet_internet_systems.id', '=', 'network_cabinet_components.network_cabinet_internet_system_id')
+            ->leftJoin('network_cabinets', 'network_cabinets.id', '=', 'network_cabinet_internet_systems.network_cabinet_id')
+            ->select([
+                DB::raw("CONVERT(CONCAT('system-', damaged.id) USING utf8mb4) COLLATE utf8mb4_unicode_ci as equipment_row_id"),
+                'damaged.all_internet_incident_id',
+                DB::raw("CONVERT(CASE WHEN damaged.network_cabinet_component_id IS NOT NULL THEN 'Network Cabinet' ELSE 'Internet System' END USING utf8mb4) COLLATE utf8mb4_unicode_ci as equipment_source"),
+                DB::raw("CONVERT(COALESCE(
+                    CONCAT(routers.model, ' (Router)'),
+                    CONCAT(switches.model, ' (Switch)'),
+                    CONCAT(internet_uisps.model, ' (UISP)'),
+                    CONCAT(internet_ptps.model, ' (PTP)'),
+                    CONCAT(internet_connectors.model, ' (Connector)'),
+                    CONCAT(internet_electricians.model, ' (Electrician)'),
+                    CONCAT(internet_aps.model, ' (AP)'),
+                    CONCAT(aplites.model, ' (AP Lite)'),
+                    CONCAT(internet_controllers.model, ' (Controller)'),
+                    CASE WHEN damaged.internet_system_cable_id IS NOT NULL THEN 'Cables' END
+                ) USING utf8mb4) COLLATE utf8mb4_unicode_ci as equipment_name"),
+                DB::raw('COALESCE(damaged.count, 0) as equipment_count'),
+                DB::raw('COALESCE(damaged.cost, 0) as equipment_cost'),
+                DB::raw('COALESCE(damaged.count, 0) * COALESCE(damaged.cost, 0) as equipment_total_cost'),
+                'network_cabinet_components.component_id as network_component_id',
+                DB::raw("CONVERT(network_cabinet_components.component_type USING utf8mb4) COLLATE utf8mb4_unicode_ci as network_component_type"),
+                DB::raw("CONVERT(network_cabinets.model USING utf8mb4) COLLATE utf8mb4_unicode_ci as network_cabinet_model"),
+            ]);
+
+        return $holderEquipment->unionAll($systemEquipment);
     }
 
     public static function getInternetEquipmentSubquery() 

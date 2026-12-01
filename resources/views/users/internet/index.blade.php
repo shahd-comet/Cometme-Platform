@@ -1,3 +1,4 @@
+
 @extends('layouts/layoutMaster')
 
 @section('title', 'all internet users')
@@ -576,15 +577,16 @@ label, table {
             <div>
             @if(Auth::guard('user')->user()->user_type_id == 1 ||
                 Auth::guard('user')->user()->user_type_id == 2 ||
-                Auth::guard('user')->user()->user_type_id == 6 ||
-                Auth::guard('user')->user()->user_type_id == 10  ||
-                Auth::guard('user')->user()->user_type_id == 13)
-                <!--<div style="margin-top:30px">-->
-                <!--    <button type="button" class="btn btn-success" -->
-                <!--        id="getInternetHolders">-->
-                <!--        Get Latest Internet Holders-->
-                <!--    </button>-->
-                <!--</div>-->
+                Auth::guard('user')->user()->user_type_id == 6 || 
+                Auth::guard('user')->user()->user_type_id == 10)
+                
+                
+                <div style="margin-top:30px">
+                    <button type="button" class="btn btn-success" 
+                        id="getInternetHolders">
+                        Get Latest Internet Holders
+                    </button>
+                </div>
             @endif 
             </div>
             <!-- 
@@ -627,7 +629,6 @@ label, table {
             ajax: {
                 url: "{{ route('internet-user.index') }}",
                 data: function (d) {
-                    d.search = $('input[type="search"]').val();
                     d.community_filter = $('#filterByCommunity').val();
                     d.town_filter = $('#filterByTown').val();
                     d.type_filter = $('#filterByType').val();

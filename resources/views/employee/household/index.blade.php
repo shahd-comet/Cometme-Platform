@@ -478,7 +478,10 @@ All<span class="text-muted fw-light"> Households</span>
                         <th class="text-center">Community</th>
                         <th class="text-center">Status</th>
                         <th class="text-center">Meter Number</th>
-                        @if(Auth::guard('user')->user()->user_type_id == 3 || Auth::guard('user')->user()->user_role_type_id == 4)
+                        @if(Auth::guard('user')->user()->user_type_id == 3 ||
+                        
+                       Auth::guard('user')->user()->user_type_id == 1 ||
+                         Auth::guard('user')->user()->user_role_type_id == 4)
                         <th class="text-center">Main User</th>
                         <th class="text-center">Refrigerator</th>
                         @endif
@@ -531,10 +534,20 @@ All<span class="text-muted fw-light"> Households</span>
                         return data;
                     }
                 },
-                @if(Auth::guard('user')->user()->user_type_id == 3 || Auth::guard('user')->user()->user_role_type_id == 4)
-                    {data: 'is_main', name: 'is_main'},
-                    {data: 'icon' },
-                @endif
+            @if(
+                Auth::guard('user')->user()->user_type_id == 3 ||
+                Auth::guard('user')->user()->user_type_id == 1 ||
+                Auth::guard('user')->user()->user_role_type_id == 4
+            )
+                {data: 'is_main', name: 'is_main'},
+                {
+                    data: 'icon',
+                    name: 'icon',
+                    orderable: false,
+                    searchable: false,
+                    defaultContent: ''
+                },
+            @endif
                 {data: 'action' }
             ]
         }); 

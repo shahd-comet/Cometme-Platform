@@ -71,6 +71,43 @@
                                     </div>
                                 </div>
                             </li>
+                            <li class="timeline-item timeline-item-success mb-4">
+    <span class="timeline-indicator timeline-indicator-success">
+        <i class="bx bx-group"></i>
+    </span>
+
+    <div class="timeline-event">
+        <div class="timeline-header border-bottom mb-3">
+            <h6 class="mb-0">Beneficiaries Details</h6>
+        </div>
+
+        @php
+            $townBeneficiaryDetails = [
+                'number_of_people' => 'Total Beneficiaries',
+                'number_of_male' => 'Male',
+                'number_of_female' => 'Female',
+                'number_of_adults' => 'Adults',
+                'number_of_children' => 'Children',
+                'school_students' => 'School Students',
+                'university_students' => 'University Students',
+            ];
+        @endphp
+
+        <div class="row">
+            @foreach($townBeneficiaryDetails as $field => $label)
+                <div class="col-lg-6 mb-3">
+                    <div class="ps-3 border-start">
+                        <small class="text-muted mb-1">{{ $label }}</small>
+                        <h6
+                            class="mb-0"
+                            id="townHolderDetails_{{ $field }}"
+                        >—</h6>
+                    </div>
+                </div>
+            @endforeach
+        </div>
+    </div>
+</li>
                         </ul>
                     </div>
                 </div>

@@ -400,7 +400,9 @@ class CommunityController extends Controller
 
                             Auth::guard('user')->user()->user_type_id == 2 || 
 
-                            Auth::guard('user')->user()->user_type_id == 3) 
+                            Auth::guard('user')->user()->user_type_id == 3||
+                
+                Auth::guard('user')->user()->user_role_type_id == 8 ) 
 
                         {
 

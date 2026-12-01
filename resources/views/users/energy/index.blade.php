@@ -460,6 +460,7 @@
                         <thead>
                             <tr>
                                 <th class="text-center">Holder</th>
+                                <th class="text-center">Main</th>
                                 <th class="text-center">Community</th>
                                 <th class="text-center">Meter Number</th>
                                 <th class="text-center">Meter Active</th>
@@ -479,7 +480,9 @@
                         Auth::guard('user')->user()->user_type_id == 2 ||
                         Auth::guard('user')->user()->user_type_id == 3 ||
                         Auth::guard('user')->user()->user_type_id == 4 ||
-                        Auth::guard('user')->user()->user_type_id == 12)
+                        Auth::guard('user')->user()->user_type_id == 12 ||
+                
+                Auth::guard('user')->user()->user_role_type_id == 8)
                         <div>
                             <button type="button" class="btn btn-success" 
                                 data-bs-toggle="modal" data-bs-target="#createHouseholdMeter">
@@ -540,6 +543,7 @@
                     @if(Auth::guard('user')->user()->user_type_id == 1 ||  
                         Auth::guard('user')->user()->user_type_id == 2 ||
                         Auth::guard('user')->user()->user_type_id == 3 ||
+                        Auth::guard('user')->user()->user_type_id == 5 ||
                         Auth::guard('user')->user()->user_type_id == 7 )
                         <div>
                             <button type="button" class="btn btn-success" 
@@ -689,18 +693,53 @@
                         d.year_filter = $('#filterByYear').val();
                     }
                 },
-                columns: [
-                    {data: 'holder', name: 'holder'},
-                    {data: 'community_name', name: 'community_name'},
-                    {
-                        data: 'meter_number',
-                        name: 'meter_number',
+                columns: [ 
+                    {data: 'holder', name: 'holder',
                         render: function(data, type, row) {
-                            if (type === 'display') {
-                                // clickable meter number that opens modal
-                                return '<a href="#" class="show-meter-history" data-meter="' + data + '">' + data + '</a>';
+
+                            if (!data) {
+                                return '';
                             }
+
+                            if (row.main_shared === 'Shared') {
+                                return `
+                                    <div>
+                                        ${data}
+                                        <br>
+                                        <small class="text-muted">
+                                            Main: ${row.main_holder || '-'}
+                                        </small>
+                                    </div>
+                                `;
+                            }
+
                             return data;
+                        }
+                    },
+                    {data: 'main_shared', name: 'main_shared',
+                        render: function(data, type, row) {
+                            if (data === 'Main') {
+                                return '<span class="badge bg-success">Main</span>';
+                            }
+
+                            return '<span class="badge bg-info">Shared</span>';
+                        }
+                    },
+
+                    {data: 'community_name', name: 'community_name'},
+                    {data: 'meter_number',  name: 'meter_number',
+                        render: function(data, type, row) {
+
+                            if (row.main_shared === 'Shared') {
+                                return '';
+                            }
+
+                            if (type === 'display' && data) {
+                                return '<a href="#" class="show-meter-history" data-meter="' +
+                                    data + '">' + data + '</a>';
+                            }
+
+                            return data || '';
                         }
                     },
                     {data: 'meter_case_name_english', name: 'meter_case_name_english'},
@@ -989,6 +1028,12 @@
                         $('#energyCycleYear').html(response['energyCycleYear'].name);
                     }
 
+                    if(response['systemStatus'] != []) {
+
+                        $('#systemStatus').html(" ");
+                        $('#systemStatus').html(response['energySystemStatus'].name);
+                    }
+
                     $('#installationTypeUser').html(" ");
                     if(response['installationType']) $('#installationTypeUser').html(response['installationType'].type);
 
@@ -1086,7 +1131,7 @@
         });
 
         // View record details for shared holder
-        $('#allHouseholdMeterTable').on('click', '.viewHouseholdMeterUser',function() {
+        $('#energyAllUsersTable, #allHouseholdMeterTable').on('click', '.viewHouseholdMeterUser',function() {
             var id = $(this).data('id');
         
             // AJAX request
@@ -1097,25 +1142,40 @@
                 success: function(response) { 
 
                     $('#energySharedUserModalTitle').html(" ");
-                    $('#englishNameSharedUser').html(" ");
 
-                    if(response['sharedUser'] != null) {
+                    // Main holder
+                    $('#englishNameMainUser').html('');
 
-                        $('#energySharedUserModalTitle').html(response['sharedUser'].english_name);
-                        $('#englishNameSharedUser').html(response['sharedUser'].english_name);
-                    } 
+                    if (response.mainHousehold) {
 
-                    if(response['sharedPublic'] != null) {
+                        $('#englishNameMainUser').html(response.mainHousehold.english_name);
+                    } else if (response.mainPublic) {
 
-                        $('#energySharedUserModalTitle').html(response['sharedPublic'].english_name);
-                        $('#englishNameSharedUser').html(response['sharedPublic'].english_name);
+                        $('#englishNameMainUser').html(response.mainPublic.english_name);
                     }
-                    
-                    $('#englishNameMainUser').html(" ");
-                    $('#englishNameMainUser').html(response['user'].english_name);
+  
 
-                    $('#communityName').html(" ");
-                    $('#communityName').html(response['community'].english_name);
+                    if(response['systemStatusEnergy'] != []) {
+
+                        $('#systemStatusEnergy').html(" ");
+                        $('#systemStatusEnergy').html(response['systemStatus'].name);
+                    }
+
+                    // Shared holder
+                    $('#englishNameSharedUser').html('');
+
+                    if (response.sharedUser) {
+
+                        $('#englishNameSharedUser').html( response.sharedUser.english_name);
+                        $('#energySharedUserModalTitle').html(response.sharedUser.english_name);
+                    } else if (response.sharedPublic) {
+
+                        $('#englishNameSharedUser').html(response.sharedPublic.english_name);
+                        $('#energySharedUserModalTitle').html(response.sharedPublic.english_name);
+                    }
+
+                    $('#communityNameSharedUser').html(" ");
+                    $('#communityNameSharedUser').html(response['community'].english_name);
 
                     $('#meterCaseSharedUser').html(" ");
                     $('#meterCaseSharedUser').html(response['meter'].meter_case_name_english);
@@ -1364,7 +1424,7 @@
                     $('#communityRefrigeratorHolder').html(response['community'].english_name);
                     $('#phoneNumberUser').html(" ");
                     
-                    if(response['household'] != null) {
+                    if(response['household'] != null) { 
 
                         $('#refrigeratorHolderModalTitle').html(response['household'].english_name);
                         $('#englishNameRefrigeratorHolder').html(" ");
@@ -1384,9 +1444,11 @@
                     $('#refrigeratorYear').html(" ");
                     $('#refrigeratorYear').html(response['refrigerator'].year);
                     $('#status').html(" ");
-                    $('#status').html(response['refrigerator'].status);
+                    $('#status').html(response['refrigerator'].status); 
                     $('#refrigeratorTypeDeNo').html(" ");
                     $('#refrigeratorTypeDeNo').html(response['refrigerator'].refrigerator_type_id);
+                    $('#refrigeratorModelName').html(" ");
+                    if(response['refrigeratorModel']) $('#refrigeratorModelName').html(response['refrigeratorModel'].name);
                     $('#refrigeratorIsPaid').html(" ");
                     $('#refrigeratorIsPaid').html(response['refrigerator'].is_paid);
                     $('#refrigeratorPayment').html(" ");

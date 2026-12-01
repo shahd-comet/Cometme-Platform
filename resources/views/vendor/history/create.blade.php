@@ -75,14 +75,14 @@ label, table {
                             <fieldset class="form-group">
                                 <label class='col-md-12 control-label'>Visit Date</label>
                                 <input type="date" name="visit_date" required
-                                    class="form-control">
+                                    class="form-control" value="{{ \Carbon\Carbon::now()->format('Y-m-d') }}">
                             </fieldset>
                         </div>
                         <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
                             <fieldset class="form-group">
                                 <label class='col-md-12 control-label'>Collecting Date From</label>
                                 <input type="date" name="collecting_date_from" required
-                                    class="form-control">
+                                    class="form-control" id="collectingDateFrom">
                             </fieldset>
                         </div>
                         <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
@@ -114,6 +114,22 @@ label, table {
                                 <label class='col-md-12 control-label'>Remaining Amount</label>
                                 <input type="number" name="remaining_balance" class="form-control" 
                                     id="remainingBalance" step="0.01" readonly>
+                            </fieldset>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
+                            <fieldset class="form-group">
+                                <label class='col-md-12 control-label'>Old Amount</label>
+                                <input type="number" name="old_amount" class="form-control" 
+                                    id="oldAmount" step="0.01" readonly>
+                            </fieldset>
+                        </div>
+                        <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
+                            <fieldset class="form-group">
+                                <label class='col-md-12 control-label'>Receive Number</label>
+                                <input type="text" name="receive_number" class="form-control">
                             </fieldset>
                         </div>
                     </div>
@@ -151,24 +167,58 @@ label, table {
             url: "vending-history/get_by_vendor/" + vendor_id,
             method: 'GET',
             success: function(data) {
+
                 var select = $('#serviceSelected');
                 select.prop('disabled', false); 
                 select.html(data.html);
                 select.selectpicker('refresh');
+
+                $("#collectingDateFrom").val('');
             }
         });
     });
 
+    // When service changes, fetch last collecting date
+    $(document).on('change', '#serviceSelected', function () {
+
+        let vendor_id = $('#vendorSelected').val();
+        let service_id = $(this).val();
+
+        if (vendor_id && service_id) {
+
+            $.ajax({
+                url: "vending-history/get_last_history/" + vendor_id + "/" + service_id,
+                method: 'GET',
+                success: function(data) {
+
+                    if (data.last_collecting_date_to) {
+
+                        $("#collectingDateFrom").val(data.last_collecting_date_to);
+                    } else {
+                        
+                        let today = new Date().toISOString().split('T')[0];
+                        $("#collectingDateFrom").val(today);
+                    }
+
+                    if (data.old_remaining) {
+
+                        $("#oldAmount").val(data.old_remaining);
+                    }
+                }
+            });
+        }
+    });
 
     $(document).ready(function() {
 
         function calculateRemaining() {
 
+            let old = parseFloat($('#oldAmount').val()) || 0;
             let total = parseFloat($('#totalAmount').val()) || 0;
             let collected = parseFloat($('#amountCollected').val()) || 0;
-            let remaining = total - collected;
+            let remaining = old + total - collected;
             $('#remainingBalance').val(remaining.toFixed(2));
-        }
+        } 
 
         $('#totalAmount, #amountCollected').on('input', function () {
 

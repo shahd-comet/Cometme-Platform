@@ -112,6 +112,7 @@ class MaintenanceSummary implements FromCollection, WithTitle, ShouldAutoSize,
     protected array $createdByServiceCounts = [];
     protected array $resolvedMethodCounts = [];
     protected array $counts = [];
+    protected $reportTickets;
 
     public function __construct($request) {
         $this->request = $request;
@@ -124,496 +125,211 @@ class MaintenanceSummary implements FromCollection, WithTitle, ShouldAutoSize,
         }
     }
 
-    // Fetch tickets by category
-    protected function fetchTicketsAndCountCategories() {
-
-        foreach ($this->services as $service => $config) {
-
-            $tickets = DB::table('all_maintenance_ticket_actions')
-                ->join($config['issue_table'], "{$config['issue_table']}.comet_id", '=', 'all_maintenance_ticket_actions.action_id')
-                ->join($config['action_table'], "{$config['issue_table']}.{$config['action_field']}", '=', "{$config['action_table']}.id")
-                ->join('action_categories', 'action_categories.id', '=', "{$config['action_table']}.action_category_id")
-                ->join('all_maintenance_tickets as t', 't.id', 'all_maintenance_ticket_actions.all_maintenance_ticket_id')
-                ->where('all_maintenance_ticket_actions.is_archived', 0);
-
-            if($this->request->community_id) {
-
-            $tickets->where("t.community_id", $this->request->community_id);
-            }
-            if($this->request->service_id) {
-
-                $tickets->where("t.service_type_id", $this->request->service_id);
-            }
-            if($this->request->completed_date_from) {
-
-                $tickets->where("t.completed_date", ">=", $this->request->completed_date_from);
-            }
-            if($this->request->completed_date_to) {
-
-                $tickets->where("t.completed_date", "<=", $this->request->completed_date_to);
-            }
-
-            $tickets = $tickets->get();
-
-            foreach ($tickets as $ticket) {
-
-                foreach ($this->categoryKeywords as $keyword => $property) {
-
-                    if (strpos(strtolower($ticket->english_name), strtolower($keyword)) !== false) {
-                        $this->counts[$service][$property]++;
-                    }
-                }
-            }
-
-            $totalQuery = DB::table('all_maintenance_ticket_actions as a')
-                ->join('all_maintenance_tickets as t', 't.id', '=', 'a.all_maintenance_ticket_id')
-                ->where('a.is_archived', 0)
-                ->where('a.action_id', 'like', '%' . $config['prefix'] . '%');
-
-            // Apply the same filters
-            if ($this->request->community_id) {
-
-                $totalQuery->where("t.community_id", $this->request->community_id);
-            }
-            if ($this->request->service_id) {
-                
-                $totalQuery->where("t.service_type_id", $this->request->service_id);
-            }
-            if ($this->request->completed_date_from) {
-
-                $totalQuery->where("t.completed_date", ">=", $this->request->completed_date_from);
-            }
-            if ($this->request->completed_date_to) {
-
-                $totalQuery->where("t.completed_date", "<=", $this->request->completed_date_to);
-            }
-
-            $this->counts[$service]['Total'] = $totalQuery->count();
-
-            // $this->counts[$service]['Total'] = AllMaintenanceTicketAction::where('is_archived', 0)
-            //     ->where('action_id', 'like', '%' . $config['prefix'] . '%')
-            //     ->count();
+    // The log and every summary section share one filtered row per ticket.
+    protected function reportTickets()
+    {
+        if ($this->reportTickets !== null) {
+            return $this->reportTickets;
         }
+
+        $query = DB::table('all_maintenance_tickets as t')
+            ->join('service_types as st', 't.service_type_id', '=', 'st.id')
+            ->join('communities as c', 't.community_id', '=', 'c.id')
+            ->join('regions as r', 'c.region_id', '=', 'r.id')
+            ->join('sub_regions as sr', 'c.sub_region_id', '=', 'sr.id')
+            ->join('maintenance_types as mt', 't.maintenance_type_id', '=', 'mt.id')
+            ->join('maintenance_statuses as ms', 't.maintenance_status_id', '=', 'ms.id')
+            ->leftJoin('all_maintenance_ticket_actions as a', function ($join) {
+                $join->on('a.all_maintenance_ticket_id', '=', 't.id')
+                    ->where('a.is_archived', '=', 0);
+            });
+
+        foreach ($this->services as $config) {
+            $issue = $config['issue_table'];
+            $action = $config['action_table'];
+            $category = $config['prefix'] . '_category';
+            $query->leftJoin($issue, "$issue.comet_id", '=', 'a.action_id')
+                ->leftJoin($action, "$issue.{$config['action_field']}", '=', "$action.id")
+                ->leftJoin("action_categories as $category", "$category.id", '=', "$action.action_category_id");
+        }
+
+        $query->where('t.is_archived', 0);
+        if ($this->request->community_id) {
+            $query->where('t.community_id', $this->request->community_id);
+        }
+        if ($this->request->service_id) {
+            $query->where('t.service_type_id', $this->request->service_id);
+        }
+        if ($this->request->maintenance_status_id) {
+            $query->where('t.maintenance_status_id', $this->request->maintenance_status_id);
+        }
+        if ($this->request->maintenance_type_id) {
+            $query->where('t.maintenance_type_id', $this->request->maintenance_type_id);
+        }
+        if ($this->request->completed_date_from) {
+            $query->where('t.completed_date', '>=', $this->request->completed_date_from);
+        }
+        if ($this->request->completed_date_to) {
+            $query->where('t.completed_date', '<=', $this->request->completed_date_to);
+        }
+
+        return $this->reportTickets = $query->select([
+            't.id', 't.service_type_id', 'st.service_name', 't.maintenance_type_id',
+            't.maintenance_status_id', 'mt.type', 't.created_by',
+            't.support_created_at', 't.supported_updated_at',
+            DB::raw("GROUP_CONCAT(DISTINCT COALESCE(E_category.english_name, R_category.english_name, W_category.english_name, I_category.english_name) SEPARATOR '||') as categories"),
+        ])->groupBy('t.id', 't.service_type_id', 'st.service_name',
+            't.maintenance_type_id', 't.maintenance_status_id', 'mt.type',
+            't.created_by', 't.support_created_at', 't.supported_updated_at')->get();
     }
 
-    // Fetch tickets by routine
-    protected function fetchRoutineMaintenanceCounts() {
-
-        $this->counts['routine'] = [
-            'Energy' => $this->routineTicketCount(1),
-            'Water' => $this->routineTicketCount(2),
-            'Internet' => $this->routineTicketCount(3),
-        ];
-
-        $this->counts['refrigerator']['Total'] = AllMaintenanceTicketAction::where("is_archived", 0)
-            ->where("action_id", "like", "%R%")
-            ->count();
+    protected function ticketService($ticket): ?string
+    {
+        $name = strtolower(trim($ticket->service_name));
+        if (in_array($name, ['energy', 'electricity'], true)) return 'energy';
+        if ($name === 'water') return 'water';
+        if ($name === 'internet') return 'internet';
+        if (in_array($name, ['refrigerator', 'fridge'], true)) return 'refrigerator';
+        return null;
     }
 
-    // Get the tickets 
-    protected function routineTicketCount(int $serviceTypeId): int {
-
-        return AllMaintenanceTicket::where([
-            ['is_archived', 0],
-            ['maintenance_type_id', 2],
-            ['maintenance_status_id', 3],
-            ['service_type_id', $serviceTypeId],
-        ])->count();
+    protected function ticketCategories($ticket): array
+    {
+        return $ticket->categories ? explode('||', $ticket->categories) : [];
     }
 
-    // Get the tickets by Response time
-    protected function fetchResponseTimeCounts() {
+    protected function ticketBucket($ticket): ?string
+    {
+        if (!$ticket->support_created_at || !$ticket->supported_updated_at) return null;
+        $hours = (strtotime($ticket->supported_updated_at) - strtotime($ticket->support_created_at)) / 3600;
+        foreach ($this->responseTimeBuckets as $bucket => [$min, $max]) {
+            if ($hours >= $min && $hours < $max) return $bucket;
+        }
+        return null;
+    }
 
-        // Initialize counts to zero
-        foreach ($this->responseTimeBuckets as $bucketName => $range) {
-
+    protected function fetchTicketsAndCountCategories()
+    {
+        foreach ($this->reportTickets() as $ticket) {
+            $service = $this->ticketService($ticket);
+            if (!$service) continue;
+            $this->counts[$service]['Total']++;
+            $this->counts[$service]['all']++;
             foreach ($this->categoryKeywords as $keyword => $property) {
-
-                $this->responseTimeByCategoryCounts[$bucketName][$property] = 0;
-            }
-            $this->responseTimeByCategoryCounts[$bucketName]['all'] = 0; 
-        }
-
-        // Query tickets with joined categories (coalescing category names from different tables)
-        $tickets = DB::table('all_maintenance_tickets as t')
-            ->join('all_maintenance_ticket_actions as a', 't.id', 'a.all_maintenance_ticket_id')
-            ->leftJoin('energy_actions', function ($join) {
-                $join->on('a.action_id', 'energy_actions.id');
-            })
-            ->leftJoin('action_categories as energy_categories', 'energy_categories.id', 'energy_actions.action_category_id')
-
-            ->leftJoin('water_actions', function ($join) {
-                $join->on('a.action_id', 'water_actions.id');
-            })
-            ->leftJoin('action_categories as water_categories', 'water_categories.id', 'water_actions.action_category_id')
-
-            ->leftJoin('refrigerator_actions', function ($join) {
-                $join->on('a.action_id', 'refrigerator_actions.id');
-            })
-            ->leftJoin('action_categories as refrigerator_categories', 'refrigerator_categories.id', 'refrigerator_actions.action_category_id')
-
-            ->leftJoin('internet_actions', function ($join) {
-                $join->on('a.action_id', 'internet_actions.id');
-            })
-            ->leftJoin('action_categories as internet_categories', 'internet_categories.id', 'internet_actions.action_category_id')
-
-            ->where('t.is_archived', 0)
-
-            ->select([
-                't.support_created_at',
-                't.supported_updated_at',
-                DB::raw('COALESCE(
-                    energy_categories.english_name,
-                    water_categories.english_name,
-                    refrigerator_categories.english_name,
-                    internet_categories.english_name
-                ) as category_name')
-            ]);
-
-        if($this->request->community_id) {
-
-            $tickets->where("t.community_id", $this->request->community_id);
-        }
-        if($this->request->service_id) {
-
-            $tickets->where("t.service_type_id", $this->request->service_id);
-        }
-        if($this->request->completed_date_from) {
-
-            $tickets->where("t.completed_date", ">=", $this->request->completed_date_from);
-        }
-        if($this->request->completed_date_to) {
-
-            $tickets->where("t.completed_date", "<=", $this->request->completed_date_to);
-        }
-
-        $tickets = $tickets->get();
-
-        foreach ($tickets as $ticket) {
-            if ($ticket->support_created_at && $ticket->supported_updated_at) {
-
-                // Calculate difference in hours
-                $diffHours = (strtotime($ticket->supported_updated_at) - strtotime($ticket->support_created_at)) / 3600;
-
-                // Find the correct response time bucket
-                foreach ($this->responseTimeBuckets as $bucketName => [$minHours, $maxHours]) {
-
-                    if ($diffHours >= $minHours && $diffHours <= $maxHours) {
-
-                        $categoryName = $ticket->category_name ?? '';
-
-                        // Match category name to your keywords
-                        foreach ($this->categoryKeywords as $keyword => $property) {
-
-                            if (stripos($categoryName, $keyword) !== false) {
-
-                                $this->responseTimeByCategoryCounts[$bucketName][$property]++;
-                                $this->responseTimeByCategoryCounts[$bucketName]['all']++;
-                                break;
-                            }
-                        }
-                        break; 
+                if ($property === 'all') continue;
+                foreach ($this->ticketCategories($ticket) as $category) {
+                    if (stripos($category, $keyword) !== false) {
+                        $this->counts[$service][$property]++;
+                        break; // one ticket counts once within each category
                     }
                 }
             }
         }
-
     }
 
-    // Get tickets by service
+    protected function fetchRoutineMaintenanceCounts()
+    {
+        $this->counts['routine'] = ['Energy' => 0, 'Water' => 0, 'Internet' => 0];
+        foreach ($this->reportTickets() as $ticket) {
+            $service = $this->ticketService($ticket);
+            if ($ticket->maintenance_type_id == 2 && $ticket->maintenance_status_id == 3) {
+                if ($service === 'energy') $this->counts['routine']['Energy']++;
+                if ($service === 'water') $this->counts['routine']['Water']++;
+                if ($service === 'internet') $this->counts['routine']['Internet']++;
+            }
+        }
+    }
+
+    protected function fetchResponseTimeCounts()
+    {
+        foreach ($this->responseTimeBuckets as $bucket => $range) {
+            foreach ($this->categoryKeywords as $property) {
+                $this->responseTimeByCategoryCounts[$bucket][$property] = 0;
+            }
+        }
+        foreach ($this->reportTickets() as $ticket) {
+            $bucket = $this->ticketBucket($ticket);
+            if (!$bucket || !$this->ticketService($ticket)) continue;
+            $this->responseTimeByCategoryCounts[$bucket]['all']++;
+            foreach ($this->categoryKeywords as $keyword => $property) {
+                if ($property === 'all') continue;
+                foreach ($this->ticketCategories($ticket) as $category) {
+                    if (stripos($category, $keyword) !== false) {
+                        $this->responseTimeByCategoryCounts[$bucket][$property]++;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
     protected function fetchResponseTimeByServiceCounts()
     {
-        // Initialize counts to zero for all buckets and services
-        foreach ($this->responseTimeBuckets as $bucketName => $range) {
-
-            foreach (array_keys($this->services) as $serviceKey) {
-
-                $this->responseTimeByServiceCounts[$bucketName][$serviceKey] = 0;
+        foreach ($this->responseTimeBuckets as $bucket => $range) {
+            foreach (array_keys($this->services) as $service) {
+                $this->responseTimeByServiceCounts[$bucket][$service] = 0;
             }
-            $this->responseTimeByServiceCounts[$bucketName]['all'] = 0; 
+            $this->responseTimeByServiceCounts[$bucket]['all'] = 0;
         }
-
-        $tickets = DB::table('all_maintenance_tickets as t')
-            ->join('all_maintenance_ticket_actions as a', 't.id', 'a.all_maintenance_ticket_id')
-
-            ->leftJoin('energy_issues', function ($join) {
-                $join->on('a.action_id', 'energy_issues.comet_id');
-            })
-            ->leftJoin('water_issues', function ($join) {
-                $join->on('a.action_id', 'water_issues.comet_id');
-            })
-            ->leftJoin('refrigerator_issues', function ($join) {
-                $join->on('a.action_id', 'refrigerator_issues.comet_id');
-            })
-            ->leftJoin('internet_issues', function ($join) {
-                $join->on('a.action_id', 'internet_issues.comet_id');
-            })
-
-            ->where('t.is_archived', 0)
-
-            ->select([
-                't.support_created_at',
-                't.supported_updated_at',
-                DB::raw('
-                    CASE
-                        WHEN energy_issues.id IS NOT NULL THEN "energy"
-                        WHEN water_issues.id IS NOT NULL THEN "water"
-                        WHEN refrigerator_issues.id IS NOT NULL THEN "refrigerator"
-                        WHEN internet_issues.id IS NOT NULL THEN "internet"
-                        ELSE NULL
-                    END as detected_service
-                ')
-            ]);
-
-
-        if($this->request->community_id) {
-
-            $tickets->where("t.community_id", $this->request->community_id);
-        }
-        if($this->request->service_id) {
-
-            $tickets->where("t.service_type_id", $this->request->service_id);
-        }
-        if($this->request->completed_date_from) {
-
-            $tickets->where("t.completed_date", ">=", $this->request->completed_date_from);
-        }
-        if($this->request->completed_date_to) {
-
-            $tickets->where("t.completed_date", "<=", $this->request->completed_date_to);
-        }
-
-        $tickets = $tickets->get();
-
-
-        foreach ($tickets as $ticket) {
-
-            if ($ticket->support_created_at && $ticket->supported_updated_at && $ticket->detected_service) {
-
-                $diffHours = (strtotime($ticket->supported_updated_at) - strtotime($ticket->support_created_at)) / 3600;
-
-                foreach ($this->responseTimeBuckets as $bucketName => [$min, $max]) {
-
-                    if ($diffHours >= $min && $diffHours <= $max) {
-
-                        $serviceKey = $ticket->detected_service;
-
-                        if (isset($this->responseTimeByServiceCounts[$bucketName][$serviceKey])) {
-
-                            $this->responseTimeByServiceCounts[$bucketName][$serviceKey]++;
-                            $this->responseTimeByServiceCounts[$bucketName]['all']++;
-                        }
-                        break;
-                    }
-                }
-            }
+        foreach ($this->reportTickets() as $ticket) {
+            $bucket = $this->ticketBucket($ticket);
+            $service = $this->ticketService($ticket);
+            if (!$bucket || !$service) continue;
+            $this->responseTimeByServiceCounts[$bucket][$service]++;
+            $this->responseTimeByServiceCounts[$bucket]['all']++;
         }
     }
 
-    // Get tickets by reated_by
     protected function fetchCreatedByServiceCounts(): void
     {
-        // Initialize counts
-        $services = array_keys($this->services);
-        $methods = array_keys($this->createdByGroups);
-
-        foreach ($methods as $method) {
-
-            foreach ($services as $service) {
-
+        foreach ($this->createdByGroups as $method => $values) {
+            foreach (array_keys($this->services) as $service) {
                 $this->createdByServiceCounts[$method][$service] = 0;
             }
-            
             $this->createdByServiceCounts[$method]['all'] = 0;
         }
-
-        // Get all relevant tickets
-        $tickets = DB::table('all_maintenance_tickets as t')
-            ->join('all_maintenance_ticket_actions as a', 't.id', 'a.all_maintenance_ticket_id')
-
-            ->leftJoin('energy_issues', function ($join) {
-                $join->on('a.action_id', 'energy_issues.comet_id');
-            })
-            ->leftJoin('refrigerator_issues', function ($join) {
-                $join->on('a.action_id', 'refrigerator_issues.comet_id');
-            })
-            ->leftJoin('water_issues', function ($join) {
-                $join->on('a.action_id', 'water_issues.comet_id');
-            })
-            ->leftJoin('internet_issues', function ($join) {
-                $join->on('a.action_id', 'internet_issues.comet_id');
-            })
-
-            ->where('t.is_archived', 0)
-
-            ->select([
-                't.created_by',
-                DB::raw('
-                    CASE
-                        WHEN energy_issues.id IS NOT NULL THEN "energy"
-                        WHEN refrigerator_issues.id IS NOT NULL THEN "refrigerator"
-                        WHEN water_issues.id IS NOT NULL THEN "water"
-                        WHEN internet_issues.id IS NOT NULL THEN "internet"
-                        ELSE NULL
-                    END as detected_service
-                ')
-            ]);
-
-        if($this->request->community_id) {
-
-            $tickets->where("t.community_id", $this->request->community_id);
-        }
-        if($this->request->service_id) {
-
-            $tickets->where("t.service_type_id", $this->request->service_id);
-        }
-        if($this->request->completed_date_from) {
-
-            $tickets->where("t.completed_date", ">=", $this->request->completed_date_from);
-        }
-        if($this->request->completed_date_to) {
-
-            $tickets->where("t.completed_date", "<=", $this->request->completed_date_to);
-        }
-
-        $tickets = $tickets->get();
-
-
-        foreach ($tickets as $ticket) {
-
-            $createdBy = trim($ticket->created_by ?? '');
-            $service = $ticket->detected_service;
-
+        foreach ($this->reportTickets() as $ticket) {
+            $service = $this->ticketService($ticket);
             if (!$service) continue;
-
-            $matchedGroup = null;
-            foreach ($this->createdByGroups as $label => $values) {
-                if (in_array($createdBy, $values)) {
-                    $matchedGroup = $label;
-                    break;
-                }
-            }
-            if (!$matchedGroup) {
-                // Assign to group that has ['*'] as value
-                foreach ($this->createdByGroups as $label => $values) {
-                    if (in_array('*', $values)) {
-                        $matchedGroup = $label;
-                        break;
-                    }
-                }
-            }
-
-
-            $this->createdByServiceCounts[$matchedGroup][$service]++;
-            $this->createdByServiceCounts[$matchedGroup]['all']++;
+            $createdBy = trim($ticket->created_by ?? '');
+            $method = $createdBy === '' ? 'Tickets uploaded by user'
+                : ($createdBy === 'الدعم الفني' ? 'Tickets entered by user support officer'
+                : 'Tickets entered by team');
+            $this->createdByServiceCounts[$method][$service]++;
+            $this->createdByServiceCounts[$method]['all']++;
         }
     }
 
-    // Get tickets by reolved method
     protected function fetchResolvedMethodCounts(): void
     {
-        // Initialize counts
-        $services = array_keys($this->services);
-        $methods = array_keys($this->resolvedMethodGroups);
-
-        foreach ($methods as $method) {
-
-            foreach ($services as $service) {
-
+        foreach ($this->resolvedMethodGroups as $method => $type) {
+            foreach (array_keys($this->services) as $service) {
                 $this->resolvedMethodCounts[$method][$service] = 0;
             }
-            
             $this->resolvedMethodCounts[$method]['all'] = 0;
         }
-
-        // Get all relevant tickets
-        $tickets = DB::table('all_maintenance_tickets as t')
-            ->join('all_maintenance_ticket_actions as a', 't.id', 'a.all_maintenance_ticket_id')
-            ->join('maintenance_types', 't.maintenance_type_id', 'maintenance_types.id')
-
-            ->leftJoin('energy_issues', function ($join) {
-                $join->on('a.action_id', 'energy_issues.comet_id');
-            })
-            ->leftJoin('refrigerator_issues', function ($join) {
-                $join->on('a.action_id', 'refrigerator_issues.comet_id');
-            })
-            ->leftJoin('water_issues', function ($join) {
-                $join->on('a.action_id', 'water_issues.comet_id');
-            })
-            ->leftJoin('internet_issues', function ($join) {
-                $join->on('a.action_id', 'internet_issues.comet_id');
-            })
-
-            ->where('t.is_archived', 0)
-
-            ->select([
-                'maintenance_types.type',
-                DB::raw('
-                    CASE
-                        WHEN energy_issues.id IS NOT NULL THEN "energy"
-                        WHEN refrigerator_issues.id IS NOT NULL THEN "refrigerator"
-                        WHEN water_issues.id IS NOT NULL THEN "water"
-                        WHEN internet_issues.id IS NOT NULL THEN "internet"
-                        ELSE NULL
-                    END as detected_service
-                ')
-            ]);
-
-        if($this->request->community_id) {
-
-            $tickets->where("t.community_id", $this->request->community_id);
-        }
-        if($this->request->service_id) {
-
-            $tickets->where("t.service_type_id", $this->request->service_id);
-        }
-        if($this->request->completed_date_from) {
-
-            $tickets->where("t.completed_date", ">=", $this->request->completed_date_from);
-        }
-        if($this->request->completed_date_to) {
-
-            $tickets->where("t.completed_date", "<=", $this->request->completed_date_to);
-        }
-
-        $tickets = $tickets->get();
-
-
-        foreach ($tickets as $ticket) {
-            $methodType = trim($ticket->type ?? '');
-            $service = $ticket->detected_service;
-
+        foreach ($this->reportTickets() as $ticket) {
+            $service = $this->ticketService($ticket);
             if (!$service) continue;
-
-            $matchedGroup = null;
-
-            foreach ($this->resolvedMethodGroups as $label => $value) {
-                if ($methodType === $value) {
-                    $matchedGroup = $label;
+            foreach ($this->resolvedMethodGroups as $method => $type) {
+                if (trim($ticket->type ?? '') === $type) {
+                    $this->resolvedMethodCounts[$method][$service]++;
+                    $this->resolvedMethodCounts[$method]['all']++;
                     break;
                 }
             }
-
-            if (!$matchedGroup) continue; // Skip if no group matched
-
-            $this->resolvedMethodCounts[$matchedGroup][$service]++;
-            $this->resolvedMethodCounts[$matchedGroup]['all']++;
         }
     }
 
-    public function collection() {
-        
-        //Fetch all counts
+    public function collection()
+    {
         $this->fetchTicketsAndCountCategories();
         $this->fetchRoutineMaintenanceCounts();
         $this->fetchResponseTimeByServiceCounts();
         $this->fetchResponseTimeCounts();
         $this->fetchCreatedByServiceCounts();
         $this->fetchResolvedMethodCounts();
-
-        $routineRow = [];
-
-        return collect([$routineRow]);
+        return collect([[]]);
     }
 
     protected function writeResponseTimeSection(\PhpOffice\PhpSpreadsheet\Worksheet\Worksheet $sheet,

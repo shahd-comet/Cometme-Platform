@@ -65,7 +65,12 @@ class WaterUserHolder implements FromCollection, WithHeadings, WithTitle, Should
             ->LeftJoin('donors', 'all_water_holder_donors.donor_id', 'donors.id')
 
             ->LeftJoin('water_systems', 'all_water_holders.water_system_id', 'water_systems.id')
-
+            ->leftJoin(
+                'water_system_cycles',
+                'water_systems.water_system_cycle_id',
+                '=',
+                'water_system_cycles.id'
+            )
             ->where('all_water_holders.is_archived', 0)
             ->select([ 
                 DB::raw('IFNULL(households.english_name, public_structures.english_name) 
@@ -92,6 +97,7 @@ class WaterUserHolder implements FromCollection, WithHeadings, WithTitle, Should
                         IF(community_supply_tank_users.id IS NOT NULL, 'COMMUNITY TANK', NULL)
                     ) as system_types
                 "),
+                'water_system_cycles.name as system_cycle_year',
                 'communities.english_name as community_name',
                 'regions.english_name as region', 'sub_regions.english_name as sub_region',
 
@@ -164,7 +170,7 @@ class WaterUserHolder implements FromCollection, WithHeadings, WithTitle, Should
     public function headings(): array
     {
         return [
-            "Water Holder (Household / Public)", "Main Holder", "System Types", 
+            "Water Holder (Household / Public)", "Main Holder", "System Types", "Cycle Year",
             "Community", "Region", "Sub Region", 
             
             "H2O systems", "Installation Year (H2O)", "H2O Status", "Installation date (H2O)", 
