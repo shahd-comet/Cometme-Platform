@@ -119,7 +119,7 @@ $containerNav = $containerNav ?? 'container-fluid';
             title="التبديل إلى العربية"
         >
             <i class="bx bx-globe bx-sm"></i>
-            <span class="ms-1">عربي عربي عربي عربي </span>
+            <span class="ms-1">العربية</span>
         </a>
     @endif
 </li>
