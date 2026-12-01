@@ -31,6 +31,7 @@ use App\Models\AllInternetIncidentAffectedHousehold;
 use App\Models\AllInternetIncidentDamagedEquipment;
 use App\Models\AllInternetIncidentSystemDamagedEquipment;
 use App\Models\AllWaterIncident;
+use App\Models\AllAgricultureIncident;
 use App\Models\AllWaterIncidentPhoto;
 use App\Models\AllWaterIncidentDamagedEquipment;
 use App\Models\AllWaterIncidentSystemDamagedEquipment;
@@ -152,13 +153,13 @@ class AllIncidentController extends Controller
         $name = strtolower(trim(preg_replace('/\s+/', ' ', $actionName)));
 
         if (str_contains($name, 'replace') || str_contains($name, 'replacement') || str_contains($name, 'add')
-                || str_contains($name, 'Install water tap')) {
+                || str_contains($name, 'install water tap')) {
 
-            return 'Replaced';
+            return 'Replaced'; 
         }
         
-        if (str_contains($name, 'repair') || str_contains($name, 'reconnect') || str_contains($name, 'Fix') ||
-            str_contains($name, 'System reinstallation') || str_contains($name, 'extending the line') ||
+        if (str_contains($name, 'repair') || str_contains($name, 'reconnect') || str_contains($name, 'fix') ||
+            str_contains($name, 'system reinstallation') || str_contains($name, 'extending the line') ||
             str_contains($name, 'erouting the line') || str_contains($name, 'connect the line')) {
 
             return 'Repaired';
@@ -169,7 +170,7 @@ class AllIncidentController extends Controller
             return 'Safety Intervention';
         } 
         
-        if (str_contains($name, 'move') || str_contains($name, 'NVR Installation')) {
+        if (str_contains($name, 'move') || str_contains($name, 'nvr Installation')) {
 
             return 'Relocated';
         } 
@@ -303,6 +304,7 @@ class AllIncidentController extends Controller
         $communityFilter = $request->input('community_filter');
         $incidentTypeFilter = $request->input('incident_filter');
         $dateFilter = $request->input('date_filter');
+        $dateFilterTo = $request->input('date_to_filter');
 
         $duplicates = DB::table('all_incident_occurred_statuses')
             ->select(DB::raw('MIN(id) as keep_id, all_incident_id, all_incident_status_id'))
@@ -319,7 +321,6 @@ class AllIncidentController extends Controller
                 ->delete();
         }
 
-
         if (Auth::guard('user')->user() != null) {
 
             $this->getTickets();
@@ -327,7 +328,7 @@ class AllIncidentController extends Controller
 
             if ($request->ajax()) {   
 
-                $data = DB::table('all_incidents')
+                $query = DB::table('all_incidents')
                     ->join('communities', 'all_incidents.community_id', 'communities.id')
                     ->join('service_types', 'all_incidents.service_type_id', 'service_types.id')
                     ->join('incidents', 'all_incidents.incident_id', 'incidents.id')
@@ -350,24 +351,30 @@ class AllIncidentController extends Controller
                     ->leftJoin('internet_users', 'all_internet_incidents.internet_user_id', 'internet_users.id')
                     ->leftJoin('households as internet_holders', 'internet_holders.id', 'internet_users.household_id')
                     ->leftJoin('public_structures as internet_publics', 'internet_publics.id', 'internet_users.public_structure_id')
-                    ->leftJoin('internet_system_communities', 'internet_system_communities.community_id', 
-                        'all_incidents.community_id')
+                    ->leftJoin('internet_system_communities', 'internet_system_communities.community_id', 'all_incidents.community_id')
                     ->leftJoin('internet_systems', 'internet_systems.id', 'internet_system_communities.internet_system_id')
 
                     ->leftJoin('all_camera_incidents', 'all_incidents.id', 'all_camera_incidents.all_incident_id')
+                    ->leftJoin('internet_system_communities as internet_system_cameras', 'internet_system_cameras.id', 'all_camera_incidents.internet_system_community_id')
+                    ->leftJoin('internet_systems as camerass', 'camerass.id', 'internet_system_cameras.internet_system_id')
                     ->leftJoin('communities as cameras_communities', 'cameras_communities.id', 'all_camera_incidents.community_id')
+                    ->leftJoin('all_agriculture_incidents', 'all_agriculture_incidents.all_incident_id', 'all_incidents.id')
+                    ->leftJoin('agriculture_holders', 'agriculture_holders.id', 'all_agriculture_incidents.agriculture_holder_id')
+                    ->leftJoin('households as agriculture_users', 'agriculture_users.id', 'agriculture_holders.household_id')
+                    ->leftJoin('agriculture_systems', 'agriculture_systems.id', 'all_agriculture_incidents.agriculture_system_id')
 
                     ->where('all_incidents.is_archived', 0);
      
-                $data->when($serviceFilter, fn($query) => $query->where('service_types.id', $serviceFilter))
-                    ->when($communityFilter, fn($query) => $query->where('communities.id', $communityFilter))
-                    ->when($incidentTypeFilter, fn($query) => $query->where('incidents.id', $incidentTypeFilter))
-                    ->when($dateFilter, fn($query) => $query->where('all_incidents.date', '>=', $dateFilter));
+                $query->when($serviceFilter, fn($q) => $q->where('service_types.id', $serviceFilter))
+                    ->when($communityFilter, fn($q) => $q->where('communities.id', $communityFilter))
+                    ->when($incidentTypeFilter, fn($q) => $q->where('incidents.id', $incidentTypeFilter))
+                    ->when($dateFilter, fn($q) => $q->where('all_incidents.date', '>=', $dateFilter))
+                    ->when($dateFilterTo, fn($q) => $q->where('all_incidents.date', '<=', $dateFilterTo));
 
                 $search = $request->input('search.value'); // Get the search value
 
                 if (!empty($search)) {
-                    $data->where(function($w) use($search) {
+                    $query->where(function ($w) use ($search) {
                         // Apply the search to multiple columns
                         $w->orWhere('communities.english_name', 'LIKE', "%$search%")
                         ->orWhere('communities.arabic_name', 'LIKE', "%$search%")
@@ -388,34 +395,43 @@ class AllIncidentController extends Controller
                             energy_systems.name,
                             water_systems.name,
                             internet_systems.system_name,
-                            cameras_communities.english_name
+                            cameras_communities.english_name,
+                            camerass.system_name,
+                            agriculture_users.english_name,
+                            agriculture_systems.name
                         )"), 'LIKE', "%$search%");
                     });
-                }
+                } 
 
-                $totalRecords = DB::table('all_incidents')->where("is_archived", 0)->count();
+                $totalRecords = DB::table('all_incidents')
+                    ->where('is_archived', 0)
+                    ->distinct()
+                    ->count('id');
 
-                $filteredRecords = DB::table('all_incidents')
-                    ->when($serviceFilter, fn($q) => $q->where('service_type_id', $serviceFilter))
-                    ->when($communityFilter, fn($q) => $q->where('community_id', $communityFilter))
-                    ->when($incidentTypeFilter, fn($q) => $q->where('incident_id', $incidentTypeFilter))
-                    ->when($dateFilter, fn($q) => $q->where('date', '>=', $dateFilter))
-                    ->count();
+                $filteredRecords = (clone $query)
+                    ->distinct()
+                    ->count('all_incidents.id');
 
 
-                $data = $data->select(
-                    DB::raw("COALESCE(
-                        energy_users.english_name,
-                        energy_publics.english_name,
-                        water_users.english_name,
-                        water_publics.english_name,
-                        internet_holders.english_name,
-                        internet_publics.english_name,
-                        energy_systems.name,
-                        water_systems.name,
-                        internet_systems.system_name,
-                        cameras_communities.english_name
-                    ) AS holder"),
+                $data = (clone $query)->select(
+                    DB::raw(
+                        "COALESCE(
+                            energy_users.english_name,
+                            energy_publics.english_name,
+                            water_users.english_name,
+                            water_publics.english_name,
+                            internet_holders.english_name,
+                            internet_publics.english_name,
+                            energy_systems.name,
+                            water_systems.name,
+                            CASE 
+                                WHEN all_incidents.service_type_id = 3 THEN internet_systems.system_name
+                                WHEN all_incidents.service_type_id = 4 THEN camerass.system_name
+                            END,
+                            cameras_communities.english_name,
+                            agriculture_users.english_name,
+                            agriculture_systems.name
+                        ) AS holder"),
                     DB::raw("GROUP_CONCAT(DISTINCT COALESCE(all_incident_statuses.status) 
                         SEPARATOR ', ') as incident_statuses"),
                     'all_incidents.date', 'all_incidents.year',
@@ -427,10 +443,13 @@ class AllIncidentController extends Controller
                     'all_incidents.comet_id',
                     DB::raw("'action' AS action")
                 )
-                    ->latest()
-                    ->groupBy('all_incidents.comet_id')
+                    ->groupBy([
+                        'all_incidents.id'
+                    ])
+
                     ->orderBy('all_incidents.date', 'desc')
-                    ->skip($request->start)->take($request->length)
+                    ->skip($request->start)
+                    ->take($request->length)
                     ->get();
 
 
@@ -1161,9 +1180,15 @@ class AllIncidentController extends Controller
         $allWaterIncident = null;
         $allInternetIncident = null;
         $allCameraIncident = null;
+        $allAgricultureIncident = null;
         $waterActions = null;
         $energyActions = null;
         $internetActions = null;
+        $agricultureActions = null;
+        $agricultureHolderName = null;
+        $agricultureSystemName = null;
+        $isAgriculture = ServiceType::where('id', $allIncident->service_type_id)
+            ->where('service_name', 'like', '%agriculture%')->exists();
 
         if($allIncident->service_type_id === 1)  {
 
@@ -1176,7 +1201,21 @@ class AllIncidentController extends Controller
 
         else if($allIncident->service_type_id === 3) $allInternetIncident = AllInternetIncident::where("all_incident_id", $id)->first();
 
-        else if($allIncident->service_type_id === 4) $allCameraIncident = AllCameraIncident::where("all_incident_id", $id)->first();
+        else if($allIncident->service_type_id === 4)  $allCameraIncident = AllCameraIncident::where("all_incident_id", $id)->first();
+        else if ($isAgriculture) {
+            $allAgricultureIncident = AllAgricultureIncident::where('all_incident_id', $id)->first();
+            if ($allAgricultureIncident?->agriculture_holder_id) {
+                $agricultureHolderName = DB::table('agriculture_holders')
+                    ->join('households', 'households.id', '=', 'agriculture_holders.household_id')
+                    ->where('agriculture_holders.id', $allAgricultureIncident->agriculture_holder_id)
+                    ->value('households.english_name');
+            }
+            if ($allAgricultureIncident?->agriculture_system_id) {
+                $agricultureSystemName = DB::table('agriculture_systems')
+                    ->where('id', $allAgricultureIncident->agriculture_system_id)->value('name');
+            }
+        }
+                
 
         $allMaintenance = AllMaintenanceTicket::where("comet_id_from_uss", $allIncident->comet_id)->first();
         if($allMaintenance) {
@@ -1249,12 +1288,24 @@ class AllIncidentController extends Controller
                         'internet_categories.arabic_name as category_arabic_name'
                     )
                     ->get();
+            } else if ($isAgriculture) {
+                $agricultureActions = DB::table('all_maintenance_ticket_actions')
+                    ->join('agriculture_issues', 'agriculture_issues.comet_id', '=', 'all_maintenance_ticket_actions.action_id')
+                    ->leftJoin('agriculture_actions', 'agriculture_actions.id', '=', 'agriculture_issues.agriculture_action_id')
+                    ->leftJoin('action_categories', 'action_categories.id', '=', 'agriculture_actions.action_category_id')
+                    ->where('all_maintenance_ticket_actions.all_maintenance_ticket_id', $allMaintenance->id)
+                    ->where('all_maintenance_ticket_actions.is_archived', 0)
+                    ->select('agriculture_issues.english_name as issue_english_name',
+                        'agriculture_actions.english_name as action_english_name',
+                        'action_categories.english_name as category_english_name')
+                    ->get();
             }
         }
 
         return view('incidents.all.show', compact('allIncident', 'allEnergyIncident', 'allIncidentOccurredStatus', 
             'allWaterIncident', 'allInternetIncident', 'allCameraIncident', 'waterActions', 'energyActions', 
-            'internetActions' ));
+            'internetActions', 'allAgricultureIncident', 'agricultureActions',
+            'agricultureHolderName', 'agricultureSystemName', 'isAgriculture'));
     }
 
 
@@ -1277,82 +1328,165 @@ class AllIncidentController extends Controller
      * @param  int $id
      * @return \Illuminate\Http\Response
      */
-    public function edit($id)
-    {
-        $allIncident = AllIncident::findOrFail($id);
-        $incidents = Incident::where('is_archived', 0)->get();
-        $incidentStatuses = AllIncidentOccurredStatus::where("all_incident_id", $id)->get();
-        $allEnergyIncident = AllEnergyIncident::where("all_incident_id", $id)->first();
-        $allWaterIncident = AllWaterIncident::where("all_incident_id", $id)->first();
-        $allInternetIncident = AllInternetIncident::where("all_incident_id", $id)->first();
-        $allCameraIncident = AllCameraIncident::where("all_incident_id", $id)->first();
-        $statuses = AllIncidentStatus::get();
-        $userPublicEnergyEquipments = IncidentEquipment::where('is_archived', 0)
-            ->orderBy('name', 'ASC')
-            ->get(); 
+public function edit($id)
+{
+    $allIncident = AllIncident::findOrFail($id);
 
-        $energySystemComponents = null;
-        $energyAffectedHouseholds = null;
-        if ($allEnergyIncident && $allEnergyIncident->energy_system_id) {
+    $incidents = Incident::where('is_archived', 0)->get();
 
-            $energySystemComponents = $this->extractSystemComponents($allEnergyIncident->energy_system_id);
-         
-            $energyAffectedHouseholds = DB::table('all_energy_meters')
-                ->join('households', 'all_energy_meters.household_id', 'households.id')
-                ->where('all_energy_meters.is_archived', 0)
-                ->where("all_energy_meters.community_id", $allIncident->community_id)
-                ->orderBy('households.english_name', 'ASC')
-                ->select('households.id as id', 'households.english_name')
-                ->get();
-        }
+    $incidentStatuses = AllIncidentOccurredStatus::where('all_incident_id', $id)
+        ->get();
 
-        $waterSystemComponents = null;
-        $waterAffectedHouseholds = null;
-        if ($allWaterIncident && $allWaterIncident->water_system_id) {
+    $allEnergyIncident = AllEnergyIncident::where('all_incident_id', $id)
+        ->first();
 
-            $waterSystemComponents = $this->extractWaterSystemComponents($allWaterIncident->water_system_id);
-            $waterAffectedHouseholds = DB::table('all_water_holders')
-                ->join('households', 'all_water_holders.household_id', 'households.id')
-                ->where('all_water_holders.is_archived', 0)
-                ->where("all_water_holders.community_id", $allIncident->community_id)
-                ->orderBy('households.english_name', 'ASC')
-                ->select('households.id as id', 'households.english_name')
-                ->get();
-        }
+    $allWaterIncident = AllWaterIncident::where('all_incident_id', $id)
+        ->first();
 
+    $allInternetIncident = AllInternetIncident::where('all_incident_id', $id)
+        ->first();
 
-        $internetSystemComponents = null;
-        $internetAffectedHouseholds = null;
-        $internetAffectedAreas = null;
-        if ($allInternetIncident && $allInternetIncident->community_id) {
+    $allCameraIncident = AllCameraIncident::where('all_incident_id', $id)
+        ->first();
 
-            $internetSystemCommunity = InternetSystemCommunity::where("is_archived", 0)
-                ->where("community_id", $allInternetIncident->community_id)
-                ->select("internet_system_id")
-                ->first();
+    $allAgricultureIncident = AllAgricultureIncident::where('all_incident_id', $id)
+        ->first();
 
-            if($internetSystemCommunity) $internetSystemComponents = $this->extractInternetSystemComponents($internetSystemCommunity->internet_system_id);
-            
-            $internetAffectedHouseholds = DB::table('internet_users')
-                ->join('households', 'internet_users.household_id', 'households.id')
-                ->where('internet_users.is_archived', 0)
-                ->where("internet_users.community_id", $allInternetIncident->community_id)
-                ->orderBy('households.english_name', 'ASC')
-                ->select('households.id as id', 'households.english_name')
-                ->get();
-            $internetAffectedAreas = Community::where('is_archived', 0)
-                ->where('internet_service', 'yes')
-                ->orderBy('english_name', 'ASC')
-                ->select('id', 'english_name')
-                ->get();
-        }
+    $statuses = AllIncidentStatus::get();
 
-        return view('incidents.all.edit', compact('allIncident', 'incidents', 'allEnergyIncident', 
-            'allWaterIncident', 'allInternetIncident', 'allCameraIncident', 'incidentStatuses',
-            'statuses', 'userPublicEnergyEquipments', 'energySystemComponents', 'waterSystemComponents',
-            'internetSystemComponents', 'energyAffectedHouseholds', 'waterAffectedHouseholds',
-            'internetAffectedHouseholds', 'internetAffectedAreas'));
+    $userPublicEnergyEquipments = IncidentEquipment::where('is_archived', 0)
+        ->orderBy('name', 'ASC')
+        ->get();
+
+    $agricultureHolderName = null;
+    $agricultureSystemName = null;
+
+    if ($allAgricultureIncident?->agriculture_holder_id) {
+        $agricultureHolderName = DB::table('agriculture_holders')
+            ->join(
+                'households',
+                'households.id',
+                '=',
+                'agriculture_holders.household_id'
+            )
+            ->where(
+                'agriculture_holders.id',
+                $allAgricultureIncident->agriculture_holder_id
+            )
+            ->value('households.english_name');
     }
+
+    if ($allAgricultureIncident?->agriculture_system_id) {
+        $agricultureSystemName = DB::table('agriculture_systems')
+            ->where('id', $allAgricultureIncident->agriculture_system_id)
+            ->value('name');
+    }
+
+    $energySystemComponents = [];
+    $energyAffectedHouseholds = collect();
+
+    if ($allEnergyIncident && $allEnergyIncident->energy_system_id) {
+        $energySystemComponents = $this->extractSystemComponents(
+            $allEnergyIncident->energy_system_id
+        ) ?? [];
+
+        $energyAffectedHouseholds = DB::table('all_energy_meters')
+            ->join(
+                'households',
+                'all_energy_meters.household_id',
+                '=',
+                'households.id'
+            )
+            ->where('all_energy_meters.is_archived', 0)
+            ->where('all_energy_meters.community_id', $allIncident->community_id)
+            ->orderBy('households.english_name', 'ASC')
+            ->select('households.id as id', 'households.english_name')
+            ->get();
+    }
+
+    $waterSystemComponents = [];
+    $waterAffectedHouseholds = collect();
+
+    if ($allWaterIncident && $allWaterIncident->water_system_id) {
+        $waterSystemComponents = $this->extractWaterSystemComponents(
+            $allWaterIncident->water_system_id
+        ) ?? [];
+
+        $waterAffectedHouseholds = DB::table('all_water_holders')
+            ->join(
+                'households',
+                'all_water_holders.household_id',
+                '=',
+                'households.id'
+            )
+            ->where('all_water_holders.is_archived', 0)
+            ->where('all_water_holders.community_id', $allIncident->community_id)
+            ->orderBy('households.english_name', 'ASC')
+            ->select('households.id as id', 'households.english_name')
+            ->get();
+    }
+
+    $internetSystemComponents = [];
+    $internetAffectedHouseholds = collect();
+    $internetAffectedAreas = collect();
+
+    if ($allInternetIncident && $allInternetIncident->community_id) {
+        $internetSystemCommunity = InternetSystemCommunity::where('is_archived', 0)
+            ->where('community_id', $allInternetIncident->community_id)
+            ->select('internet_system_id')
+            ->first();
+
+        if ($internetSystemCommunity) {
+            $internetSystemComponents = $this->extractInternetSystemComponents(
+                $internetSystemCommunity->internet_system_id
+            ) ?? [];
+        }
+
+        $internetAffectedHouseholds = DB::table('internet_users')
+            ->join(
+                'households',
+                'internet_users.household_id',
+                '=',
+                'households.id'
+            )
+            ->where('internet_users.is_archived', 0)
+            ->where(
+                'internet_users.community_id',
+                $allInternetIncident->community_id
+            )
+            ->orderBy('households.english_name', 'ASC')
+            ->select('households.id as id', 'households.english_name')
+            ->get();
+
+        $internetAffectedAreas = Community::where('is_archived', 0)
+            ->where('internet_service', 'yes')
+            ->orderBy('english_name', 'ASC')
+            ->select('id', 'english_name')
+            ->get();
+    }
+
+    return view('incidents.all.edit', compact(
+        'allIncident',
+        'incidents',
+        'allEnergyIncident',
+        'allWaterIncident',
+        'allInternetIncident',
+        'allCameraIncident',
+        'allAgricultureIncident',
+        'agricultureHolderName',
+        'agricultureSystemName',
+        'incidentStatuses',
+        'statuses',
+        'userPublicEnergyEquipments',
+        'energySystemComponents',
+        'waterSystemComponents',
+        'internetSystemComponents',
+        'energyAffectedHouseholds',
+        'waterAffectedHouseholds',
+        'internetAffectedHouseholds',
+        'internetAffectedAreas'
+    ));
+}
 
     // This function is to update the Energy Equipment Damaged
     public function updateEnergyEquipmentDamaged($id, $units, $cost)

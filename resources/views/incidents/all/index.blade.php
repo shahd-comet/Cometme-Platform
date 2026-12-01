@@ -195,8 +195,18 @@
                 </div>
                 <div class="col-xl-3 col-lg-3 col-md-3">
                     <fieldset class="form-group">
-                        <label class='col-md-12 control-label'>Filter By Incident Date</label>
-                       <input type="date" class="form-control" id="filterByDate">
+                        <label class='col-md-12 control-label'>Incident Date (From)</label>
+                        <input type="date" name="date" id="filterByDate"
+                        class="form-control" title="Incident Data from" > 
+                    </fieldset>
+                </div>
+            </div>
+            <div class="row" style="padding-top:12px">
+                <div class="col-xl-3 col-lg-3 col-md-3">
+                    <fieldset class="form-group">
+                        <label class='col-md-12 control-label'>Incident Date (To)</label>
+                        <input type="date" name="date_to" id="filterByDateTo"
+                        class="form-control" title="Incident Data to"> 
                     </fieldset>
                 </div>
                 <div class="col-xl-3 col-lg-3 col-md-3">
@@ -304,26 +314,10 @@
                     d.community_filter = $('#filterByCommunity').val() || '';
                     d.incident_filter = $('#filterByIncident').val() || '';
                     d.date_filter = $('#filterByDate').val() || '';
+                    d.date_to_filter = $('#filterByDateTo').val() || '';
                 }
             },
             dom: 'Blfrtip',
-            buttons: [
-                {
-                    extend: 'pdf',
-                    exportOptions: {
-                        columns: [1,2,3,4,5] // Column index which needs to export
-                    }
-                },
-                {
-                    extend: 'csv',
-                    exportOptions: {
-                        columns: [0,5] // Column index which needs to export
-                    }
-                },
-                {
-                    extend: 'excel',
-                }
-            ],
             columns: [ 
                 {data: 'community_name', name: 'community_name'},
                 {data: 'holder', name: 'holder'},
@@ -345,6 +339,10 @@
             table.ajax.reload(); 
         });
 
+        $('#filterByDateTo').on('change', function() {
+            table.ajax.reload(); 
+        });
+
         $('#filterByIncident').on('change', function() {
             table.ajax.reload(); 
         });
@@ -363,6 +361,7 @@
             $('.selectpicker').prop('selectedIndex', 0);
             $('.selectpicker').selectpicker('refresh');
             $('#filterByDate').val('');
+            $('#filterByDateTo').val('');
             if ($.fn.DataTable.isDataTable('.data-table-all-incidents')) {
                 $('.data-table-all-incidents').DataTable().destroy();
             }

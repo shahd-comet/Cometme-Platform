@@ -1,397 +1,413 @@
-<style>
-    label, input {
-    display: block;
-}
-
-label, table {
-    margin-top: 20px;
-}
-
-
-</style>
-
-
-<div id="createWaterUser" class="modal fade" tabindex="-1" aria-hidden="true" 
-    aria-labelledby="exampleModalWaterUser">
-    <div class="modal-dialog modal-lg">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h1 class="modal-title fs-5" id="exampleModalWaterUser">
-                    Create New Water System Holder	
-                </h1>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" 
-                    aria-label="Close">
-                </button>
-            </div>
-            <div class="modal-body">
-                <form method="POST" enctype='multipart/form-data' id="waterHolderForm"
-                    action="{{url('water-user')}}">
-                    @csrf
-                    <div class="row">
-                        
-                        <div class="col-xl-4 col-lg-4 col-md-4">
-                            <fieldset class="form-group">
-                                <label class='col-md-12 control-label'>Community</label>
-                                <select name="community_id[]" id="communityChanges" 
-                                    class="selectpicker form-control" 
-                                    data-live-search="true" >
-                                    <option disabled selected>Choose one...</option>
-                                    @foreach($communities as $community)
-                                    <option value="{{$community->id}}">{{$community->english_name}}</option>
-                                    @endforeach
-                                </select>
-                            </fieldset>
-                            <div id="community_id_error" style="color: red;"></div>
-                        </div>
-
-                        <div class="col-xl-4 col-lg-4 col-md-4">
-                            <fieldset class="form-group">
-                                <label class='col-md-12 control-label'>User/Public Structure</label>
-                                <select name="public_user" id="userPublicSelected" 
-                                    class="selectpicker form-control" required>
-                                    <option disabled selected>Choose one...</option>
-                                    <option value="user">Water User</option> 
-                                    <option value="public">Public Structure</option>
-                                </select>
-                            </fieldset>
-                            <div id="public_user_error" style="color: red;"></div>
-                        </div>
-
-                        <div class="col-xl-4 col-lg-4 col-md-4">
-                            <fieldset class="form-group">
-                                <label class='col-md-12 control-label'>Water System Holder</label>
-                                <select name="household_id" id="selectedHousehold" disabled
-                                    class="selectpicker form-control" data-live-search="true">
-                                    <option disabled selected>Choose one...</option>
-                                </select>
-                            </fieldset>
-                            <div id="household_id_error" style="color: red;"></div>
-                        </div>
-
-                        <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
-                            <fieldset class="form-group">
-                                <label class='col-md-12 control-label'>Electricity Meter user?</label>
-                                <input type="text" name="meter_user" id="meter_user"
-                                    class="form-control" disabled>
-                            </fieldset>
-                        </div>
-
-                        <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
-                            <fieldset class="form-group">
-                                <label class='col-md-12 control-label'>Grid Access</label>
-                                <select name="grid_access" id="selectedGridAccess" 
-                                    class="selectpicker form-control">
-                                </select>
-                            </fieldset>
-                        </div>
-                    </div>
-
-                    <div id="system_type_error" style="color: red;"></div>
-
-                    <div class="row">
-                        <div class="col-xl-12 col-lg-12 col-md-12 mb-1">
-                            <label class='col-md-12 headingLabel'>H2O System</label>
-                        </div>
-                    </div>
-                    <div class="row">
-                        <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
-                            <fieldset class="form-group">
-                                <label class='col-md-12 control-label'>Number of H2O</label>
-                                <input type="number" name="number_of_h20" 
-                                class="form-control">
-                            </fieldset>
-                        </div>
-
-                        <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
-                            <fieldset class="form-group">
-                                <label class='col-md-12 control-label'>H2O Status</label>
-                                <select name="h2o_status_id" class="selectpicker form-control"
-                                    id="h2oStatusValue">
-                                    <option disabled selected>Choose one...</option>
-                                    @foreach($h2oStatus as $h2oStatus)
-                                    <option value="{{$h2oStatus->id}}">{{$h2oStatus->status}}</option>
-                                    @endforeach
-                                </select>
-                            </fieldset>
-                        </div>
-
-                        <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
-                            <fieldset class="form-group">
-                                <label class='col-md-12 control-label'>Number of BSF</label>
-                                <input type="number" name="number_of_bsf" 
-                                class="form-control">
-                            </fieldset>
-                        </div>
-
-                        <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
-                            <fieldset class="form-group">
-                                <label class='col-md-12 control-label'>BSF Status</label>
-                                <select name="bsf_status_id" class="form-control">
-                                    <option disabled selected>Choose one...</option>
-                                    @foreach($bsfStatus as $bsfStatu)
-                                    <option value="{{$bsfStatu->id}}">{{$bsfStatu->name}}</option>
-                                    @endforeach
-                                </select>
-                            </fieldset>
-                        </div>
-
-                        <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
-                            <fieldset class="form-group">
-                                <label class='col-md-12 control-label'>H2O Request Date</label>
-                                <input type="date" name="h2o_request_date" 
-                                    class="form-control">
-                            </fieldset>
-                        </div>  
-                        
-                        <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
-                            <fieldset class="form-group">
-                                <label class='col-md-12 control-label'>Installation Year</label>
-                                <input type="number" name="installation_year" 
-                                class="form-control">
-                            </fieldset>
-                        </div>
-
-                        <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
-                            <fieldset class="form-group">
-                                <label class='col-md-12 control-label'>Installation Date</label>
-                                <input type="date" name="h2o_installation_date" 
-                                    class="form-control">
-                            </fieldset>
-                        </div>
-                    </div>
-
-                    <div class="row">
-                        <div class="col-xl-12 col-lg-12 col-md-12 mb-1">
-                            <label class='col-md-12 headingLabel'>Grid System</label>
-                        </div>
-                    </div>
-
-                    <div class="row">
-                        <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
-                            <fieldset class="form-group">
-                                <label class='col-md-12 control-label'>Request Date</label>
-                                <input type="date" name="request_date" 
-                                    class="form-control">
-                            </fieldset>
-                        </div>
-
-                        <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
-                            <fieldset class="form-group">
-                                <label class='col-md-12 control-label'>Integration Large</label>
-                                <input type="number" name="grid_integration_large" 
-                                class="form-control">
-                            </fieldset>
-                        </div>
-                        <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
-                            <fieldset class="form-group">
-                                <label class='col-md-12 control-label'>Integration Large Date</label>
-                                <input type="date" name="large_date" 
-                                    class="form-control">
-                            </fieldset>
-                        </div>
-                        <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
-                            <fieldset class="form-group">
-                                <label class='col-md-12 control-label'>Integration Small</label>
-                                <input type="number" name="grid_integration_small" 
-                                class="form-control">
-                            </fieldset>
-                        </div>
-                        <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
-                            <fieldset class="form-group">
-                                <label class='col-md-12 control-label'>Integration Small Date</label>
-                                <input type="date" name="small_date" 
-                                    class="form-control">
-                            </fieldset>
-                        </div>
-                    </div> 
-
-                    <div class="row">
-                        <div class="col-xl-12 col-lg-12 col-md-12 mb-1">
-                            <label class='col-md-12 headingLabel'>Confirmation</label>
-                        </div>
-                    </div>
-
-                    <div class="row">
-                        <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
-                            <fieldset class="form-group">
-                                <label class='col-md-12 control-label'>Delivery</label>
-                                <select name="is_delivery" class="selectpicker form-control"
-                                    id="deliveryGridSystem">
-                                    <option disabled selected>Choose one...</option>
-                                    <option value="Yes">Yes</option>
-                                    <option value="No">No</option>
-                                </select>
-                            </fieldset>
-                        </div>
-                        <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
-                            <fieldset class="form-group">
-                                <label class='col-md-12 control-label'>Paid</label>
-                                <select name="is_paid" class="selectpicker form-control">
-                                    <option disabled selected>Choose one...</option>
-                                    <option value="Yes">Yes</option>
-                                    <option value="No">No</option>
-                                    <option value="NA">NA</option>
-                                </select>
-                            </fieldset>
-                        </div>
-                        <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
-                            <fieldset class="form-group">
-                                <label class='col-md-12 control-label'>Complete</label>
-                                <select name="is_complete" class="selectpicker form-control">
-                                    <option disabled selected>Choose one...</option>
-                                    <option value="Yes">Yes</option>
-                                    <option value="No">No</option>
-                                </select>
-                            </fieldset>
-                        </div>
-                    </div>
-
-                    <div class="row">
-                        <div class="col-xl-12 col-lg-12 col-md-12 mb-1">
-                            <fieldset class="form-group">
-                                <label class='col-md-12 control-label'>Notes</label>
-                                <textarea name="notes" class="form-control" 
-                                    style="resize:none" cols="20" rows="2">
-                                </textarea>
-                            </fieldset>
-                        </div>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                    <button type="submit" class="btn btn-primary">Save changes</button>
-                </form>
-            </div>
-        </div>
-    </div>
-</div>
-
-<script>
-    
-    $(document).on('change', '#communityChanges', function () {
-
-        community_id = $(this).val();
-   
-        $('#userPublicSelected').prop('disabled', false);
-
-        UserOrPublic(community_id);
-
-        $.ajax({
-            url: "water-user/get_water_source/" + community_id,
-            method: 'GET',
-            success: function(data) {
-                if(data.val == "Yes") {
-                    $('#selectedGridAccess').prop('disabled', false);
-                    $('#selectedGridAccess').html(data.html);
-
-                } else if(data.val == "New") {
-                    $('#selectedGridAccess').prop('disabled', false);
-                    $('#selectedGridAccess').html(data.html);
-                }  
-            }
-        });
-    });
-
-    function UserOrPublic(community_id) {
-
-        $(document).on('change', '#userPublicSelected', function () {
-            publicUser = $('#userPublicSelected').val();
-            
-            if(publicUser == "user") {
-             
-                $.ajax({
-                    url: "household/get_by_community/" + community_id,
-                    method: 'GET',
-                    success: function(data) {
-
-                        var select = $('#selectedHousehold');
-                        select.prop('disabled', false); 
-                        select.html(data.html);
-                        select.selectpicker('refresh');
-                    }
-                });
-                
-            } else if(publicUser == "public") {
-
-                $('#selectedWaterHolder').prop('disabled', true);
-                $.ajax({
-                    url: "public/get_by_community/" + community_id,
-                    method: 'GET',
-                    success: function(data) {
-                        $('#selectedHousehold').prop('disabled', false);
-                        $('#selectedHousehold').html(data.html);
-                    }
-                });
-            }
-        });
-    }
-
-
-    $(document).on('change', '#selectedHousehold', function () {
-        household_id = $(this).val();
-
-        $.ajax({
-            url: "energy_user/get_by_household/" + household_id,
-            method: 'GET',
-            success: function(data) {
-
-                $('#meter_user').val(data.meter_number);
-            }
-        });
-
-    });
-
-    $(document).ready(function() {
-        $('#waterHolderForm').on('submit', function (event) {
-
-            var communityValue = $('#communityChanges').val();
-            var userOrPublicValue = $('#userPublicSelected').val();
-            var waterValue = $('#selectedHousehold').val();
-            var h2oStatusValue = $('#h2oStatusValue').val();
-            var gridValue = $('#deliveryGridSystem').val();
-
-            if (communityValue == null) {
-
-                $('#community_id_error').html('Please select a community!'); 
-                return false;
-            } else if (communityValue != null){
-
-                $('#community_id_error').empty();
-            }
-
-            if (userOrPublicValue == null) {
-
-                $('#public_user_error').html('Please select an option!'); 
-                return false;
-            } else if (userOrPublicValue != null){
-
-                $('#public_user_error').empty();
-            }
-
-            if (waterValue == null) {
-
-                $('#household_id_error').html('Please select a holder!'); 
-                return false;
-            } else if (waterValue != null){
-
-                $('#household_id_error').empty();
-            }
-
-            if (h2oStatusValue == null && gridValue == null) {
-
-                $('#system_type_error').html('Please fill out at least one system type!');
-                return false;
-            } else {
-
-                $('#system_type_error').empty();
-            }
-
-            $(this).addClass('was-validated');  
-            $('#household_id_error').empty();  
-            $('#public_user_error').empty();
-            $('#community_id_error').empty();
-
-            this.submit();
-        });
-    });
+@php
+    $pricingModal = true;
+@endphp
+
+@extends('layouts/layoutMaster')
+
+@section('title', 'Internet System')
+
+@include('layouts.all')
+
+<style>
+    label,
+    input {
+        display: block;
+    }
+
+    label,
+    table {
+        margin-top: 20px;
+    }
+
+    .location-fields {
+        display: none;
+    }
+</style>
+
+@section('content')
+
+<h4 class="py-3 breadcrumb-wrapper mb-4">
+    <span class="text-muted fw-light">Add </span> New Internet System
+</h4>
+
+<div class="card">
+    <div class="card-content collapse show">
+        <div class="card-body">
+
+            <form method="POST"
+                  action="{{ url('internet-system') }}"
+                  id="internetSystemForm"
+                  enctype="multipart/form-data">
+
+                @csrf
+
+                <div class="row">
+                    <h6>General Details</h6>
+                </div>
+
+                {{-- Location Type --}}
+                <div class="row">
+                    <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
+                        <fieldset class="form-group">
+                            <label class="col-md-12 control-label">
+                                Installation Location Type
+                            </label>
+
+                            <select name="location_type"
+                                    id="locationTypeSelected"
+                                    class="selectpicker form-control"
+                                    required>
+                                <option value="" disabled selected>Choose one...</option>
+                                <option value="community">Community</option>
+                                <option value="town">Town</option>
+                            </select>
+                        </fieldset>
+
+                        <div id="location_type_error" class="text-danger"></div>
+                    </div>
+                </div>
+
+                {{-- Community and Compound --}}
+                <div class="row location-fields" id="communityLocationFields">
+
+                    <div class="col-xl-4 col-lg-4 col-md-4">
+                        <fieldset class="form-group">
+                            <label class="col-md-12 control-label">Community</label>
+
+                            <select class="selectpicker form-control"
+                                    name="community_id"
+                                    data-live-search="true"
+                                    id="communitySelected">
+                                <option value="" disabled selected>Choose one...</option>
+
+                                @foreach($communities as $community)
+                                    <option value="{{ $community->id }}">
+                                        {{ $community->english_name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </fieldset>
+
+                        <div id="community_id_error" class="text-danger"></div>
+                    </div>
+
+                    <div class="col-xl-4 col-lg-4 col-md-4">
+                        <fieldset class="form-group">
+                            <label class="col-md-12 control-label">Compound</label>
+
+                            <select class="selectpicker form-control"
+                                    name="compound_id"
+                                    data-live-search="true"
+                                    id="compoundSelected"
+                                    disabled>
+                                <option value="">Choose one...</option>
+                            </select>
+                        </fieldset>
+                    </div>
+
+                </div>
+
+                {{-- Town --}}
+                <div class="row location-fields" id="townLocationFields">
+
+                    <div class="col-xl-4 col-lg-4 col-md-4">
+                        <fieldset class="form-group">
+                            <label class="col-md-12 control-label">Town</label>
+
+                            <select class="selectpicker form-control"
+                                    name="town_id"
+                                    data-live-search="true"
+                                    id="townSelected">
+                                <option value="" disabled selected>Choose one...</option>
+
+                                @foreach($towns as $town)
+                                    <option value="{{ $town->id }}">
+                                        {{ $town->english_name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </fieldset>
+
+                        <div id="town_id_error" class="text-danger"></div>
+                    </div>
+
+                </div>
+
+                <div class="row">
+
+                    <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
+                        <fieldset class="form-group">
+                            <label class="col-md-12 control-label">
+                                Internet System Type
+                            </label>
+
+                            <select name="internet_system_type_id[]"
+                                    class="selectpicker form-control"
+                                    data-live-search="true"
+                                    multiple
+                                    id="internetSystemTypeSelected">
+
+                                @foreach($internetSystemTypes as $internetSystemType)
+                                    <option value="{{ $internetSystemType->id }}">
+                                        {{ $internetSystemType->name }}
+                                    </option>
+                                @endforeach
+
+                            </select>
+                        </fieldset>
+
+                        <div id="internet_system_type_id_error" class="text-danger"></div>
+                    </div>
+
+                </div>
+
+                <div class="row">
+
+                    <div class="col-xl-8 col-lg-8 col-md-8 mb-1">
+                        <fieldset class="form-group">
+                            <label class="col-md-12 control-label">Name</label>
+
+                            <input type="text"
+                                   name="system_name"
+                                   id="systemInternetName"
+                                   class="form-control"
+                                   required>
+                        </fieldset>
+                    </div>
+
+                    <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
+                        <fieldset class="form-group">
+                            <label class="col-md-12 control-label">Start Year</label>
+
+                            <input type="number"
+                                   name="start_year"
+                                   class="form-control"
+                                   required>
+                        </fieldset>
+                    </div>
+
+                </div>
+
+                <div class="row">
+                    <div class="col-xl-12 col-lg-12 col-md-12 mb-1">
+                        <fieldset class="form-group">
+                            <label class="col-md-12 control-label">Notes</label>
+
+                            <textarea name="notes"
+                                      class="form-control"
+                                      style="resize: none"
+                                      cols="20"
+                                      rows="2"></textarea>
+                        </fieldset>
+                    </div>
+                </div>
+
+                <div class="row" style="margin-top: 20px">
+                    <div class="col-xl-4 col-lg-4 col-md-4">
+                        <button type="submit" class="btn btn-primary">
+                            Save changes
+                        </button>
+                    </div>
+                </div>
+
+            </form>
+
+        </div>
+    </div>
+</div>
+
+<script>
+    $(document).ready(function () {
+
+        /*
+         * Change location type
+         */
+        $('#locationTypeSelected').on('change', function () {
+            let locationType = $(this).val();
+
+            clearLocationErrors();
+
+            if (locationType === 'community') {
+
+                $('#communityLocationFields').show();
+                $('#townLocationFields').hide();
+
+                $('#communitySelected').prop('disabled', false);
+                $('#compoundSelected').prop('disabled', true);
+
+                $('#townSelected')
+                    .prop('disabled', true)
+                    .val('');
+
+                $('#systemInternetName').val('');
+
+            } else if (locationType === 'town') {
+
+                $('#communityLocationFields').hide();
+                $('#townLocationFields').show();
+
+                $('#communitySelected')
+                    .prop('disabled', true)
+                    .val('');
+
+                $('#compoundSelected')
+                    .prop('disabled', true)
+                    .html('<option value="">Choose one...</option>')
+                    .val('');
+
+                $('#townSelected').prop('disabled', false);
+
+                $('#systemInternetName').val('');
+            }
+
+            $('.selectpicker').selectpicker('refresh');
+        });
+
+
+        /*
+         * Get compounds based on selected community
+         */
+        $(document).on('change', '#communitySelected', function () {
+
+            let communityId = $(this).val();
+            let communityName = $('#communitySelected option:selected').text().trim();
+            $('#systemInternetName').val(
+                communityName + ' Internet System'
+            );
+
+            $('#community_id_error').empty();
+
+            $('#compoundSelected')
+                .prop('disabled', true)
+                .html('<option value="">Loading...</option>');
+
+            $('.selectpicker').selectpicker('refresh');
+
+            $.ajax({
+                url: "{{ url('/community-compound/get_by_community') }}/" + communityId,
+                method: 'GET',
+
+                success: function (data) {
+                    $('#compoundSelected')
+                        .prop('disabled', false)
+                        .html(data.htmlCompounds);
+
+                    $('.selectpicker').selectpicker('refresh');
+                },
+
+                error: function () {
+                    $('#compoundSelected')
+                        .prop('disabled', true)
+                        .html('<option value="">No compounds found</option>');
+
+                    $('.selectpicker').selectpicker('refresh');
+                }
+            });
+        });
+
+
+        /*
+         * Change system name based on compound
+         */
+        $(document).on('change', '#compoundSelected', function () {
+
+            let compoundId = $(this).val();
+            let compoundName = $('#compoundSelected option:selected').text().trim();
+            let communityName = $('#communitySelected option:selected').text().trim();
+
+            if (compoundId && compoundName !== 'Choose one...') {
+                $('#systemInternetName').val(
+                    compoundName + ' Internet System'
+                );
+            } else {
+                $('#systemInternetName').val(
+                    communityName + ' Internet System'
+                );
+            }
+        });
+
+
+        /*
+         * Change system name based on town
+         */
+        $(document).on('change', '#townSelected', function () {
+
+            let townName = $('#townSelected option:selected').text().trim();
+
+            $('#systemInternetName').val(
+                townName + ' Town Internet System'
+            );
+
+            $('#town_id_error').empty();
+        });
+
+
+        /*
+         * Form validation
+         */
+        $('#internetSystemForm').on('submit', function (event) {
+
+            event.preventDefault();
+
+            let locationType = $('#locationTypeSelected').val();
+            let communityValue = $('#communitySelected').val();
+            let townValue = $('#townSelected').val();
+            let internetTypeValue = $('#internetSystemTypeSelected').val();
+
+            let isValid = true;
+
+            clearLocationErrors();
+            $('#internet_system_type_id_error').empty();
+
+            if (!locationType) {
+                $('#location_type_error').html(
+                    'Please select an installation location type!'
+                );
+
+                isValid = false;
+            }
+
+            if (locationType === 'community' && !communityValue) {
+                $('#community_id_error').html(
+                    'Please select a community!'
+                );
+
+                isValid = false;
+            }
+
+            if (locationType === 'town' && !townValue) {
+                $('#town_id_error').html(
+                    'Please select a town!'
+                );
+
+                isValid = false;
+            }
+
+            if (!internetTypeValue || internetTypeValue.length === 0) {
+                $('#internet_system_type_id_error').html(
+                    'Please select at least one type!'
+                );
+
+                isValid = false;
+            }
+
+            if (!isValid) {
+                return false;
+            }
+
+            $(this).addClass('was-validated');
+
+            this.submit();
+        });
+
+
+        function clearLocationErrors() {
+            $('#location_type_error').empty();
+            $('#community_id_error').empty();
+            $('#town_id_error').empty();
+        }
+
+    });
 </script>
+
+@endsection

@@ -27,17 +27,18 @@ class VendingPointCommunitiyExport implements FromCollection, WithHeadings, With
     * @return \Illuminate\Support\Collection
     */
     public function collection()
-    {
+    { 
         $data = DB::table('community_vendors')
             ->leftJoin('service_types', 'community_vendors.service_type_id', 'service_types.id')
             ->leftJoin('communities', 'community_vendors.community_id', 'communities.id')
+            ->leftJoin('towns', 'community_vendors.town_id', 'towns.id')
             ->leftJoin('vendor_user_names', 'community_vendors.vendor_username_id', 'vendor_user_names.id')
             ->leftJoin('vendors', 'community_vendors.vendor_id', 'vendors.id')
             ->leftJoin('vendor_regions', 'vendors.vendor_region_id', 'vendor_regions.id')
-            ->leftJoin('towns', 'vendors.town_id', 'towns.id')
             ->where('community_vendors.is_archived', 0)
             ->select(
                 'communities.english_name as community',
+                'towns.english_name as town',
                 'service_types.service_name',
                 'vendors.english_name as vendor',
                 'vendors.status',
@@ -80,7 +81,7 @@ class VendingPointCommunitiyExport implements FromCollection, WithHeadings, With
     public function headings(): array
     {
 
-        return ["Community", "Service", "Vending Point", "Status", "Phone Number",
+        return ["Community", "Town", "Service", "Vending Point", "Status", "Phone Number",
             "Usernames", "NIS"];
     }
 
@@ -108,7 +109,7 @@ class VendingPointCommunitiyExport implements FromCollection, WithHeadings, With
      */
     public function styles(Worksheet $sheet)
     {
-        $sheet->setAutoFilter('A1:G1');
+        $sheet->setAutoFilter('A1:H1');
 
         return [
 
@@ -119,6 +120,6 @@ class VendingPointCommunitiyExport implements FromCollection, WithHeadings, With
 
     public function title(): string
     {
-        return 'Served Communities';
+        return 'Served Communities/Towns';
     }
 }

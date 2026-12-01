@@ -30,6 +30,8 @@ class HouseholdMeters implements FromCollection, WithHeadings, WithTitle, Should
             ->join('all_energy_meters', 'all_energy_meters.id', 'household_meters.energy_user_id')
             ->LeftJoin('installation_types', 'all_energy_meters.installation_type_id', 'installation_types.id')
             ->leftJoin('energy_systems', 'all_energy_meters.energy_system_id', 'energy_systems.id')
+            ->LeftJoin('energy_system_statuses', 'all_energy_meters.energy_system_status_id', 
+                'energy_system_statuses.id')
             ->leftJoin('meter_cases', 'all_energy_meters.meter_case_id', 'meter_cases.id')
             ->join('communities', 'all_energy_meters.community_id', 'communities.id')
             ->join('regions', 'communities.region_id', 'regions.id')
@@ -46,6 +48,7 @@ class HouseholdMeters implements FromCollection, WithHeadings, WithTitle, Should
                 DB::raw('IFNULL(households.arabic_name, public_structures.arabic_name) 
                     as household_name_arabic'),
                 'household_meters.user_name', 'energy_systems.name as energy_name', 
+                'energy_system_statuses.name as energy_status',
                 DB::raw('IFNULL(shared_users.fake_meter_number, public_structures.fake_meter_number)'),
                 'installation_types.type',
                 'meter_cases.meter_case_name_english',  
@@ -101,7 +104,7 @@ class HouseholdMeters implements FromCollection, WithHeadings, WithTitle, Should
     public function headings(): array
     {
         return ["Shared Holder", "Shared Holder Arabic", "Main User", "Energy System",
-            "Fake Meter Number", "Installation Type", "Meter Case", "Community", 
+            "Energy System (Old/New)", "Fake Meter Number", "Installation Type", "Meter Case", "Community", 
             "Region", "Sub Region", "Number of male", "Number of Female", 
             "Number of adults", "Number of children", "Phone number", "Donors"];
     }
@@ -133,7 +136,7 @@ class HouseholdMeters implements FromCollection, WithHeadings, WithTitle, Should
      */
     public function styles(Worksheet $sheet)
     {
-        $sheet->setAutoFilter('A1:P1');
+        $sheet->setAutoFilter('A1:Q1');
 
         return [
             // Style the first row as bold text.

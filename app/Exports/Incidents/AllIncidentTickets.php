@@ -113,11 +113,6 @@ class AllIncidentTickets implements FromCollection, WithHeadings, WithTitle, Sho
             ->leftJoin('refrigerator_issues', 'refrigerator_issues.comet_id', 'all_maintenance_ticket_actions.action_id')
             ->leftJoin('refrigerator_actions', 'refrigerator_issues.refrigerator_action_id', 'refrigerator_actions.id')
             ->leftJoin('action_categories as refrigerator_categories', 'refrigerator_categories.id', 'refrigerator_actions.action_category_id')
-
-            ->leftJoin('workshop_communities', function ($join) {
-                $join->on('all_maintenance_tickets.community_id', 'workshop_communities.community_id')
-                ->where('workshop_communities.workshop_type_id', 5);
-            })
  
             ->select([
                 "all_maintenance_tickets.comet_id_from_uss as comet_id",
@@ -135,7 +130,6 @@ class AllIncidentTickets implements FromCollection, WithHeadings, WithTitle, Sho
                 DB::raw("COALESCE(households.english_name, public_structures.english_name, 
                         energy_systems.name, energy_generator_communities.name, 
                         energy_turbine_communities.name, water_systems.name, internet_systems.system_name) as agent"),
-                'workshop_communities.date as publish_date',
                 'communities.english_name as community_name',
                 'regions.english_name as region', 
                 'sub_regions.english_name as sub_region',
@@ -164,31 +158,29 @@ class AllIncidentTickets implements FromCollection, WithHeadings, WithTitle, Sho
                     water_issues.english_name, internet_issues.english_name) as issue'),
                 
                 'all_maintenance_tickets.created_by',
-                'all_maintenance_tickets.start_date as visit_date', 
-                'all_maintenance_tickets.completed_date', 
+                'all_incidents.date as incident_date',
+                'all_incidents.response_date', 
 
-                DB::raw('IFNULL(TIMESTAMPDIFF(HOUR, all_maintenance_tickets.support_created_at, 
-                    all_maintenance_tickets.supported_updated_at), 0) as hours_difference'),
+                DB::raw('IFNULL(TIMESTAMPDIFF(DAY, all_incidents.date, all_incidents.response_date), 0) as days_difference'),
+ 
+                DB::raw('CASE
+                    WHEN TIMESTAMPDIFF(DAY, all_incidents.date, all_incidents.response_date) <= 1
+                        THEN "Within 1 day"
 
-                DB::raw('CASE 
-                    WHEN (TIMESTAMPDIFF(HOUR, all_maintenance_tickets.support_created_at, 
-                    all_maintenance_tickets.supported_updated_at)) <= 24 THEN "Within a day"
+                    WHEN TIMESTAMPDIFF(DAY, all_incidents.date, all_incidents.response_date) BETWEEN 2 AND 7
+                        THEN "Within 2 days to 7 days"
 
-                    WHEN (TIMESTAMPDIFF(HOUR, all_maintenance_tickets.support_created_at, 
-                    all_maintenance_tickets.supported_updated_at)) <= 168 THEN "Within a week"
+                    WHEN TIMESTAMPDIFF(DAY, all_incidents.date, all_incidents.response_date) BETWEEN 8 AND 30
+                        THEN "1 week to 1 month"
 
-                    WHEN (TIMESTAMPDIFF(HOUR, all_maintenance_tickets.support_created_at, 
-                    all_maintenance_tickets.supported_updated_at)) <= 720 THEN "Within a month"
+                    WHEN TIMESTAMPDIFF(DAY, all_incidents.date, all_incidents.response_date) BETWEEN 31 AND 60
+                        THEN "Over a month"
 
-                    WHEN (TIMESTAMPDIFF(HOUR, all_maintenance_tickets.support_created_at, 
-                    all_maintenance_tickets.supported_updated_at)) <= 1440 THEN "Over a month"
-
-                    WHEN (TIMESTAMPDIFF(HOUR, all_maintenance_tickets.support_created_at, 
-                    all_maintenance_tickets.supported_updated_at)) <= 2160 THEN "Over 2 months"
-
-                    ELSE "Over 3 months" 
+                    ELSE "Over 2 months"
                 END as days_flag'),
 
+
+                'all_maintenance_tickets.start_date as visit_date', 
 
                // Total Households
                 DB::raw('
@@ -312,10 +304,11 @@ class AllIncidentTickets implements FromCollection, WithHeadings, WithTitle, Sho
      */
     public function headings(): array
     {
-        return ["Ticket #", "Agent Type", "Agent", "Publish Date", "Community", "Region", "Sub Region", "Department",
-            "Assigned to", "Status", "Reason", "Type", "Resoultion (Arabic)", "Category", "Action", "Issue", "Created by", 
-            "Ticket created on", "Completed Date", "Hours (completed - created)", "Days Flag", "# of Households",
-            "# of Beneficiaries", "Male", "Female", "Adults", "Children", "Is Discrepancy?", "Notes"];
+        return ["Ticket #", "Agent Type", "Agent", "Community", "Region", "Sub Region", "Department", "Assigned to", 
+            "Status", "Reason", "Type", "Resoultion (Arabic)", "Category", "Action", "Issue", "Created by", 
+            "Incident Date", "Completed Date", "Response Time - Days", "Response Days Flag", "Ticket created on",
+            "# of Households", "# of Beneficiaries", "Male", "Female", "Adults", "Children", 
+            "Is Discrepancy?", "Notes"];
     }
 
     public function title(): string

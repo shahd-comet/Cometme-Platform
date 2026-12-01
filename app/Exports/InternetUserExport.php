@@ -44,6 +44,8 @@ WithStyles
             ->leftJoin('town_holders', 'internet_users.town_holder_id', 'town_holders.id')
             ->leftJoin('towns', 'town_holders.town_id', 'towns.id')
             ->leftJoin('households', 'internet_users.household_id', 'households.id')
+            ->leftJoin('compound_households', 'households.id', 'compound_households.household_id')
+            ->leftJoin('compounds', 'compounds.id', 'compound_households.compound_id')
             ->leftJoin('public_structures', 'internet_users.public_structure_id', 
                 'public_structures.id')
             ->join('internet_statuses', 'internet_users.internet_status_id', 'internet_statuses.id')
@@ -61,6 +63,7 @@ WithStyles
                 DB::raw('IFNULL(households.arabic_name, IFNULL(public_structures.arabic_name, town_holders.arabic_name))
                     as exported_value_arabic'),
                 'communities.english_name as community_name',
+                'compounds.english_name as compound',
                 'towns.english_name as town_name',
                 DB::raw("
                     CASE
@@ -73,6 +76,15 @@ WithStyles
                 "),
                 DB::raw('IFNULL(households.phone_number, IFNULL(public_structures.phone_number, town_holders.phone_number)) 
                     as phone_number'),
+                'households.number_of_male', 'households.number_of_female', 
+                'households.number_of_adults', 'households.number_of_children', 
+                DB::raw('CASE 
+                    WHEN (households.number_of_male IS NOT NULL AND households.number_of_female IS NOT NULL 
+                        AND households.number_of_adults IS NOT NULL AND households.number_of_children IS NOT NULL 
+                        AND (households.number_of_adults + households.number_of_children) <> (households.number_of_male + households.number_of_female))
+                    THEN "Discrepancy" 
+                    ELSE "No Discrepancy" 
+                    END as discrepancies_status'),
                 'internet_clusters.name as cluster_name',
                 'regions.english_name as region', 'sub_regions.english_name as sub_region',
                 'internet_users.start_date', 
@@ -114,7 +126,8 @@ WithStyles
      */
     public function headings(): array
     {
-        return ["Internet Holder", "Arabic Name", "Community", "Town", "Contract Type", "Phone Number", 
+        return ["Internet Holder", "Arabic Name", "Community", "Compound", "Town", "Contract Type", "Phone Number", 
+            "Number of male", "Number of Female", "Number of adults", "Number of children", "Discrepancy", 
             "Cluster Name", "Region", "Sub Region", "Start Date", "Is Paid", "System Type", "Is Active", 
             "Is Expire", "Number of Contracts", "Last Purchase Date", "Expired > 30", "Expired > 60", "Donors"];
     }
@@ -131,7 +144,7 @@ WithStyles
      */
     public function styles(Worksheet $sheet)
     {
-        $sheet->setAutoFilter('A1:R1');
+        $sheet->setAutoFilter('A1:Y1');
 
         return [
             // Style the first row as bold text.

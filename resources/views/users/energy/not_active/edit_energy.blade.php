@@ -56,7 +56,13 @@
 
 <h4 class="py-3 breadcrumb-wrapper mb-4">
 
-    <span class="text-muted fw-light">Edit </span> {{$energyUser->Household->english_name}}
+    <span class="text-muted fw-light">Edit </span> 
+    @if($energyUser->Household)
+    {{$energyUser->Household->english_name}}
+    @else @if($energyUser->PublicStructure)
+    {{$energyUser->PublicStructure->english_name}}
+    @endif
+    @endif
 
     <span class="text-muted fw-light">Information </span> 
 
@@ -80,7 +86,7 @@
 
     <div class="card-content collapse show">
 
-        <div class="card-body">
+        <div class="card-body"> 
 
             <form method="POST" action="{{route('all-meter.update', $energyUser->id)}}"
 
@@ -251,6 +257,20 @@
                         </fieldset>
 
                     </div>
+                    @if($household && $displacedHousehold)
+    <div class="col-xl-6 col-lg-6 col-md-6">
+        <fieldset class="form-group">
+            <label class="col-md-12 control-label">
+                Reconnection Date
+            </label>
+
+            <input type="date"
+                   name="reconnection_date"
+                   class="form-control"
+                   value="{{ old('reconnection_date', $energyUser->reconnection_date) }}">
+        </fieldset>
+    </div>
+@endif
 
                     <div class="col-xl-6 col-lg-6 col-md-6">
 
@@ -484,6 +504,34 @@
 
                         </fieldset> 
 
+                    </div>
+
+                    <div class="col-xl-6 col-lg-6 col-md-6 mb-1">
+                        <fieldset class="form-group">
+                            <label class="col-md-12 control-label">
+                                System (Old/New)
+                            </label>
+
+                            <select name="energy_system_status_id"
+                                class="selectpicker form-control"
+                                data-live-search="true">
+                        
+                            <option value="" disabled
+                                {{ old('energy_system_status_id', $energyUser->energy_system_status_id) ? '' : 'selected' }}>
+                                Choose one...
+                            </option>
+                        
+                            @foreach($energyStatuses as $energyStatus)
+                                <option value="{{ $energyStatus->id }}"
+                                    {{ (string) old('energy_system_status_id', $energyUser->energy_system_status_id) === (string) $energyStatus->id
+                                        ? 'selected'
+                                        : '' }}>
+                                    {{ $energyStatus->name }}
+                                </option>
+                            @endforeach
+                        
+                        </select>
+                        </fieldset>
                     </div>
 
                 </div> 
@@ -775,8 +823,23 @@
 
                     </div>
 
-                </div>
+                    <div  class="col-xl-4 col-lg-4 col-md-4">
+                           @if($energyUser->Household)
+                                <button type="button" class="btn btn-info" id="editHousehold"
+                                data-id="{{$energyUser->Household->id}}">
+                            Go to Edit Household Details!
+                            @else @if($energyUser->PublicStructure)
+                                <button type="button" class="btn btn-info" id="editPublic"
+                                data-id="{{$energyUser->PublicStructure->id}}">
+                            Go to Edit Public Details!
+                            @endif
+                            @endif
+                            
+                        </button>
+                    </div>
 
+                </div>
+ 
             </form>
 
         </div>
@@ -789,6 +852,25 @@
 
 <script type="text/javascript">
 
+
+    // View record edit
+    $('#editHousehold, #editPublic').on('click', function () {
+
+        var id = $(this).data('id');
+
+        var url;
+
+        if ($(this).attr('id') === 'editHousehold') {
+
+            url = '/household/' + id + '/edit';
+
+        } else if ($(this).attr('id') === 'editPublic') {
+
+            url = '/public-structure/' + id + '/edit';
+        }
+
+        window.open(url, "_blank");
+    }); 
 
 
     // check the critera for the meter number

@@ -36,6 +36,8 @@ class ActiveEnergyUsers implements FromCollection, WithHeadings, WithTitle, Shou
             ->leftJoin('households', 'all_energy_meters.household_id', 'households.id')
             ->leftJoin('meter_cases', 'all_energy_meters.meter_case_id', 'meter_cases.id')
             ->leftJoin('energy_systems', 'all_energy_meters.energy_system_id', 'energy_systems.id')
+            ->LeftJoin('energy_system_statuses', 'all_energy_meters.energy_system_status_id', 
+                'energy_system_statuses.id')
             ->leftJoin('energy_system_types', 'all_energy_meters.energy_system_type_id', 
                 'energy_system_types.id')
             ->leftJoin('all_energy_meter_donors', 'all_energy_meters.id',
@@ -54,7 +56,9 @@ class ActiveEnergyUsers implements FromCollection, WithHeadings, WithTitle, Shou
                 'communities.english_name as community_name',
                 'regions.english_name as region', 'sub_regions.english_name as sub_region', 
                 'meter_cases.meter_case_name_english', 
-                'energy_systems.name as energy_name', 'energy_system_types.name as energy_type_name',
+                'energy_systems.name as energy_name', 
+                'energy_system_statuses.name as energy_status',
+                'energy_system_types.name as energy_type_name',
                 'all_energy_meters.ground_connected',
                 'households.number_of_male', 'households.number_of_female', 
                 'households.number_of_adults', 'households.number_of_children', 
@@ -109,8 +113,8 @@ class ActiveEnergyUsers implements FromCollection, WithHeadings, WithTitle, Shou
     {
         return ["Energy Holder (User/Public)", "Energy Holder (User/Public) Arabic",
             "Main Holder", "Community", "Region", "Sub Region", "Meter Case", "Energy System", 
-            "Energy System Type", "Connected Ground", "Number of male", "Number of Female", 
-            "Number of adults",  "Number of children", "Phone number", "Meter Number", 
+            "Energy System (Old/New)", "Energy System Type", "Connected Ground", "Number of male", 
+            "Number of Female", "Number of adults",  "Number of children", "Phone number", "Meter Number", 
             "Daily Limit", "Installation Date", "Donors"];
     }
 
@@ -126,7 +130,7 @@ class ActiveEnergyUsers implements FromCollection, WithHeadings, WithTitle, Shou
      */
     public function styles(Worksheet $sheet)
     {
-        $sheet->setAutoFilter('A1:S1');
+        $sheet->setAutoFilter('A1:T1');
 
         return [
             // Style the first row as bold text.

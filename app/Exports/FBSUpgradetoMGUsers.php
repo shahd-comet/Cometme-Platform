@@ -66,7 +66,19 @@ class FBSUpgradetoMGUsers implements FromCollection, WithHeadings, WithTitle, Sh
                 'all_energy_meters.meter_number as meter_number',
                 DB::raw('all_energy_meters.id as energy_user_id'),
                 DB::raw('COALESCE(households.english_name, households.arabic_name, "") as household'),
+                DB::raw('COALESCE(households.phone_number, "") as household_phone'),
+                DB::raw('COALESCE(households.number_of_people, 0) as household_people'),
+                DB::raw('COALESCE(households.number_of_male, 0) as household_male'),
+                DB::raw('COALESCE(households.number_of_female, 0) as household_female'),
+                DB::raw('COALESCE(households.number_of_adults, 0) as household_adults'),
+                DB::raw('COALESCE(households.number_of_children, 0) as household_children'),
                 DB::raw('COALESCE(hs2.english_name, hs2.arabic_name, "") as shared_household'),
+                DB::raw('COALESCE(hs2.phone_number, "") as shared_phone'),
+                DB::raw('COALESCE(hs2.number_of_people, 0) as shared_people'),
+                DB::raw('COALESCE(hs2.number_of_male, 0) as shared_male'),
+                DB::raw('COALESCE(hs2.number_of_female, 0) as shared_female'),
+                DB::raw('COALESCE(hs2.number_of_adults, 0) as shared_adults'),
+                DB::raw('COALESCE(hs2.number_of_children, 0) as shared_children'),
                 DB::raw("CASE WHEN hm.fbs_upgrade_new = 1 THEN 'New Shared' 
                     WHEN hm.fbs_upgrade_new = 0 THEN 'Old Shared' 
                     WHEN hm.fbs_upgrade_new = 2 THEN 'Old Main' 
@@ -98,45 +110,87 @@ class FBSUpgradetoMGUsers implements FromCollection, WithHeadings, WithTitle, Sh
 
         $rows = $query->get();
 
-        // Collapse repeated meter rows for shared holders
-        $lastEnergyUserId = null;
-        foreach ($rows as $row) {
-            if ($lastEnergyUserId !== null && $row->energy_user_id == $lastEnergyUserId) {
-                $row->community = '';
-                $row->meter_number = '';
-                $row->household = '';
-                $row->system_type = '';
-                $row->total_families_smg = '';
-                $row->new_families_smg = '';
-                $row->previous_families_fbs = '';
-                $row->old_donors = '';
-                $row->new_donors = '';
-            } else {
-                $lastEnergyUserId = $row->energy_user_id;
+        $result = collect();
+
+        // Group every main user with all shared users linked to the same meter.
+        foreach ($rows->groupBy('energy_user_id') as $mainRows) {
+            $main = $mainRows->first();
+
+            // Main user row.
+            $result->push([
+                $main->community,
+                $main->meter_number,
+                'Main',
+                $main->household,
+                $main->household_phone,
+                $main->household_people,
+                $main->household_male,
+                $main->household_female,
+                $main->household_adults,
+                $main->household_children,
+                '',
+                $main->system_type,
+                $main->total_families_smg,
+                $main->new_families_smg,
+                $main->previous_families_fbs,
+                $main->old_donors,
+                $main->new_donors,
+            ]);
+
+            // Shared users are displayed vertically immediately below their main user.
+            foreach ($mainRows as $shared) {
+                if (empty($shared->shared_household)) {
+                    continue;
+                }
+
+                $result->push([
+                    '',
+                    '',
+                    'Shared',
+                    $shared->shared_household,
+                    $shared->shared_phone,
+                    $shared->shared_people,
+                    $shared->shared_male,
+                    $shared->shared_female,
+                    $shared->shared_adults,
+                    $shared->shared_children,
+                    $shared->flag_shared_old_new,
+                    '',
+                    '',
+                    '',
+                    '',
+                    '',
+                    '',
+                ]);
             }
-            unset($row->energy_user_id);
         }
 
-        return $rows;
+        return $result;
     }
 
-    public function headings(): array
-    {
-        return [
-            'Community',
-            'Meter Number',
-            'Household',
-            'Shared Households',
-            'Flag for shared (old, new)',
-            'system Name',
-            '# of total families on SMG (with shared)',
-            'New # of families on SMG',
-            'Previous # of families on FBS',
-            'Old Donors',
-            'New Donors',
-        ];
-    }
+public function headings(): array
+{
+    return [
+        'Community',
+        'Meter Number',
 
+        'User Type',
+        'Household',
+        'Phone Number',
+        'Number of Beneficiaries',
+        'Number of Males',
+        'Number of Females',
+        'Number of Adults',
+        'Number of Children',
+        'Flag for Shared (Old, New)',
+        'System Name',
+        '# of Total Families on SMG (with shared)',
+        'New # of Families on SMG',
+        'Previous # of Families on FBS',
+        'Old Donors',
+        'New Donors',
+    ];
+}
     public function title(): string
     {
         return 'FBS Upgrade to MG/SMG';
@@ -152,12 +206,9 @@ class FBSUpgradetoMGUsers implements FromCollection, WithHeadings, WithTitle, Sh
                 $sheet->setAutoFilter('A1:'.$highestCol.'1');
 
                 $highestRow = $sheet->getHighestRow();
-                $sharedRange = 'D2:E'.$highestRow;
+                $sharedRange = 'C2:K'.$highestRow;
                 $sheet->getStyle($sharedRange)->getAlignment()->setWrapText(true)
                     ->setVertical(\PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_TOP);
-
-                $sheet->getStyle('D2:D'.$highestRow)->getFill()->setFillType(Fill::FILL_SOLID)
-                    ->getStartColor()->setRGB('BEF9F7');
 
                 $sheet->getColumnDimension('D')->setWidth(40);
                 $sheet->getColumnDimension('E')->setWidth(20);
@@ -170,12 +221,20 @@ class FBSUpgradetoMGUsers implements FromCollection, WithHeadings, WithTitle, Sh
                         $groupIndex++;
                         $applyFill = ($groupIndex % 2) === 1;
                     }
-                    $rowRange = 'A'.$r.':K'.$r;
+                    $rowRange = 'A'.$r.':Q'.$r;
                     if ($applyFill) {
                         $sheet->getStyle($rowRange)->getFill()->setFillType(Fill::FILL_SOLID)
                             ->getStartColor()->setRGB('C8CFCC');
                     } else {
                         $sheet->getStyle($rowRange)->getFill()->setFillType(Fill::FILL_NONE);
+                    }
+
+                    // different color for shared rows
+                    if ($sheet->getCell('C'.$r)->getValue() === 'Shared') {
+                        $sheet->getStyle('C'.$r.':K'.$r)->getFill()->setFillType(Fill::FILL_SOLID)
+                            ->getStartColor()->setRGB('ddf5fc');
+                        $sheet->getStyle('C'.$r)->getFont()->setItalic(true);
+                        $sheet->getRowDimension($r)->setOutlineLevel(1);
                     }
                 }
             },
@@ -184,8 +243,8 @@ class FBSUpgradetoMGUsers implements FromCollection, WithHeadings, WithTitle, Sh
 
     public function styles(Worksheet $sheet)
     {
-        $sheet->getStyle('A1:K1')->getFont()->setBold(true)->setSize(12);
-        $sheet->getStyle('A1:K1')->getFill()->setFillType(Fill::FILL_SOLID)
+        $sheet->getStyle('A1:Q1')->getFont()->setBold(true)->setSize(12);
+        $sheet->getStyle('A1:Q1')->getFill()->setFillType(Fill::FILL_SOLID)
             ->getStartColor()->setRGB('ADD8E6');
 
         return [

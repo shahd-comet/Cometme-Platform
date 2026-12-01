@@ -240,9 +240,25 @@ class VendingPointController extends Controller
 
                             DB::table('community_vendors')->insert([
                                 'vendor_username_id' => $vendorUsernameId, 
+                                'town_id' => null,
                                 'community_id' => $communityId,
                                 'service_type_id' => $serviceId,
                                 'vendor_id' => $vendor->id,
+                            ]);
+                        }
+                    }
+
+                    // Save towns (if any)
+                    if (isset($request->served_towns[$serviceId])) {
+
+                        foreach ($request->served_towns[$serviceId] as $townId) {
+
+                            DB::table('community_vendors')->insert([
+                                'vendor_username_id' => $vendorUsernameId,
+                                'community_id' => null, 
+                                'service_type_id' => $serviceId,
+                                'vendor_id' => $vendor->id,
+                                'town_id' => $townId,
                             ]);
                         }
                     }
@@ -250,7 +266,7 @@ class VendingPointController extends Controller
             }
         }
 
-        return redirect('/vending-history')
+        return redirect('/vending-summary')
             ->with('message', 'New Vending Point Added Successfully!');
     }
 
@@ -276,10 +292,11 @@ class VendingPointController extends Controller
         if($vendor->town_id) $town = Town::findOrFail($vendor->town_id);
 
         $vendorCommunities = DB::table('community_vendors')
-            ->join('communities', 'community_vendors.community_id', 'communities.id')
+            ->leftJoin('communities', 'community_vendors.community_id', 'communities.id')
+            ->leftJoin('towns', 'community_vendors.town_id', 'towns.id')
             ->join('service_types', 'community_vendors.service_type_id','service_types.id')
             ->where('community_vendors.vendor_id', $vendor->id)
-            ->select('communities.english_name', 'service_types.service_name')
+            ->select('communities.english_name', 'service_types.service_name', 'towns.english_name as town')
             ->get();
 
         $vendorServices = DB::table('vendor_services')
@@ -399,6 +416,7 @@ class VendingPointController extends Controller
 
                 foreach ($request->vendor_user_name_id[$serviceId] as $usernameId) {
 
+                    // Handle new username creation
                     if (!is_numeric($usernameId)) {
                         $newUser = VendorUserName::create([
                             'name' => $usernameId,
@@ -417,29 +435,56 @@ class VendingPointController extends Controller
                                     ]
                                 )
                             ]);
-
                             unset($request->served_communities[$serviceId]['new']);
+                        }
+
+                        // Move 'new' towns to the actual new username ID
+                        if (isset($request->served_towns[$serviceId]['new'])) {
+                            $request->merge([
+                                'served_towns' => array_replace_recursive(
+                                    $request->served_towns,
+                                    [
+                                        $serviceId => [
+                                            $newUser->id => $request->served_towns[$serviceId]['new']
+                                        ]
+                                    ]
+                                )
+                            ]);
+                            unset($request->served_towns[$serviceId]['new']);
                         }
 
                         $usernameId = $newUser->id;
                     }
 
+                    // Insert vendor service
                     DB::table('vendor_services')->insert([
                         'vendor_user_name_id' => $usernameId,
                         'service_type_id' => $serviceId,
                         'vendor_id' => $vendor->id,
                     ]);
 
-                    if (
-                        isset($request->served_communities[$serviceId][$usernameId])
-                    ) {
+                    // Insert communities
+                    if (isset($request->served_communities[$serviceId][$usernameId])) {
                         foreach ($request->served_communities[$serviceId][$usernameId] as $communityId) {
-
                             DB::table('community_vendors')->insert([
                                 'vendor_username_id' => $usernameId,
                                 'service_type_id' => $serviceId,
                                 'vendor_id' => $vendor->id,
                                 'community_id' => $communityId,
+                                'town_id' => null, // Important: town is null
+                            ]);
+                        }
+                    }
+
+                    // Insert towns
+                    if (isset($request->served_towns[$serviceId][$usernameId])) {
+                        foreach ($request->served_towns[$serviceId][$usernameId] as $townId) {
+                            DB::table('community_vendors')->insert([
+                                'vendor_username_id' => $usernameId,
+                                'service_type_id' => $serviceId,
+                                'vendor_id' => $vendor->id,
+                                'community_id' => null, // Important: community is null
+                                'town_id' => $townId,
                             ]);
                         }
                     }
@@ -447,7 +492,7 @@ class VendingPointController extends Controller
             }
         }
 
-        return redirect('/vending-history')
+        return redirect('/vending-summary')
             ->with('message', 'Vendor updated successfully!');
     }
 

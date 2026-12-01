@@ -11,6 +11,8 @@
     .compound-muted{color:#b0b0b0;font-size:.85em}
     td.details-control{text-align:center;width:48px}
     .summary-expand{padding:.15rem .35rem;font-size:.85rem}
+    .bg-current-installed{background:#e9f9f0}
+    .bg-current-installed th, .bg-current-installed td{background:#e9f9f0}
     .served-bar{
       background:#f8fafc;border-radius:6px;border:1px solid rgba(31,45,61,.06);
       padding:.75rem 1rem;display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem
@@ -20,6 +22,46 @@
     .served-bar .metric{min-width:140px;text-align:right}
     .served-bar .metric .num{font-size:1.25rem;font-weight:700;color:#1f2d3d}
     .served-bar .metric .lbl{color:#586069;font-size:.85rem}
+    .compound-muted,
+    .location-type-muted {
+        color: #6c757d;
+        font-size: 12px;
+        margin-top: 2px;
+    }
+
+    #collapseCommunityCameraExport .camera-export-header {
+      display:flex; align-items:center; justify-content:space-between;
+      gap:16px; padding:20px 24px; border-bottom:1px solid #edf0f3;
+    }
+    #collapseCommunityCameraExport .camera-export-header h5 { margin:0; }
+    #collapseCommunityCameraExport .camera-export-grid {
+      display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px 24px;
+    }
+    #collapseCommunityCameraExport .camera-export-field { min-width:0; margin:0; padding:0; border:0; }
+    #collapseCommunityCameraExport label {
+      display:block; margin:0 0 7px; font-size:13px; font-weight:600;
+    }
+    #collapseCommunityCameraExport input { margin:0; }
+    #collapseCommunityCameraExport .form-control,
+    #collapseCommunityCameraExport .bootstrap-select > .dropdown-toggle {
+      min-height:40px; width:100%;
+    }
+    #collapseCommunityCameraExport .bootstrap-select { width:100% !important; }
+    #collapseCommunityCameraExport .camera-export-footer {
+      display:flex; align-items:center; justify-content:space-between;
+      gap:20px; margin-top:20px; padding-top:18px; border-top:1px solid #edf0f3;
+    }
+    #collapseCommunityCameraExport .camera-export-footer small { max-width:760px; line-height:1.5; }
+    #collapseCommunityCameraExport .camera-export-footer .btn { flex-shrink:0; min-height:40px; }
+    @media (max-width:991px) {
+      #collapseCommunityCameraExport .camera-export-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    }
+    @media (max-width:575px) {
+      #collapseCommunityCameraExport .camera-export-grid { grid-template-columns:minmax(0,1fr); }
+      #collapseCommunityCameraExport .camera-export-header,
+      #collapseCommunityCameraExport .camera-export-footer { align-items:flex-start; flex-direction:column; }
+      #collapseCommunityCameraExport .camera-export-footer .btn { width:100%; }
+    }
   </style>
 
   @if(session()->has('message'))
@@ -46,89 +88,67 @@
     <div class="row">
       <div class="col-md-12">
         <div class="card">
-          <div class="card-header">
-            <div class="row">
-              <div class="col-xl-10 col-lg-10 col-md-10">
-                <h5>
-                  Export Installed Cameras Report
-                  <i class='fa-solid fa-file-excel text-info'></i>
-                </h5>
-              </div>
-              <div class="col-xl-2 col-lg-2 col-md-2">
-                <fieldset class="form-group">
-                  <button class="" id="clearCameraFiltersButton" type="button">
-                    <i class='fa-solid fa-eraser'></i>
-                    Clear Filters
-                  </button>
-                </fieldset>
-              </div>
-            </div>
+          <div class="card-header camera-export-header">
+            <h5><i class="fa-solid fa-file-excel text-info me-2"></i>Export Cameras Report</h5>
+            <button class="btn btn-outline-secondary btn-sm" id="clearCameraFiltersButton" type="button">
+              <i class="fa-solid fa-eraser me-1"></i>Clear Filters
+            </button>
           </div>
 
           <form id="collapseExportForm" method="POST" enctype='multipart/form-data' action="{{ route('camera.export') }}">
             @csrf
-            <div class="card-body">
-              <div class="row">
-                <div class="col-xl-3 col-lg-3 col-md-3">
-                  <fieldset class="form-group">
-                    <select id="exportTypeCollapse" class="selectpicker form-control" data-live-search="true">
-                      <option value="" disabled selected>Choose export type</option>
-                      <option value="{{ route('camera.export') }}">All Installed Cameras</option>
-                      <option value="{{ route('camera-additions.export') }}">Additions Cameras</option>
-                      <option value="{{ route('replacements.export') }}">Replacements Cameras</option>
-                    </select>
-                  </fieldset>
+            <div class="card-body p-4">
+              <div class="camera-export-grid">
+                <div class="camera-export-field">
+                  <label for="exportTypeCollapse">Report Type</label>
+                  <select id="exportTypeCollapse" class="selectpicker form-control" data-live-search="true">
+                    <option value="" disabled selected>Choose export type</option>
+                    <option value="{{ route('camera.export') }}">All Installed Cameras</option>
+                    <option value="{{ route('camera-additions.export') }}">Additions Cameras</option>
+                    <option value="{{ route('replacements.export') }}">Replacements Cameras</option>
+                  </select>
                 </div>
-
-                <div class="col-xl-3 col-lg-3 col-md-3">
-                  <fieldset class="form-group">
-                    <select class="selectpicker form-control" data-live-search="true" name="sub_region" required>
-                      <option disabled selected>Choose Sub Region...</option>
-                      @foreach($subRegions as $subRegion)
-                        <option value="{{$subRegion->id}}">{{$subRegion->english_name}}</option>
-                      @endforeach
-                    </select>
-                  </fieldset>
+                <div class="camera-export-field">
+                  <label for="exportSubRegion">Sub Region</label>
+                  <select id="exportSubRegion" class="selectpicker form-control" data-live-search="true" name="sub_region">
+                    <option value="" selected>All Sub Regions</option>
+                    @foreach($subRegions as $subRegion)
+                      <option value="{{$subRegion->id}}">{{$subRegion->english_name}}</option>
+                    @endforeach
+                  </select>
                 </div>
-
-                <div class="col-xl-3 col-lg-3 col-md-3">
-                  <fieldset class="form-group">
-                    <select name="community" class="selectpicker form-control" data-live-search="true">
-                      <option disabled selected>Search Community</option>
-                      @foreach($communities as $community)
-                        <option value="{{$community->id}}">{{$community->english_name}}</option>
-                      @endforeach
-                    </select>
-                  </fieldset>
+                <div class="camera-export-field">
+                  <label for="exportCommunity">Community</label>
+                  <select id="exportCommunity" name="community" class="selectpicker form-control" data-live-search="true">
+                    <option value="" selected>All Communities</option>
+                    @foreach($communities as $community)
+                      <option value="{{$community->id}}">{{$community->english_name}}</option>
+                    @endforeach
+                  </select>
                 </div>
-
-                <div class="col-xl-3 col-lg-3 col-md-3">
-                  <fieldset class="form-group">
-                    <input type="date" name="date" id="installationDate" class="form-control" title="Installation Data from">
-                  </fieldset>
+                <div class="camera-export-field">
+                  <label for="installationDate">From Date</label>
+                  <input type="date" name="date" id="installationDate" class="form-control" title="Report from date">
                 </div>
-
-                <div class="col-xl-3 col-lg-3 col-md-3 d-none" id="incidentTypeExportCollapseDiv">
-                  <fieldset class="form-group">
-                    <select id="exportReplacementIncidentType" name="incident_type" class="selectpicker form-control" data-live-search="true">
-                      <option value="" disabled selected>Choose Incident Type...</option>
-                      @foreach($cameraReplacementIncidents as $incident)
-                        <option value="{{ $incident->id }}">
-                          {{ $incident->english_name ?? $incident->name ?? $incident->id }}
-                        </option>
-                      @endforeach
-                    </select>
-                  </fieldset>
+                <div class="camera-export-field">
+                  <label for="exportDateTo">To Date</label>
+                  <input type="date" name="date_to" id="exportDateTo" class="form-control" title="Report to date">
                 </div>
-
-                <div class="col-xl-3 col-lg-3 col-md-3 mt-3">
-                  <fieldset class="form-group">
-                    <button id="collapseExportButton" class="btn btn-info" type="button">
-                      <i class='fa-solid fa-file-excel'></i>
-                      Export Excel
-                    </button>
-                  </fieldset>
+                <div class="camera-export-field d-none" id="incidentTypeExportCollapseDiv">
+                  <label for="exportReplacementIncidentType">Incident Type</label>
+                  <select id="exportReplacementIncidentType" name="incident_type" class="selectpicker form-control" data-live-search="true">
+                    <option value="" disabled selected>Choose Incident Type...</option>
+                    @foreach($cameraReplacementIncidents as $incident)
+                      <option value="{{ $incident->id }}">{{ $incident->english_name ?? $incident->name ?? $incident->id }}</option>
+                    @endforeach
+                  </select>
                 </div>
+              </div>
+              <div class="camera-export-footer">
+                <small class="text-muted">Leave dates empty for all dates. The selected period includes both the From and To dates.</small>
+                <button id="collapseExportButton" class="btn btn-info" type="button">
+                  <i class="fa-solid fa-file-excel me-1"></i>Export Excel
+                </button>
               </div>
             </div>
           </form>
@@ -236,7 +256,7 @@
           <div class="served-bar mb-3">
             <div>
               <div class="label">Served Summary</div>
-              <div class="muted">Overview of communities and repository coverage</div>
+              <div class="muted">Overview of communities, repositories and towns</div>
             </div>
 
             <div style="display:flex;gap:1rem;align-items:center;">
@@ -251,7 +271,11 @@
               <div class="metric">
                 <div class="num">
                   <i class="fa-solid fa-video" style="margin-right:.5rem;color:#1659a8;"></i>
-                  {{ max(0, ((int)($summaryData['total_current'] ?? $summaryData['total_cameras'] ?? 0) - (int)($summaryData['total_repository_cameras'] ?? 0))) }}
+                  {{ max(0,
+                    (int)($summaryData['total_current'] ?? 0)
+                    - (int)($summaryData['total_repository_cameras'] ?? 0)
+                    - (int)($summaryData['total_town_cameras'] ?? 0)
+                  ) }}
                 </div>
                 <div class="lbl">Total community cameras</div>
               </div>
@@ -271,6 +295,23 @@
                 </div>
                 <div class="lbl">Repo cameras</div>
               </div>
+
+              <div class="metric">
+                <div class="num">
+                  <i class="fa-solid fa-city" style="margin-right:.5rem;color:#198754;"></i>
+                  {{ $summaryData['total_served_towns'] ?? 0 }}
+                </div>
+                <div class="lbl">Served towns</div>
+                
+              </div>
+
+              <div class="metric">
+                <div class="num">
+                  <i class="fa-solid fa-video" style="margin-right:.5rem;color:#20c997;"></i>
+                  {{ $summaryData['total_town_cameras'] ?? 0 }}
+                </div>
+                <div class="lbl">Town cameras</div>
+              </div>
             </div>
           </div>
 
@@ -289,8 +330,8 @@
                 <div class="card-body">
                   <h5 class="card-title">Total Installed Ever</h5>
                   <p class="card-text display-2">
-                    {{ ($summaryData['total_current'] ?? 0) + ($summaryData['total_damaged'] ?? 0) + ($summaryData['total_returned'] ?? 0) }}
-                  </p>
+                    {{ $summaryData['total_ever'] }}                  
+                    </p>
                 </div>
               </div>
             </div>
@@ -330,13 +371,16 @@
               <table id="summaryTable" class="table table-striped" style="width:100%">
                 <thead>
                   <tr>
-                    <th></th>
-                    <th>Region</th>
-                    <th class="text-center">Installed</th>
-                    <th class="text-center">Replaced</th>
+                    <th rowspan="2"></th>
+                    <th rowspan="2">Region</th>
+                    <th rowspan="2" class="text-center bg-current-installed text-success ">Current Installed</th>
+                    <th colspan="4" class="text-center">History</th>
+                  </tr>
+                  <tr>
                     <th class="text-center">Damaged</th>
                     <th class="text-center">Removed</th>
-                    <th class="text-center">Current</th>
+                    <th class="text-center">Replaced</th>
+                    <th class="text-center">Total Ever</th>
                   </tr>
                 </thead>
                 <tbody></tbody>
@@ -376,7 +420,7 @@
           <table id="installedCameraTable" class="table table-striped" style="width:100%">
             <thead>
               <tr>
-                <th class="text-center">Community</th>
+                <th class="text-center">Location</th>
                 <th class="text-center">Region</th>
                 <th class="text-center">Responsible</th>
                 <th class="text-center"># of Cameras</th>
@@ -407,7 +451,7 @@
             <table id="replacementTableAll" class="table table-striped">
               <thead>
                 <tr>
-                  <th>Community</th>
+                  <th>Location</th>
                   <th>Date</th>
                   <th># Damaged</th>
                   <th># New</th>
@@ -533,9 +577,13 @@
           columns: [
             { className: 'details-control', orderable: false, data: null, defaultContent: '<button type="button" class="btn btn-sm btn-outline-primary summary-expand">+</button>' },
             { data: 'region', name: 'region' },
+            { data: 'total_current', name: 'total_current', className: 'text-center bg-current-installed' },
+            { data: 'total_damaged', name: 'total_damaged', className: 'text-center' },
+            { data: 'total_returned', name: 'total_returned', className: 'text-center' },
+            { data: 'total_replaced', name: 'total_replaced', className: 'text-center' },
             {
               data: null,
-              name: 'total_installed',
+              name: 'total_ever',
               className: 'text-center',
               render: function (data, type, row) {
                 var installed = Number(row.total_installed || 0);
@@ -544,11 +592,7 @@
                 var damaged = Number(row.total_damaged || 0);
                 return installed + added + replaced + damaged;
               }
-            },
-            { data: 'total_replaced', name: 'total_replaced', className: 'text-center' },
-            { data: 'total_damaged', name: 'total_damaged', className: 'text-center' },
-            { data: 'total_returned', name: 'total_returned', className: 'text-center' },
-            { data: 'total_current', name: 'total_current', className: 'text-center' }
+            }
           ],
           paging: false,
           searching: false,
@@ -577,8 +621,8 @@
 
           var d = row.data();
           var uniqueId = 'child-' + (new Date()).getTime() + '-' + Math.floor(Math.random() * 1000);
-          var html = '<table id="' + uniqueId + '" class="table table-sm child-table" style="width:100%">';
-          html += '<thead><tr><th>Community</th><th class="text-center">Installed</th><th class="text-center">Replaced</th><th class="text-center">Damaged</th><th class="text-center">Removed</th><th class="text-center">Current</th></tr></thead>';
+          var html = '<table id="' + uniqueId + '" class="table table-sm child-table bg-current-installed" style="width:100%">';
+          html += '<thead><tr><th>Location</th><th class="text-center bg-current-installed ">Current Installed</th><th class="text-center">Damaged</th><th class="text-center">Removed</th><th class="text-center">Replaced</th><th class="text-center">Total Ever</th></tr></thead>';
           html += '<tbody></tbody></table>';
 
           var childData = Array.isArray(d.communities) ? d.communities : [];
@@ -592,7 +636,7 @@
           });
 
           if (filteredData.length === 0) {
-            row.child('<div class="p-2">No communities with non-zero totals.</div>').show();
+            row.child('<div class="p-2">No locations with non-zero totals.</div>').show();
             tr.addClass('shown');
             return;
           }
@@ -604,10 +648,27 @@
             $('#' + uniqueId).DataTable({
               data: filteredData,
               columns: [
-                { data: 'community', name: 'community' },
+                {
+                  data: 'community',
+                  name: 'community',
+                  render: function (data, type, row) {
+                    var locationName = data || 'Unspecified';
+
+                    if (row.location_type === 'Town') {
+                      return '<span class="badge bg-label-success me-2">Town</span>' +
+                        locationName;
+                    }
+
+                    return locationName;
+                  }
+                },
+                { data: 'total_current', name: 'total_current', className: 'text-center bg-current-installed' },
+                { data: 'total_damaged', name: 'total_damaged', className: 'text-center' },
+                { data: 'total_returned', name: 'total_returned', className: 'text-center' },
+                { data: 'total_replaced', name: 'total_replaced', className: 'text-center' },
                 {
                   data: null,
-                  name: 'total_installed',
+                  name: 'total_ever',
                   className: 'text-center',
                   render: function (data, type, row) {
                     var installed = Number(row.total_installed || 0);
@@ -616,11 +677,7 @@
                     var damaged = Number(row.total_damaged || 0);
                     return installed + added + replaced + damaged;
                   }
-                },
-                { data: 'total_replaced', name: 'total_replaced', className: 'text-center' },
-                { data: 'total_damaged', name: 'total_damaged', className: 'text-center' },
-                { data: 'total_returned', name: 'total_returned', className: 'text-center' },
-                { data: 'total_current', name: 'total_current', className: 'text-center' }
+                }
               ],
               paging: false,
               searching: false,
@@ -652,14 +709,43 @@
             error: ajaxErrorHandler
           },
           columns: [
-            {
-              data: null, name: 'community', orderable: false, searchable: false,
-              render: function (data, type, row) {
-                const community = row.name || row.community || '';
-                const compound = row.compound || '';
-                return '<div>' + community + (compound ? '<div class="compound-muted">' + compound + '</div>' : '') + '</div>';
-              }
-            },
+{
+    data: null,
+    name: 'communities.english_name',
+    orderable: false,
+    searchable: true,
+    render: function (data, type, row) {
+        const locationName = row.name || row.community || '';
+        const compound = row.compound || '';
+
+        const typeLabels = {
+            community: 'Community',
+            repository: 'Repository',
+            town: 'Town',
+            greenhouse: 'Green House',
+            energy_system: 'Energy Room'
+        };
+
+        const locationType = typeLabels[row.location_type] || '';
+
+        return '<div>' +
+            locationName +
+
+            (compound
+                ? '<div class="compound-muted">Compound: ' +
+                    compound +
+                  '</div>'
+                : '') +
+
+            (locationType
+                ? '<div class="location-type-muted">' +
+                    locationType +
+                  '</div>'
+                : '') +
+
+            '</div>';
+    }
+},
             { data: 'region', name: 'region' },
             { data: 'english_name', name: 'english_name' },
             { data: 'total_current', name: 'total_current' },
@@ -690,9 +776,29 @@
             {
               data: null, name: 'community', orderable: false, searchable: false,
               render: function (data, type, row) {
-                const community = row.community || row.name || '';
+                const locationName = row.community || row.name || '';
                 const compound = row.compound || '';
-                return '<div>' + community + (compound ? '<div class="compound-muted">' + compound + '</div>' : '') + '</div>';
+
+                const typeLabels = {
+                  community: 'Community',
+                  repository: 'Repository',
+                  town: 'Town',
+                  greenhouse: 'Green House',
+                  energy_system: 'Energy Room'
+                };
+
+                const locationType =
+                  typeLabels[row.location_type] || '';
+
+                return '<div>' +
+                  locationName +
+                  (compound
+                    ? '<div class="compound-muted">' + compound + '</div>'
+                    : '') +
+                  (locationType
+                    ? '<div class="location-type-muted">' + locationType + '</div>'
+                    : '') +
+                  '</div>';
               }
             },
             { data: 'date_of_replacement', name: 'date_of_replacement' },
@@ -762,24 +868,47 @@
             },
             error: ajaxErrorHandler
           },
-          columns: [
-            {
-              data: null, name: 'community', orderable: false, searchable: false,
-              render: function (data, type, row) {
-                const community = row.community || row.name || '';
-                const compound = row.compound || '';
-                return '<div>' + community + (compound ? '<div class="compound-muted">' + compound + '</div>' : '') + '</div>';
-              }
-            },
-            { data: 'repository', name: 'repository' },
-            { data: 'date', name: 'date' },
-            { data: 'number_of_cameras', name: 'number_of_cameras' },
-            { data: 'camera_type', name: 'camera_type' },
-            { data: 'nvr', name: 'nvr' },
-            { data: 'number_of_nvr', name: 'number_of_nvr' },
-            { data: 'notes', name: 'notes' },
-            { data: 'action', name: 'action', orderable: false, searchable: false }
-          ]
+columns: [
+    {
+        data: null,
+        name: 'community',
+        orderable: false,
+        searchable: false,
+        render: function (data, type, row) {
+            const locationName = row.community || row.name || '';
+            const compound = row.compound || '';
+
+            const typeLabels = {
+                community: 'Community',
+                repository: 'Repository',
+                town: 'Town',
+                greenhouse: 'Green House',
+                energy_system: 'Energy Room'
+            };
+
+            const locationType =
+                typeLabels[row.location_type] || '';
+
+            return '<div>' +
+                locationName +
+                (compound
+                    ? '<div class="compound-muted">' + compound + '</div>'
+                    : '') +
+                (locationType
+                    ? '<div class="location-type-muted">' + locationType + '</div>'
+                    : '') +
+                '</div>';
+        }
+    },
+    { data: 'repository', name: 'repository', searchable: false },
+    { data: 'date', name: 'date', searchable: false },
+    { data: 'number_of_cameras', name: 'number_of_cameras', searchable: false },
+    { data: 'camera_type', name: 'camera_type', searchable: false },
+    { data: 'nvr', name: 'nvr', searchable: false },
+    { data: 'number_of_nvr', name: 'number_of_nvr', searchable: false },
+    { data: 'notes', name: 'notes', searchable: false },
+    { data: 'action', name: 'action', orderable: false, searchable: false }
+]
         });
       }
 
@@ -852,33 +981,45 @@
           if (e && e.preventDefault) e.preventDefault();
           $('.selectpicker').prop('selectedIndex', 0);
           try { $('.selectpicker').selectpicker('refresh'); } catch (e) {}
-          $('#installationDate').val('');
+          $('#installationDate, #exportDateTo').val('').removeAttr('min').each(function () { this.setCustomValidity(''); });
           $('#exportTypeCollapse').prop('selectedIndex', 0);
           $('#incidentTypeExportCollapseDiv').addClass('d-none');
           try { $('#exportReplacementIncidentType').prop('selectedIndex', 0); } catch (e) {}
           reloadAllTables();
         });
 
-        $('#collapseExportButton').on('click', function () {
-          let url = $('#exportTypeCollapse').val();
-          const isDefault = !url;
+        function validateExportDates() {
+          const from = $('#installationDate').val();
+          const to = $('#exportDateTo').val();
+          const input = document.getElementById('exportDateTo');
+          input.setCustomValidity(from && to && to < from
+            ? 'To Date must be on or after From Date.' : '');
+          return input.checkValidity();
+        }
 
-          if (isDefault) url = '{{ route('camera.export') }}';
-
-          try { $('#collapseCommunityCameraExport').collapse('hide'); }
-          catch (e) { $('#collapseCommunityCameraExport').hide(); }
-
-          setTimeout(function () {
-            if (isDefault) {
-              if ($('#collapseExportForm input[name="download_default"]').length === 0) {
-                $('<input>').attr({ type: 'hidden', name: 'download_default', value: '1' }).appendTo('#collapseExportForm');
-              }
-            }
-            $('#collapseExportForm').attr('action', url).submit();
-          }, 300);
+        $('#installationDate, #exportDateTo').on('change', function () {
+          $('#exportDateTo').attr('min', $('#installationDate').val() || '');
+          validateExportDates();
         });
 
-        $('#collapseExportForm').on('submit', function () {
+        $('#collapseExportButton').on('click', function () {
+          const form = document.getElementById('collapseExportForm');
+          validateExportDates();
+          if (!form.reportValidity()) return;
+          let url = $('#exportTypeCollapse').val() || '{{ route('camera.export') }}';
+          // Always generate the report with the selected filters.
+          $('#collapseExportForm input[name="download_default"]').remove();
+          $('#collapseExportForm').attr('action', url);
+          if (form.requestSubmit) form.requestSubmit();
+          else $('#collapseExportForm').trigger('submit');
+        });
+
+        $('#collapseExportForm').on('submit', function (event) {
+          if (!validateExportDates()) {
+            event.preventDefault();
+            this.reportValidity();
+            return;
+          }
           try { $('#collapseCommunityCameraExport').collapse('hide'); }
           catch (e) { $('#collapseCommunityCameraExport').hide(); }
         });

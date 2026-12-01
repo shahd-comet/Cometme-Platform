@@ -41,6 +41,7 @@ use App\Models\EnergySystemType;
 use App\Models\EnergyUser;
 
 use App\Models\EnergyHolder;
+use App\Models\EnergySystemStatus;
 
 use App\Models\EnergyPublicStructure;
 
@@ -751,6 +752,12 @@ class EnergyUserController extends Controller
             $energyCycleYear = EnergySystemCycle::where('id', $energyMeter->energy_system_cycle_id)->first();
         }
 
+        $energySystemStatus = [];
+        if($energyMeter->energy_system_status_id) {
+
+            $energySystemStatus = EnergySystemStatus::where('id', $energyMeter->energy_system_status_id)->first();
+        }
+
         $response['energy'] = $energyMeter;
         $response['energyMeterNewDonors'] = $energyMeterNewDonors;
         $response['energyMeterDonors'] = $energyMeterDonors;
@@ -766,6 +773,7 @@ class EnergyUserController extends Controller
         $response['fbsIncident'] = $fbsIncident;
         $response['mgIncident'] = $mgIncident;
         $response['energyCycleYear'] = $energyCycleYear;
+        $response['energySystemStatus'] = $energySystemStatus;
 
         return response()->json($response);
     }

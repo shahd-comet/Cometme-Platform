@@ -248,8 +248,16 @@
                
             <!-- Tabs Navigation -->
             <ul class="nav nav-tabs" role="tablist" style="padding-top:25px">
+
                 <li class="nav-item">
-                    <a class="nav-link active" data-bs-toggle="tab" href="#vending-history" role="tab">
+                    <a class="nav-link active" data-bs-toggle="tab" href="#vending-summary" role="tab">
+                        <i class='fas fa-list-alt me-2'></i>
+                        Summary
+                    </a>
+                </li>
+
+                <li class="nav-item">
+                    <a class="nav-link " data-bs-toggle="tab" href="#vending-history" role="tab">
                         <i class='fas fa-industry me-2'></i>
                         Visiting Follow up
                         <span id="vendingHistoryCount" class="badge ms-2" style="background-color: #d6f7fa; color: #00cfdd;">
@@ -271,22 +279,128 @@
 
             <!-- Tab Content -->
             <div class="tab-content mt-3">
-                <!-- Vending History Tab -->
-                <div class="tab-pane fade show active" id="vending-history" role="tabpanel"
-                    aria-labelledby="vendingHistory-tab">
-                    @if(Auth::guard('user')->user()->user_type_id == 1 ||
-                        Auth::guard('user')->user()->user_type_id == 2 ||
-                        Auth::guard('user')->user()->user_type_id == 3 ||
-                        Auth::guard('user')->user()->user_type_id == 4 )
-                        <div class="row">
-                            <div class="col-xl-4 col-lg-4 col-md-4">
-                                <button type="button" class="btn btn-success" 
-                                    data-bs-toggle="modal" data-bs-target="#createNewVendingHistory">
-                                    Create New Vending History		
-                                </button>
-                                @include('vendor.history.create')
-                            </div>
+                <!-- Summary Tab -->
+                <div class="tab-pane fade show active" id="vending-summary" role="tabpanel"
+                    aria-labelledby="summary-tab">
+                    <h5 class="card-title">Summary of Collecting money</h5>
+            
+                   <div class="row">
+                        @foreach($result as $service => $amounts)
+                            @if($service === 'total') @continue @endif
 
+                            @php
+                                $collectedPercent = $amounts['total_amount_due'] > 0 
+                                    ? ($amounts['amount_collected'] / $amounts['total_amount_due']) * 100 
+                                    : 0;
+
+                                // Set icon & card color
+                                $icon = '❓';
+                                $bgColor = 'bg-light';
+
+                                if(strtolower($service) === 'electricity') {
+                                    $icon = '💡';
+                                    $bgColor = 'bg-warning text-dark';
+                                } elseif(strtolower($service) === 'internet') {
+                                    $icon = '📶';
+                                    $bgColor = 'bg-info text-white';
+                                } elseif(strtolower($service) === 'water') {
+                                    $icon = '💧';
+                                    $bgColor = 'bg-primary text-white';
+                                } elseif(strtolower($service) === 'agriculture') {
+                                    $icon = '🌾';
+                                    $bgColor = 'bg-light text-black';
+                                }
+                            @endphp
+
+                            <div class="col-md-4 mb-3">
+                                <div class="card shadow-sm {{ $bgColor }}">
+                                    <div class="card-body">
+                                        <h5 class="card-title">
+                                            {!! $icon !!} {{ $service }}
+                                        </h5>
+
+                                        <ul class="list-unstyled mb-2">
+                                            <li><strong>Total:</strong> {{ number_format($amounts['total_amount_due'], 2) }}</li>
+                                            <li><strong>Collected:</strong> {{ number_format($amounts['amount_collected'], 2) }}</li>
+                                            <li><strong>Remaining:</strong> {{ number_format($amounts['remaining_balance'], 2) }}</li>
+                                        </ul>
+
+                                        <div class="progress" style="height: 20px;">
+                                            <div class="progress-bar bg-success" role="progressbar"
+                                                style="width: {{ $collectedPercent }}%;" 
+                                                aria-valuenow="{{ $collectedPercent }}" aria-valuemin="0" aria-valuemax="100">
+                                                {{ number_format($amounts['amount_collected'], 2) }} / {{ number_format($amounts['total_amount_due'], 2) }}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+
+                    {{-- Total card --}}
+                    <div class="col-md-12 mb-3">
+                        <div class="card shadow-sm text-center">
+                            <div class="card-body">
+                                <h5 class="mb-3">Total Summary</h5>
+                                <div class="d-flex justify-content-around flex-wrap">
+
+                                    {{-- Total Amount --}}
+                                    <div class="p-3 m-2 flex-fill bg-light rounded text-dark shadow-sm">
+                                        <h6>Total</h6>
+                                        <p class="mb-0 display-6">
+                                            <i class="fas fa-calculator me-2"></i>
+                                            {{ number_format($result['total']['total_amount_due'], 2) }} 
+                                            <span style="font-size:20px">&#8362;</span>
+                                        </p>
+                                    </div>
+
+                                    {{-- Collected Amount --}}
+                                    <div class="p-3 m-2 flex-fill bg-success rounded text-white shadow-sm">
+                                        <h6>Collected</h6>
+                                        <p class="mb-0 display-6">
+                                            <i class="fas fa-check-circle me-2"></i>
+                                            {{ number_format($result['total']['amount_collected'], 2) }} 
+                                            <span style="font-size:20px">&#8362;</span>
+                                        </p>
+                                    </div>
+
+                                    {{-- Remaining Balance --}}
+                                    <div class="p-3 m-2 flex-fill bg-danger rounded text-white shadow-sm">
+                                        <h6>Remaining</h6>
+                                        <p class="mb-0 display-6">
+                                            <i class="fas fa-exclamation-circle me-2"></i>
+                                            {{ number_format($result['total']['remaining_balance'], 2) }}
+                                            <span style="font-size:20px">&#8362;</span>
+                                        </p>
+                                    </div>
+
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Vending History Tab -->
+                <div class="tab-pane fade" id="vending-history" role="tabpanel"
+                    aria-labelledby="vendingHistory-tab">
+                        <div class="row">
+                            @if(Auth::guard('user')->user()->user_type_id == 1 ||
+                                Auth::guard('user')->user()->user_type_id == 2 ||
+                                Auth::guard('user')->user()->user_type_id == 3 ||
+                                Auth::guard('user')->user()->user_type_id == 4 ||
+                                Auth::guard('user')->user()->user_type_id == 10)
+                                <div class="col-xl-4 col-lg-4 col-md-4">
+                                    <button type="button" class="btn btn-success" 
+                                        data-bs-toggle="modal" data-bs-target="#createNewVendingHistory">
+                                        Create New Vending History		
+                                    </button>
+                                    @include('vendor.history.create')
+                                </div>
+                            @endif
+
+                            @if(Auth::guard('user')->user()->user_type_id == 1 ||
+                                Auth::guard('user')->user()->user_type_id == 2)
                             <div class="col-xl-6 col-lg-6 col-md-6">
                                 <form action="{{ route('vending-history.import') }}" method="POST" enctype="multipart/form-data">
                                     @csrf
@@ -307,11 +421,10 @@
                                             </button>
                                         </div>
                                     </div>
-
                                 </form>
                             </div>
+                            @endif
                         </div>
-                    @endif
                     <table id="vendingHistoryTable" class="table table-striped data-table-vending-history my-2">
                         <thead>
                             <tr>
@@ -334,7 +447,8 @@
                     @if(Auth::guard('user')->user()->user_type_id == 1 ||
                         Auth::guard('user')->user()->user_type_id == 2 ||
                         Auth::guard('user')->user()->user_type_id == 3 ||
-                        Auth::guard('user')->user()->user_type_id == 4 )
+                        Auth::guard('user')->user()->user_type_id == 4 ||
+                        Auth::guard('user')->user()->user_type_id == 10)
                         <div>
                             <a type="button" class="btn btn-success" target="_blank"
                                 href="{{url('vending-point', 'create')}}" >
@@ -419,6 +533,9 @@
 
         // keep track of initialized tables
         var tables = {};
+        
+        function initSummaryTable() {
+        }
 
         function initVendingHistoryTable() {
 
@@ -491,13 +608,14 @@
         }
 
 
-        initVendingHistoryTable();
+        initSummaryTable();
         updateCountValue();
 
         // This function called after deletion
         function resetDataForAllTables() {
 
             $('#vendingHistoryTable').DataTable().draw();
+            $('#vendingSummaryTable').DataTable().draw();
             $('#vendingPointTable').DataTable().draw();
             updateCountValue();
         }
@@ -506,6 +624,7 @@
         $('a[data-bs-toggle="tab"]').on('shown.bs.tab', function (e) {
 
             var target = $(e.target).attr('href');
+            if (target == '#vending-summary') initSummaryTable();
             if (target == '#all-vendors') initVendorsTable();
             if (target == '#vending-history') initVendingHistoryTable();
 
@@ -518,7 +637,8 @@
         // Reload initialized tables when any filter changes
         function reloadInitializedTables() {
 
-            if (tables.vendors) tables.vendors.ajax.reload();
+            if (tables.summary) tables.summary.ajax.reload();
+            if (tables.vendors) tables.vendors.ajax.reloavd();
             if (tables.vendingHistory) tables.vendingHistory.ajax.reload();
             updateCountValue();
         }
@@ -618,23 +738,22 @@
                     $('#notesVendingPoint').html(response['vendor'].notes);
                     $('#servicesVendingPoint').html(" ");
 
-                    let container = $("#communitiesVendingPoint");
-                    container.html(''); 
+                    function renderGroupedList(containerSelector, data, key) {
+                    const container = $(containerSelector);
+                    container.html('');
 
-                    if (response.vendorCommunities && response.vendorCommunities.length > 0) {
+                    if (!data || data.length === 0) return;
 
-                        let grouped = {};
+                    const grouped = data.reduce((acc, item) => {
+                        if (item[key]) {
+                            if (!acc[item.service_name]) acc[item.service_name] = [];
+                            acc[item.service_name].push(item[key]);
+                        }
+                        return acc;
+                    }, {});
 
-                        // group by service
-                        response.vendorCommunities.forEach(item => {
-                            if (!grouped[item.service_name]) {
-                                grouped[item.service_name] = [];
-                            }
-                            grouped[item.service_name].push(item.english_name);
-                        });
-
-                        // render
-                        for (let service_name in grouped) {
+                    for (const service_name in grouped) {
+                        if (grouped[service_name].length > 0) {
                             container.append(
                                 `<div class="mb-2">
                                     <strong>${service_name}:</strong> ${grouped[service_name].join(', ')}
@@ -642,6 +761,13 @@
                             );
                         }
                     }
+                }
+
+                // Communities
+                renderGroupedList("#communitiesVendingPoint", response.vendorCommunities, 'english_name');
+
+                // Towns
+                renderGroupedList("#townsVendingPoint", response.vendorCommunities, 'town');
 
                     $('#usernameVendingPoint').html(" ");
                     if(response['vendorServices'] != []) {
@@ -763,10 +889,14 @@
                     $('#vendingPointAmountCollected').html(response['vendingHistory'].amount_collected);
                     $('#vendingPointRemainingBalance').html(" ");
                     $('#vendingPointRemainingBalance').html(response['vendingHistory'].remaining_balance);
+                    $('#vendingPointOldAmount').html(" ");
+                    $('#vendingPointOldAmount').html(response['vendingHistory'].old_amount);
                     $('#vendingPointVisitBy').html(" ");
                     $('#vendingPointVisitBy').html(response['user'].name);
                     $('#vendingHistoryNotes').html(" ");
                     $('#vendingHistoryNotes').html(response['vendingHistory'].notes);
+                    $('#vendingHistoryReceiveNumber').html(" ");
+                    $('#vendingHistoryReceiveNumber').html(response['vendingHistory'].receive_number);
                 }
             });
         });

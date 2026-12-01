@@ -82,7 +82,7 @@
                 </div>
 
                 <div class="info-item">
-                    <div class="info-label">Meter Status:</div>
+                    <div class="info-label">Old Meter Status:</div>
                     <div class="info-value">
                         @php
                             $statusName = $latest->status->english_name ?? 'N/A';
@@ -118,7 +118,7 @@
                 </div>
 
                 <div class="info-item">
-                    <div class="info-label">Household Status:</div>
+                    <div class="info-label">Old Household Status:</div>
                     <div class="info-value">
                         <span class="badge bg-light">{{ $latest->household_status ?? ($latest->new_holder_status ?? 'N/A') }}</span>
                     </div>

@@ -12,6 +12,8 @@ use Route;
 use App\Models\AllEnergyMeter;
 use App\Models\Donor;
 use App\Models\Community;
+use App\Models\Town;
+use Illuminate\Validation\Rule;
 use App\Models\Compound;
 use App\Models\CommunityService;
 use App\Models\CameraCommunityType;
@@ -25,21 +27,37 @@ use App\Models\NvrCamera;
 use App\Models\Region; 
 use App\Models\Household; 
 use App\Models\SubRegion;
+use App\Models\GreenHouse;
 use App\Models\Repository;
 use App\Exports\CameraCommunityExport;
 use Carbon\Carbon;
 use DataTables;
 use Excel;
 use Illuminate\Support\Facades\URL;
+use App\Services\CameraStatisticsService;
+
+
+
+
 
 class CameraCommunityController extends Controller
 {
+    
     /**
      * Display a listing of the resource.
      *
      * @return \Illuminate\Http\Response
      */
-    public function index(Request $request)
+
+
+
+    //inject the CameraStatisticsService into the controller
+    protected CameraStatisticsService $cameraStatistics;
+
+    public function __construct(CameraStatisticsService $cameraStatistics)
+    {
+        $this->cameraStatistics = $cameraStatistics;
+    }    public function index(Request $request)
     {	
         // $cameraCommunities = CameraCommunity::where('is_archived', 0)->get();
 
@@ -53,6 +71,16 @@ class CameraCommunityController extends Controller
         // }
 
         // die( $cameraCommunities );
+        $towns = Town::where('is_archived', 0)
+            ->orderBy('english_name')
+            ->get();
+        $greenHouses = GreenHouse::where('is_archived', 0)
+            ->orderBy('english_name')
+            ->get();
+        $energySystems = DB::table('energy_systems')
+            ->where('is_archived', 0)
+            ->orderBy('name')
+            ->get();
         $cameraReplacementIncidents = CameraReplacementIncident::all();
         $allCommunityCameras = CameraCommunity::where('is_archived', 0)
             ->where('community_id', '!=', NULL)
@@ -100,6 +128,12 @@ class CameraCommunityController extends Controller
                     ->leftJoin('repositories', 'camera_communities.repository_id', 'repositories.id')
                     ->leftJoin('regions as repository_regions', 'repositories.region_id', 
                         'repository_regions.id')
+                    ->leftJoin( 'towns', 'camera_communities.town_id', 'towns.id')
+                    ->leftJoin('regions as town_regions', 'towns.region_id', 'town_regions.id')
+                    ->leftJoin('greenhouses', 'camera_communities.greenhouse_id', 'greenhouses.id')
+                    ->leftJoin('energy_systems', 'camera_communities.energy_system_id', 'energy_systems.id')
+                    ->leftJoin('communities as energy_communities', 'energy_systems.community_id', 'energy_communities.id')
+                    ->leftJoin('regions as energy_regions', 'energy_communities.region_id', 'energy_regions.id')
                     ->leftJoin('camera_community_types', 'camera_communities.id', 
                         'camera_community_types.camera_community_id')
                     ->leftJoin('nvr_community_types', 'camera_communities.id', 
@@ -125,63 +159,115 @@ class CameraCommunityController extends Controller
                     $data->where('camera_communities.date', '>=', $dateFilter);
                 }
 
-                $data->select(
-                    DB::raw('IFNULL(communities.english_name, repositories.name) as name'), 
-                    'households.english_name',
-                    'camera_communities.id as id', 'camera_communities.created_at as created_at', 
-                    'camera_communities.updated_at as updated_at', 'camera_communities.date as installation_date',
-                    DB::raw('IFNULL(regions.english_name, repository_regions.english_name) as region'),
-                    // installed cameras (sum of camera_community_types.number)
-                    DB::raw('(SELECT COALESCE(SUM(number),0) FROM camera_community_types WHERE camera_community_types.camera_community_id = camera_communities.id) as installed_count'),
-                    // replaced, added, returned counts per camera_community
-                    DB::raw('(SELECT COALESCE(SUM(new_camera_count),0) FROM camera_community_replacements WHERE camera_community_replacements.camera_community_id = camera_communities.id) as replaced_count'),
-                    DB::raw('(SELECT COALESCE(SUM(number_of_cameras),0) FROM camera_community_additions WHERE camera_community_additions.camera_community_id = camera_communities.id) as added_count'),
-                    DB::raw('(SELECT COALESCE(SUM(number_of_cameras),0) FROM camera_community_returned WHERE camera_community_returned.camera_community_id = camera_communities.id) as returned_count'),
-                    // damaged count: correlate incidents by community_id or repository_id
-                    DB::raw('(SELECT COALESCE(SUM(acide.count),0) FROM all_camera_incident_damaged_equipment acide JOIN all_camera_incidents aci ON acide.all_camera_incident_id = aci.id WHERE acide.incident_equipment_id = 31 AND (aci.community_id = camera_communities.community_id OR aci.repository_id = camera_communities.repository_id)) as damaged_count'),
-                    // total_current = installed + added - damaged + replaced - returned
-                    DB::raw('((SELECT COALESCE(SUM(number),0) FROM camera_community_types WHERE camera_community_types.camera_community_id = camera_communities.id) + (SELECT COALESCE(SUM(number_of_cameras),0) FROM camera_community_additions WHERE camera_community_additions.camera_community_id = camera_communities.id) - (SELECT COALESCE(SUM(acide.count),0) FROM all_camera_incident_damaged_equipment acide JOIN all_camera_incidents aci ON acide.all_camera_incident_id = aci.id WHERE acide.incident_equipment_id = 31 AND (aci.community_id = camera_communities.community_id OR aci.repository_id = camera_communities.repository_id)) + (SELECT COALESCE(SUM(new_camera_count),0) FROM camera_community_replacements WHERE camera_community_replacements.camera_community_id = camera_communities.id) - (SELECT COALESCE(SUM(number_of_cameras),0) FROM camera_community_returned WHERE camera_community_returned.camera_community_id = camera_communities.id)) as total_current'),
-                    DB::raw('SUM(DISTINCT nvr_community_types.number) as nvr_number'),
-                    'compounds.english_name as compound'
-                )->groupBy('camera_communities.id')->latest();
+            $data->select([
+                DB::raw('
+                    COALESCE(
+                        communities.english_name,
+                        repositories.name,
+                        towns.english_name,
+                        greenhouses.english_name,
+                        energy_systems.name
+                    ) as name
+                '),
+                DB::raw("
+                    CASE
+                        WHEN camera_communities.community_id IS NOT NULL
+                            THEN 'community'
+                        WHEN camera_communities.repository_id IS NOT NULL
+                            THEN 'repository'
+                        WHEN camera_communities.town_id IS NOT NULL
+                            THEN 'town'
+                        WHEN camera_communities.greenhouse_id IS NOT NULL
+                            THEN 'greenhouse'
+                        WHEN camera_communities.energy_system_id IS NOT NULL
+                            THEN 'energy_system'
+                        ELSE NULL
+                    END AS location_type
+                "),
+                'households.english_name',
+                'camera_communities.id',
+                'camera_communities.created_at',
+                'camera_communities.updated_at',
+                'camera_communities.date as installation_date',
+                DB::raw('
+                    COALESCE(
+                        regions.english_name,
+                        repository_regions.english_name,
+                        town_regions.english_name,
+                        energy_regions.english_name
+                    ) as region
+                '),
+                DB::raw('SUM(DISTINCT nvr_community_types.number) as nvr_number'),
+                'compounds.english_name as compound',
+            ]);
 
+            $data->addSelect($this->cameraStatistics->installedSelects());
+
+            $data->groupBy('camera_communities.id')->latest();
                 try {
                     return Datatables::of($data)
-                        ->addIndexColumn()
-                        ->addColumn('action', function($row) {
-                            $detailsButton = "<a type='button' class='viewCameraCommunityButton' data-id='".$row->id."'><i class='fa-solid fa-eye text-primary'></i></a>";
-                            $updateButton = "<a type='button' class='updateCameraCommunity' data-id='".$row->id."'><i class='fa-solid fa-pen-to-square text-success'></i></a>";
-                            $deleteButton = "<a type='button' class='deleteCameraCommunity' data-id='".$row->id."'><i class='fa-solid fa-trash text-danger'></i></a>";
+                    ->addIndexColumn()
 
-                            if (Auth::guard('user')->user()->user_type_id != 7 || 
-                                Auth::guard('user')->user()->user_type_id != 11 || 
-                                Auth::guard('user')->user()->user_type_id != 8) {
-                                return $detailsButton." ". $updateButton." ".$deleteButton;
-                            }
-                            return $detailsButton;
-                        })
-                        ->filter(function ($instance) use ($request) {
-                            $rawSearch = $request->get('search');
-                            $search = '';
-                            if (is_array($rawSearch)) {
-                                $search = $rawSearch['value'] ?? '';
-                            } else {
-                                $search = $rawSearch;
-                            }
-                            if ($search !== '') {
-                                $instance->where(function($w) use ($search) {
-                                    $w->orWhere('households.english_name', 'LIKE', "%$search%")
-                                    ->orWhere('households.arabic_name', 'LIKE', "%$search%")
-                                    ->orWhere('communities.english_name', 'LIKE', "%$search%")
-                                    ->orWhere('communities.arabic_name', 'LIKE', "%$search%")
-                                    ->orWhere('regions.arabic_name', 'LIKE', "%$search%")
-                                    ->orWhere('regions.english_name', 'LIKE', "%$search%")
-                                    ->orWhere('repositories.name', 'LIKE', "%$search%");
-                                });
-                            }
-                        })
-                        ->rawColumns(['action'])
-                        ->make(true);
+                    ->addColumn('total_current', function ($row) {
+                        $totals = $this->cameraStatistics->calculateTotals($row);
+                    
+                        return $totals['total_current'];
+                    })
+                    
+                    ->addColumn('total_ever', function ($row) {
+                        $totals = $this->cameraStatistics->calculateTotals($row);
+                    
+                        return $totals['total_ever'];
+                    })
+
+                    ->addColumn('action', function ($row) {
+                        $detailsButton = "<a type='button' class='viewCameraCommunityButton' data-id='{$row->id}'>
+                            <i class='fa-solid fa-eye text-primary'></i>
+                        </a>";
+
+                        $updateButton = "<a type='button' class='updateCameraCommunity' data-id='{$row->id}'>
+                            <i class='fa-solid fa-pen-to-square text-success'></i>
+                        </a>";
+
+                        $deleteButton = "<a type='button' class='deleteCameraCommunity' data-id='{$row->id}'>
+                            <i class='fa-solid fa-trash text-danger'></i>
+                        </a>";
+
+                        if (
+                            Auth::guard('user')->user()->user_type_id != 7 &&
+                            Auth::guard('user')->user()->user_type_id != 11 &&
+                            Auth::guard('user')->user()->user_type_id != 8
+                        ) {
+                            return $detailsButton . ' ' . $updateButton . ' ' . $deleteButton;
+                        }
+
+                        return $detailsButton;
+                    })
+                    ->filter(function ($instance) use ($request) {
+                        $search = $request->input('search.value');
+
+                        if (!empty($search)) {
+                            $instance->where(function ($query) use ($search) {
+                                $query->where('households.english_name', 'LIKE', "%{$search}%")
+                                    ->orWhere('households.arabic_name', 'LIKE', "%{$search}%")
+                                    ->orWhere('communities.english_name', 'LIKE', "%{$search}%")
+                                    ->orWhere('communities.arabic_name', 'LIKE', "%{$search}%")
+                                    ->orWhere('regions.english_name', 'LIKE', "%{$search}%")
+                                    ->orWhere('regions.arabic_name', 'LIKE', "%{$search}%")
+                                    ->orWhere('energy_regions.english_name', 'LIKE', "%{$search}%")
+                                    ->orWhere('energy_regions.arabic_name', 'LIKE', "%{$search}%")
+                                    ->orWhere('repositories.name', 'LIKE', "%{$search}%")
+                                    ->orWhere('towns.english_name', 'LIKE', "%{$search}%")
+                                    ->orWhere('towns.arabic_name', 'LIKE', "%{$search}%")
+                                    ->orWhere('greenhouses.english_name', 'LIKE', "%{$search}%")
+                                    ->orWhere('energy_systems.name', 'LIKE', "%{$search}%")
+                                    ->orWhere('compounds.english_name', 'LIKE', "%{$search}%")
+                                    ->orWhere('camera_communities.date', 'LIKE', "%{$search}%");
+                            });
+                        }
+                    })
+                    ->rawColumns(['action'])
+                    ->make(true);
                 } catch (\Exception $e) {
                     $msg = $e->getMessage();
                     return response()->json([
@@ -200,9 +286,9 @@ class CameraCommunityController extends Controller
             $nvrs = NvrCamera::all();
             $repositories = Repository::all();
             $compounds = Compound::where('is_archived', 0)->get();
-
+                
             return view('services.camera.index', compact('communities', 'cameras', 'subRegions',
-                'nvrCameras', 'repositories', 'regions', 'compounds'));
+                'nvrCameras', 'repositories','towns','greenHouses', 'energySystems', 'regions', 'compounds'));
 
         } else {
 
@@ -230,69 +316,102 @@ class CameraCommunityController extends Controller
             $nvrCameras = NvrCamera::all();
             $nvrs = NvrCamera::all();
             $repositories = Repository::all();
+            $towns = Town::where('is_archived', 0)
+                ->orderBy('english_name', 'ASC')
+                ->get();
+            $greenHouses = GreenHouse::where('is_archived', 0)
+            ->orderBy('english_name')
+            ->get();
+            $energySystems = DB::table('energy_systems')
+                ->where('is_archived', 0)
+                ->where('energy_systems.energy_system_type_id', '!=', 2)
+                ->orderBy('name')
+                ->get();
             $compounds = Compound::where('is_archived', 0)->get();
             $cameraReplacementIncidents = CameraReplacementIncident::all();
-            $cameraCommunities = CameraCommunity::with('community')->get();
+            $cameraCommunities = CameraCommunity::with([
+                'community',
+                'repository',
+                'town',
+                'compound',
+            ])
+                ->where('is_archived', 0)
+                ->get();
 
-            // Summary totals
-            $total_installed = DB::table('camera_community_types')
-                ->join('camera_communities', 'camera_community_types.camera_community_id', '=', 'camera_communities.id')
-                ->where('camera_communities.is_archived', 0)
-                ->sum(DB::raw('COALESCE(camera_community_types.number,0)'));
+            $greenhouseNames = DB::table('greenhouses')
+                ->pluck('english_name', 'id');
 
-            $total_replaced = DB::table('camera_community_replacements')
-                ->sum(DB::raw('COALESCE(new_camera_count,0)'));
+            $energySystemNames = DB::table('energy_systems')
+                ->pluck('name', 'id');
 
-            $total_added = DB::table('camera_community_additions')
-                ->sum(DB::raw('COALESCE(number_of_cameras,0)'));
+            $cameraCommunities->each(function ($cameraCommunity) use ($greenhouseNames, $energySystemNames) {
+                $cameraCommunity->setAttribute(
+                    'greenhouse_name',
+                    $greenhouseNames->get($cameraCommunity->greenhouse_id)
+                );
 
-            $total_returned = DB::table('camera_community_returned')
-                            ->leftJoin('camera_communities', 'camera_community_returned.camera_community_id', '=', 'camera_communities.id')
-                ->where('camera_communities.is_archived', 0)
+                $cameraCommunity->setAttribute(
+                    'energy_system_name',
+                    $energySystemNames->get($cameraCommunity->energy_system_id)
+                );
+            });
 
-                ->sum(DB::raw('COALESCE(number_of_cameras,0)'));
-
-            // Damaged cameras are recorded in incident damaged equipment
-            // Use the incidents damaged equipment table where incident_equipment_id=31 (cameras)
-            $total_damaged = DB::table('all_camera_incident_damaged_equipment')
-                ->where('incident_equipment_id', 31)
-                ->sum(DB::raw('COALESCE(count,0)'));
-
-            // Current total: installed + added - damaged + replaced - returned
-            $total_current = ((int) $total_installed) + ((int) $total_added) - ((int) $total_damaged) + ((int) $total_replaced) - ((int) $total_returned);
-
-
-$total_served_communities = DB::table('camera_communities')
+            // Summary totals are calculated inside CameraStatisticsService
+            $cameraTotals = $this->cameraStatistics->getSummaryTotals();
+            
+            $total_installed = $cameraTotals['installed'];
+            $total_added = $cameraTotals['added'];
+            $total_damaged = $cameraTotals['damaged'];
+            $total_replaced = $cameraTotals['replaced'];
+            $total_returned = $cameraTotals['removed'];
+            $total_returned_to_comet = $cameraTotals['returned_to_comet'];
+            $total_current = $cameraTotals['total_current'];
+            $total_ever = $cameraTotals['total_ever'];
+            
+            $total_served_communities = DB::table('camera_communities')
                 ->where('is_archived', 0)
                 ->whereNotNull('community_id')
                 ->distinct()
                 ->count('community_id');
-            // Total cameras installed under repository records (repository_id not null)
+            
             $total_repository_cameras = DB::table('camera_community_types')
-                ->join('camera_communities', 'camera_community_types.camera_community_id', '=', 'camera_communities.id')
+                ->join(
+                    'camera_communities',
+                    'camera_community_types.camera_community_id',
+                    '=',
+                    'camera_communities.id'
+                )
                 ->whereNotNull('camera_communities.repository_id')
                 ->where('camera_communities.is_archived', 0)
-                ->sum(DB::raw('COALESCE(camera_community_types.number,0)'));
-
-            // Count of distinct repositories that have at least one camera record
+                ->sum(
+                    DB::raw(
+                        'COALESCE(camera_community_types.number, 0)'
+                    )
+                );
+            
             $total_served_repositories = DB::table('camera_communities')
                 ->where('is_archived', 0)
                 ->whereNotNull('repository_id')
                 ->distinct()
                 ->count('repository_id');
-
-                
             $summaryData = [
                 'total_installed' => (int) $total_installed,
-                'total_replaced' => (int) $total_replaced,
                 'total_added' => (int) $total_added,
-                'total_returned' => (int) $total_returned,
                 'total_damaged' => (int) $total_damaged,
-                                'total_served_communities' => (int) $total_served_communities,
+                'total_replaced' => (int) $total_replaced,
+            
+                'total_returned' => (int) $total_returned,
+                'total_returned_to_comet' => (int) $total_returned_to_comet,
+            
+                'total_current' => (int) $total_current,
+                'total_ever' => (int) $total_ever,
+            
+                'total_served_communities' => (int) $total_served_communities,
                 'total_repository_cameras' => (int) $total_repository_cameras,
                 'total_served_repositories' => (int) $total_served_repositories,
+                'total_served_towns' => (int) $cameraTotals['total_served_towns'],
+                'total_town_cameras' => (int) $cameraTotals['total_town_cameras']
 
-                'total_current' => (int) $total_current,
             ];
 
             // Per-region and per-community breakdowns
@@ -321,14 +440,8 @@ $total_served_communities = DB::table('camera_communities')
                 ->groupBy('regions.english_name', 'communities.english_name')
                 ->get();
 
-            $returnedByCommunity = DB::table('camera_community_returned')
-                ->leftJoin('camera_communities', 'camera_community_returned.camera_community_id', '=', 'camera_communities.id')
-                ->leftJoin('communities', 'camera_communities.community_id', '=', 'communities.id')
-                ->leftJoin('regions', 'communities.region_id', '=', 'regions.id')
-                ->select('regions.english_name as region', 'communities.english_name as community', DB::raw('COALESCE(SUM(camera_community_returned.number_of_cameras),0) as returned'))
-                ->groupBy('regions.english_name', 'communities.english_name')
-                ->get();
-
+            $returnedByCommunity =
+                  $this->cameraStatistics->returnedByCommunity();
             // Repository-level aggregations (repositories act like communities when repository_id is set)
             $installedByRepository = DB::table('camera_community_types')
                 ->join('camera_communities', 'camera_community_types.camera_community_id', '=', 'camera_communities.id')
@@ -340,6 +453,8 @@ $total_served_communities = DB::table('camera_communities')
                 ->groupBy('regions.english_name', 'repositories.name')
                 ->get();
 
+
+            
             $replacedByRepository = DB::table('camera_community_replacements')
                 ->leftJoin('camera_communities', 'camera_community_replacements.camera_community_id', '=', 'camera_communities.id')
                 ->leftJoin('repositories', 'camera_communities.repository_id', '=', 'repositories.id')
@@ -358,15 +473,47 @@ $total_served_communities = DB::table('camera_communities')
                 ->groupBy('regions.english_name', 'repositories.name')
                 ->get();
 
-            $returnedByRepository = DB::table('camera_community_returned')
-                ->leftJoin('camera_communities', 'camera_community_returned.camera_community_id', '=', 'camera_communities.id')
-                ->leftJoin('repositories', 'camera_communities.repository_id', '=', 'repositories.id')
-                ->leftJoin('regions', 'repositories.region_id', '=', 'regions.id')
-                ->whereNotNull('camera_communities.repository_id')
-                ->select('regions.english_name as region', 'repositories.name as community', DB::raw('COALESCE(SUM(camera_community_returned.number_of_cameras),0) as returned'))
-                ->groupBy('regions.english_name', 'repositories.name')
-                ->get();
-
+            $returnedByRepository =
+                $this->cameraStatistics->returnedByRepository();
+$installedByTown = DB::table('camera_community_types')
+    ->join(
+        'camera_communities',
+        'camera_community_types.camera_community_id',
+        '=',
+        'camera_communities.id'
+    )
+    ->join(
+        'towns',
+        'camera_communities.town_id',
+        '=',
+        'towns.id'
+    )
+    ->leftJoin(
+        'regions',
+        'towns.region_id',
+        '=',
+        'regions.id'
+    )
+    ->leftJoin(
+        'greenhouses',
+        'camera_communities.greenhouse_id',
+        '=',
+        'greenhouses.id'
+    )
+    ->where('camera_communities.is_archived', 0)
+    ->whereNotNull('camera_communities.town_id')
+    ->select(
+        'regions.english_name as region',
+        'towns.english_name as community',
+        DB::raw(
+            'COALESCE(SUM(camera_community_types.number), 0) as installed'
+        )
+    )
+    ->groupBy(
+        'regions.english_name',
+        'towns.english_name'
+    )
+    ->get();
             // Merge results into a structure keyed by region, with nested communities
             $byRegion = [];
 
@@ -528,7 +675,30 @@ $total_served_communities = DB::table('camera_communities')
                 $byRegion[$regionKey]['communities'][$communityName]['total_returned'] = (int) $r->returned;
                 $byRegion[$regionKey]['total_returned'] += (int) $r->returned;
             }
+            foreach ($installedByTown as $townRow) {
+    $regionKey = $ensureRegion($townRow->region);
+    $townName = $townRow->community ?? 'Unspecified';
+    $townKey = 'town_' . $townName;
 
+    if (!isset($byRegion[$regionKey]['communities'][$townKey])) {
+        $byRegion[$regionKey]['communities'][$townKey] = [
+            'community' => $townName,
+            'location_type' => 'Town',
+            'total_installed' => 0,
+            'total_replaced' => 0,
+            'total_added' => 0,
+            'total_returned' => 0,
+            'total_damaged' => 0,
+            'total_current' => 0,
+        ];
+    }
+
+    $byRegion[$regionKey]['communities'][$townKey]['total_installed'] =
+        (int) $townRow->installed;
+
+    $byRegion[$regionKey]['total_installed'] +=
+        (int) $townRow->installed;
+}
             // Damaged by community comes from incident damaged equipment records
             // Join incident damaged equipment -> all_camera_incidents -> communities/regions
             $damagedByCommunity = DB::table('all_camera_incident_damaged_equipment')
@@ -657,7 +827,7 @@ $total_served_communities = DB::table('camera_communities')
 
             return view('services.camera.all_cameras', compact(
                 'communities', 'donors', 'regions', 'subRegions', 'cameras',
-                'nvrCameras', 'nvrs', 'repositories', 'compounds', 'cameraReplacementIncidents', 'cameraCommunities',
+                'nvrCameras', 'nvrs', 'repositories','towns', 'greenHouses', 'energySystems', 'compounds', 'cameraReplacementIncidents', 'cameraCommunities',
                 'summaryData', 'summaryByRegion'
             ));
         }
@@ -674,19 +844,84 @@ $total_served_communities = DB::table('camera_communities')
     public function store(Request $request)
     {  
         $validatedData = $request->validate([
-            'camera_id.*' => 'nullable',
-            'addMoreInputFieldsCameraNumber.*.subject' => 'required',
-            'addMoreInputFieldsSdCard.*.subject' => 'nullable',
-            'addMoreInputFieldsCameraBaseNumber.*.subject' => 'nullable',
-            'addMoreInputFieldsInternetCableNumber.*.subject' => 'nullable',
-            // NVR fields are optional; only validate if provided by the frontend
-            'addMoreInputFieldsNvrNumber.*.subject' => 'nullable',
-            'addMoreInputFieldsNvrIpAddress.*.subject' => 'nullable',
-            'compound_id' => 'nullable|exists:compounds,id',
-            'ci4' => 'nullable|numeric|min:0',
-            'camera_accessories_number' => 'nullable|string|max:255',
-            'electricity_cable_number' => 'nullable|numeric|min:0',
-        ]);
+        'location_type' => ['required', Rule::in([
+        'community',
+        'repository',
+        'town',
+        'greenhouse',
+        'energy_system'
+    ])],
+
+    'community_id' => [
+        'nullable',
+        'exists:communities,id',
+        Rule::requiredIf(
+            fn () => $request->location_type === 'community'
+        ),
+    ],
+
+    'repository_id' => [
+        'nullable',
+        'exists:repositories,id',
+        Rule::requiredIf(
+            fn () => $request->location_type === 'repository'
+        ),
+    ],
+
+    'town_id' => [
+        'nullable',
+        'exists:towns,id',
+        Rule::requiredIf(
+            fn () => $request->location_type === 'town'
+        ),
+    ],
+
+    'greenhouse_id' => [
+        'nullable',
+        'exists:greenhouses,id',
+        Rule::requiredIf(
+            fn () => $request->location_type === 'greenhouse'
+        ),
+    ],
+
+    'energy_system_id' => [
+        'nullable',
+        'exists:energy_systems,id',
+        Rule::requiredIf(
+            fn () => $request->location_type === 'energy_system'
+        ),
+    ],
+
+    'compound_id' => [
+        'nullable',
+        'exists:compounds,id',
+    ],
+
+    'household_id' => [
+        'nullable',
+        'exists:households,id',
+    ],
+
+    'date' => ['required', 'date'],
+
+    'camera_id' => ['required', 'array', 'min:1'],
+    'camera_id.*' => ['required', 'exists:cameras,id'],
+
+    'addMoreInputFieldsCameraNumber.*.subject' =>
+        ['required', 'numeric', 'min:1'],
+
+    'addMoreInputFieldsSdCard.*.subject' => ['nullable'],
+    'addMoreInputFieldsCameraBaseNumber.*.subject' => ['nullable'],
+    'addMoreInputFieldsInternetCableNumber.*.subject' =>
+        ['nullable', 'numeric', 'min:0'],
+
+    'addMoreInputFieldsNvrNumber.*.subject' => ['nullable'],
+    'addMoreInputFieldsNvrIpAddress.*.subject' => ['nullable'],
+
+    'ci4' => ['nullable', 'numeric', 'min:0'],
+    'camera_accessories_number' => ['nullable', 'string', 'max:255'],
+    'electricity_cable_number' => ['nullable', 'numeric', 'min:0'],
+]);
 
         // If a '# of Camera' is provided for a row, require the corresponding camera model
         $numbers = $request->input('addMoreInputFieldsCameraNumber', []);
@@ -700,32 +935,62 @@ $total_served_communities = DB::table('camera_communities')
 
         $cameraCommunity = new CameraCommunity();
 
-        if($request->community_id) {
+        $cameraCommunity->community_id = null;
+        $cameraCommunity->compound_id = null;
+        $cameraCommunity->repository_id = null;
+        $cameraCommunity->town_id = null;
+        $cameraCommunity->household_id = null;
+        $cameraCommunity->comet_internal = 0;
+        $cameraCommunity->greenhouse_id = null;
+        $cameraCommunity->energy_system_id = null;
+        if ($validatedData['location_type'] === 'community') {
+            $cameraCommunity->community_id =
+                $validatedData['community_id'];
 
-            $cameraCommunity->community_id = $request->community_id;
-            $community = Community::findOrFail($request->community_id);
-            $community->camera_service = "Yes";
-            if($request->date) $year = Carbon::parse($request->date)->year;
-            $community->camera_service_beginning_year = $year;
+            $cameraCommunity->compound_id =
+                $validatedData['compound_id'] ?? null;
+
+            $cameraCommunity->household_id =
+                $validatedData['household_id'] ?? null;
+
+            $community = Community::findOrFail(
+                $validatedData['community_id']
+            );
+
+            $community->camera_service = 'Yes';
+            $community->camera_service_beginning_year =
+                Carbon::parse($validatedData['date'])->year;
+
             $community->save();
 
-            $communityService = CommunityService::firstOrCreate(
-                ['community_id' =>  $request->community_id, 'service_id' => 4]
-            );
-        } else if($request->repository_id ) {
+            CommunityService::firstOrCreate([
+                'community_id' => $validatedData['community_id'],
+                'service_id' => 4,
+            ]);
+        } elseif ($validatedData['location_type'] === 'repository') {
+            $cameraCommunity->repository_id =
+                $validatedData['repository_id'];
 
-            $cameraCommunity->repository_id = $request->repository_id;
             $cameraCommunity->comet_internal = 1;
+        } elseif ($validatedData['location_type'] === 'town') {
+            $cameraCommunity->town_id =
+                $validatedData['town_id'];
+        } elseif ($validatedData['location_type'] === 'greenhouse') {
+            $cameraCommunity->greenhouse_id =
+                $validatedData['greenhouse_id'];
+        } elseif ($validatedData['location_type'] === 'energy_system') {
+            $cameraCommunity->energy_system_id =
+                $validatedData['energy_system_id'];
         }
-       
-        $cameraCommunity->date = $request->date;
-        $cameraCommunity->notes = $request->notes;
-        if($request->household_id) $cameraCommunity->household_id = $request->household_id;
-        // optional fields: compound, ci4, camera accessories, electricity cable length
-        if($request->has('compound_id')) $cameraCommunity->compound_id = $request->input('compound_id');
-        if($request->has('ci4')) $cameraCommunity->ci4 = $request->input('ci4');
-        if($request->has('camera_accessories_number')) $cameraCommunity->camera_accessories_number = $request->input('camera_accessories_number');
-        if($request->has('electricity_cable_number')) $cameraCommunity->electricity_cable_number = $request->input('electricity_cable_number');
+
+        $cameraCommunity->date = $validatedData['date'];
+        $cameraCommunity->notes = $request->input('notes');
+        $cameraCommunity->ci4 = $validatedData['ci4'] ?? null;
+        $cameraCommunity->camera_accessories_number =
+            $validatedData['camera_accessories_number'] ?? null;
+        $cameraCommunity->electricity_cable_number =
+            $validatedData['electricity_cable_number'] ?? null;
+
         $cameraCommunity->save();
 
         foreach ($validatedData['camera_id'] as $index => $cameraId) {
@@ -787,9 +1052,121 @@ $total_served_communities = DB::table('camera_communities')
      */
     public function show($id)
     {
+        
+
         $sharedHouseholds = [];
         $cameraCommunity = CameraCommunity::findOrFail($id);
+
+        $community = null;
+        $repository = null;
+        $town = null;
+        $compound = null;
+        $greenhouse = null;
+        $responsibleHousehold = null;
+        $locationRegion = null;
+        $locationType = 'Unknown';
+        $locationName = 'Unknown';
+
+        if (!empty($cameraCommunity->community_id)) {
+            $locationType = 'Community';
+            $community = Community::find($cameraCommunity->community_id);
+            $locationName = $community->english_name ?? 'Unknown Community';
+
+            if ($community && !empty($community->region_id)) {
+                $locationRegion = Region::find($community->region_id);
+            }
+
+            if (!empty($cameraCommunity->compound_id)) {
+                $compound = Compound::find($cameraCommunity->compound_id);
+            }
+
+            if (!empty($cameraCommunity->household_id)) {
+                $responsibleHousehold = Household::find(
+                    $cameraCommunity->household_id
+                );
+            }
+        } elseif (!empty($cameraCommunity->repository_id)) {
+            $locationType = 'Repository';
+            $repository = Repository::find($cameraCommunity->repository_id);
+            $locationName = $repository->name ?? 'Unknown Repository';
+
+            if ($repository && !empty($repository->region_id)) {
+                $locationRegion = Region::find($repository->region_id);
+            }
+        } elseif (!empty($cameraCommunity->town_id)) {
+            $locationType = 'Town';
+            $town = Town::find($cameraCommunity->town_id);
+            $locationName = $town->english_name ?? 'Unknown Town';
+
+            if ($town && !empty($town->region_id)) {
+                $locationRegion = Region::find($town->region_id);
+            }
+            
+        } elseif (!empty($cameraCommunity->greenhouse_id)) {
+            $locationType = 'Greenhouse';
+            $greenhouse = GreenHouse::find($cameraCommunity->greenhouse_id);
+            $locationName = $greenhouse->name ?? 'Unknown Greenhouse';
+
+            if ($greenhouse && !empty($greenhouse->region_id)) {
+                $locationRegion = Region::find($greenhouse->region_id);
+            }
+        } elseif (!empty($cameraCommunity->energy_system_id)) {
+            $locationType = 'Energy Room';
+            $energySystem = DB::table('energy_systems')
+                ->where('id', $cameraCommunity->energy_system_id)
+                ->first();
+            $locationName = $energySystem->name ?? 'Unknown Energy Room';
+
+            if ($energySystem && !empty($energySystem->community_id)) {
+                $energyCommunity = Community::find($energySystem->community_id);
+                if ($energyCommunity && !empty($energyCommunity->region_id)) {
+                    $locationRegion = Region::find($energyCommunity->region_id);
+                }
+            }
+        }
+// dd([
+//     'camera_community_id' => $cameraCommunity->id,
+//     'community_name' => $cameraCommunity->community ? $cameraCommunity->community->english_name : null,
+
+//     'installed_count' => DB::table('camera_community_types')
+//         ->where('camera_community_id', $cameraCommunity->id)
+//         ->sum('number'),
+
+//     'added_count' => DB::table('camera_community_additions')
+//         ->where('camera_community_id', $cameraCommunity->id)
+//         ->sum('number_of_cameras'),
+
+//     'replaced_count' => DB::table('camera_community_replacements')
+//         ->where('camera_community_id', $cameraCommunity->id)
+//         ->sum('new_camera_count'),
+
+//     'returned_count' => DB::table('camera_community_returned')
+//         ->where('camera_community_id', $cameraCommunity->id)
+//         ->where('status',2)
+//         ->sum('number_of_cameras'),
+
+//     'damaged_count' => DB::table('all_camera_incident_damaged_equipment as acide')
+//         ->join('all_camera_incidents as aci', 'acide.all_camera_incident_id', '=', 'aci.id')
+//         ->where('acide.incident_equipment_id', 31)
+//         ->where(function ($q) use ($cameraCommunity) {
+//             if (!empty($cameraCommunity->community_id)) {
+//                 $q->where('aci.community_id', $cameraCommunity->community_id);
+//             } elseif (!empty($cameraCommunity->repository_id)) {
+//                 $q->where('aci.repository_id', $cameraCommunity->repository_id);
+//             } else {
+//                 $q->whereRaw('1 = 0');
+//             }
+//         })
+//         ->sum('acide.count'),
+
+
+
+// ]);
+
+
+
         $cameraCommunityTypes = CameraCommunityType::where("camera_community_id", $id)->get();
+
         $nvrCommunityTypes = NvrCommunityType::where("camera_community_id", $id)->get();
 
         $cameraPhotos = CameraCommunityPhoto::where('camera_community_id', $id)
@@ -818,10 +1195,13 @@ $total_served_communities = DB::table('camera_communities')
         $replacedCount = DB::table('camera_community_replacements')
             ->where('camera_community_id', $id)
             ->sum('new_camera_count');
-
-        $returnedCount = DB::table('camera_community_returned')
+        $returnedCount= DB::table('camera_community_returned')
             ->where('camera_community_id', $id)
+            ->where('status',2)
             ->sum('number_of_cameras');
+        $removedCount = DB::table('camera_community_returned')
+            ->where('camera_community_id', $id)
+            ->sum('number_of_cameras');     
 
         // damaged from incidents table
         $damagedQuery = DB::table('all_camera_incident_damaged_equipment')
@@ -842,11 +1222,74 @@ $total_served_communities = DB::table('camera_communities')
             $damagedCount = $damagedQuery->sum('all_camera_incident_damaged_equipment.count');
         }
 
-        $totalCurrentDetails = ($installedCount + $addedCount - $damagedCount + $replacedCount - $returnedCount);
+        $totalCurrentDetails = ($installedCount + $addedCount - $damagedCount+ $replacedCount - $removedCount);
 
-        return view('services.camera.show', compact('cameraCommunity', 'nvrCommunityTypes', 
-            'sharedHouseholds', 'cameraPhotos', 'cameraCommunityTypes', 'cameraDonors', 'cameraAdditions',
-            'installedCount', 'addedCount', 'replacedCount', 'returnedCount', 'damagedCount', 'totalCurrentDetails'));
+//     dd([
+//     'camera_types' => $cameraCommunityTypes->map(function ($cameraType) {
+//         return [
+//             'camera_type' => $cameraType->Camera->camera_type ?? $cameraType->Camera->name ?? null,
+//             'number' => $cameraType->number,
+//             'created_at' => $cameraType->created_at,
+//             'updated_at' => $cameraType->updated_at,
+//         ];
+//     }),
+
+//     'added_cameras' => $cameraAdditions->map(function ($addition) {
+//         return [
+//             'number_of_cameras' => $addition->number_of_cameras,
+//             'date_of_addition' => $addition->date_of_addition,
+//             'created_at' => $addition->created_at,
+//             'updated_at' => $addition->updated_at,
+//         ];
+//     }),
+
+//     'replaced_cameras' => DB::table('camera_community_replacements')
+//         ->where('camera_community_id', $id)
+//         ->get(),
+
+//     'returned_cameras' => DB::table('camera_community_returned')
+//         ->where('camera_community_id', $id)
+//         ->get(),
+
+//     'damaged_cameras' => DB::table('all_camera_incident_damaged_equipment as acide')
+//         ->join('all_camera_incidents as aci', 'acide.all_camera_incident_id', '=', 'aci.id')
+//         ->join('all_incidents as ai', 'ai.id', '=', 'aci.all_incident_id')
+//         ->where('acide.incident_equipment_id', 31)
+//         ->where('ai.service_type_id', 4)
+//         ->where('ai.is_archived', 0)
+//         ->where('aci.community_id', $cameraCommunity->community_id)
+//         ->select(
+//             'acide.count',
+//             'acide.created_at',
+//             'acide.updated_at'
+//         )
+//         ->get(),
+// ]);
+    
+        return view('services.camera.show', compact(
+            'cameraCommunity',
+            'nvrCommunityTypes',
+            'sharedHouseholds',
+            'cameraPhotos',
+            'cameraCommunityTypes',
+            'cameraDonors',
+            'cameraAdditions',
+            'installedCount',
+            'addedCount',
+            'replacedCount',
+            'returnedCount',
+            'damagedCount',
+            'totalCurrentDetails',
+            'community',
+            'repository',
+            'greenhouse',
+            'town',
+            'compound',
+            'responsibleHousehold',
+            'locationRegion',
+            'locationType',
+            'locationName'
+        ));
     }
 
 
@@ -899,10 +1342,36 @@ $total_served_communities = DB::table('camera_communities')
         $communityNvrTypes = NvrCommunityType::where("camera_community_id", $id)->get();
         $cameraCommunityPhotos = CameraCommunityPhoto::where("camera_community_id", $id)->get();
         $compounds = Compound::where('is_archived', 0)->get();
-            
+        $repositories = Repository::orderBy('name')->get();
+
+        $towns = Town::where('is_archived', 0)
+            ->orderBy('english_name')
+            ->get();
+        $greenHouses = GreenHouse::where('is_archived', 0)
+            ->orderBy('english_name')
+            ->get();
+
+        $energySystems = DB::table('energy_systems')
+            ->where('is_archived', 0)
+            ->orderBy('name')
+            ->get();
+
+        if ($cameraCommunity->community_id) {
+            $locationType = 'community';
+        } elseif ($cameraCommunity->repository_id) {
+            $locationType = 'repository';
+        } elseif ($cameraCommunity->town_id) {
+            $locationType = 'town';
+        } elseif ($cameraCommunity->greenhouse_id) {
+            $locationType = 'greenhouse';
+        } elseif ($cameraCommunity->energy_system_id) {
+            $locationType = 'energy_system';
+        } else {
+            $locationType = null;
+        }
         return view('services.camera.edit', compact('communities', 'cameras', 'donors',
             'cameraCommunity', 'nvrCameras', 'households', 'communityCameraTypes', 'compounds',
-            'communityNvrTypes', 'cameraCommunityPhotos', 'cameraDonors', 'moreDonors'));
+            'communityNvrTypes', 'cameraCommunityPhotos','towns','locationType','greenHouses','energySystems','repositories', 'cameraDonors', 'moreDonors'));
     }
 
     /**
@@ -915,20 +1384,48 @@ $total_served_communities = DB::table('camera_communities')
     {
         // validate optional numeric/text fields
         $request->validate([
+            'location_type' => 'required|in:community,repository,town,greenhouse,energy_system',
+            'community_id' => 'nullable|required_if:location_type,community|exists:communities,id',
+            'repository_id' => 'nullable|required_if:location_type,repository|exists:repositories,id',
+            'town_id' => 'nullable|required_if:location_type,town|exists:towns,id',
+            'greenhouse_id' => 'nullable|required_if:location_type,greenhouse|exists:greenhouses,id',
+            'energy_system_id' => 'nullable|required_if:location_type,energy_system|exists:energy_systems,id',
             'compound_id' => 'nullable|exists:compounds,id',
             'ci4' => 'nullable|numeric|min:0',
             'camera_accessories_number' => 'nullable|string|max:255',
             'electricity_cable_number' => 'nullable|numeric|min:0',
+            
         ]);
 
         $cameraCommunity = CameraCommunity::findOrFail($id);
-        if($request->household_id) $cameraCommunity->household_id = $request->household_id;
+
+        $cameraCommunity->community_id = null;
+        $cameraCommunity->repository_id = null;
+        $cameraCommunity->town_id = null;
+        $cameraCommunity->greenhouse_id = null;
+        $cameraCommunity->energy_system_id = null;
+        $cameraCommunity->compound_id = null;
+        $cameraCommunity->household_id = null;
+
+        if ($request->location_type === 'community') {
+            $cameraCommunity->community_id = $request->community_id;
+            $cameraCommunity->compound_id = $request->compound_id;
+            $cameraCommunity->household_id = $request->household_id;
+        } elseif ($request->location_type === 'repository') {
+            $cameraCommunity->repository_id = $request->repository_id;
+        } elseif ($request->location_type === 'town') {
+            $cameraCommunity->town_id = $request->town_id;
+        } elseif ($request->location_type === 'greenhouse') {
+            $cameraCommunity->greenhouse_id = $request->greenhouse_id;
+        } elseif ($request->location_type === 'energy_system') {
+            $cameraCommunity->energy_system_id = $request->energy_system_id;
+        }
+
         if($request->date == null) $cameraCommunity->date = null;
         if($request->date) $cameraCommunity->date = $request->date;
         if($request->comet_internal) $cameraCommunity->comet_internal = 1;
         if($request->notes) $cameraCommunity->notes = $request->notes;
         // save compound and additional camera fields if provided
-        if($request->has('compound_id')) $cameraCommunity->compound_id = $request->input('compound_id');
         if($request->has('ci4')) $cameraCommunity->ci4 = $request->input('ci4');
         if($request->has('camera_accessories_number')) $cameraCommunity->camera_accessories_number = $request->input('camera_accessories_number');
         if($request->has('electricity_cable_number')) $cameraCommunity->electricity_cable_number = $request->input('electricity_cable_number');
@@ -1228,14 +1725,11 @@ $total_served_communities = DB::table('camera_communities')
      * 
      * @return \Illuminate\Support\Collection
      */
-    public function export(Request $request) 
+    public function export(Request $request)
     {
-
-        // If front-end requested default download (no type selected), return CameraCommunityExport5
-        if ($request->has('download_default') && $request->download_default) {
-            return Excel::download(new \App\Exports\CameraCommunityExport5($request), 'All Cameras Report.xlsx');
-        }
-
-        return Excel::download(new CameraCommunityExport($request), 'installed_cameras.xlsx'); 
+        return Excel::download(
+            new \App\Exports\CameraCommunityExport5($request),
+            'All Cameras Report.xlsx'
+        );
     }
 }

@@ -19,6 +19,7 @@ use App\Models\RefrigeratorHolder;
 use App\Models\RefrigeratorHolderReceiveNumber;
 use App\Exports\RefrigeratorExport;
 use App\Imports\ImportRefrigerator;
+use App\Models\RefrigeratorModel;
 use Carbon\Carbon; 
 use Image;
 use DataTables;
@@ -36,6 +37,7 @@ class RefrigeratorHolderController extends Controller
         if(Auth::guard('user')->user()->user_type_id == 1 || 
             Auth::guard('user')->user()->user_type_id == 2 ||
             Auth::guard('user')->user()->user_type_id == 3 ||
+            Auth::guard('user')->user()->user_type_id == 5 ||
             Auth::guard('user')->user()->user_type_id == 7) 
         {
                 
@@ -48,152 +50,218 @@ class RefrigeratorHolderController extends Controller
      *
      * @return \Illuminate\Http\Response
      */
-    public function index(Request $request)
-    {
-
-        // $numbers = RefrigeratorHolderReceiveNumber::get();
-        // foreach($numbers as $number) {
-
-        //     $holder = RefrigeratorHolder::where("community_name", $number->community_name)
-        //         ->where("household_name", $number->household_name)
-        //         ->where("year", $number->year)
-        //         ->get();
-
-        //     if($holder) {
-
-        //         $number->refrigerator_holder_id = $holder[0]->id;
-        //         $number->save();
-        //     }
-
-        //     $holder1 = RefrigeratorHolder::where("community_name", $number->community_name)
-        //         ->where("household_name", $number->household_name)
-        //         ->where("maintenance_year", $number->maintenance_year)
-        //         ->get();
-
-        //     if($holder1) {
-                
-        //         $number->refrigerator_holder_id = $holder1[0]->id;
-        //         $number->save();
-        //     }
-            
-        // }
-
-
-        // $holders = RefrigeratorHolder::where("community_id", 0)->get();
-        
-        // foreach($holders as $holder) {
-        //     $community = Community::where('english_name', $holder->community_name)->first();
-      
-        //     $holder->community_id = $community->id;
-        //     $holder->save();
-        // }
-
-        $communityFilter = $request->input('community_filter');
-        $typeFilter = $request->input('type_filter');
-        $dateFilter = $request->input('date_filter');
-        $yearFilter = $request->input('year_filter');
-        $meterFilter = $request->input('meter_filter');
-        $regionFilter = $request->input('region_filter');
-        $energyTypeFilter = $request->input('system_type_filter'); 
-        $cycleFilter = $request->input('cycle_filter');
-
-        if (Auth::guard('user')->user() != null) {
-
-            if ($request->ajax()) {
-
-                $data = DB::table('refrigerator_holders')
-                    ->join('communities', 'refrigerator_holders.community_id', 'communities.id')
-                    ->leftJoin('households', 'refrigerator_holders.household_id', 'households.id')
-                    ->leftJoin('public_structures', 'refrigerator_holders.public_structure_id', 
-                        'public_structures.id')
-                    ->leftJoin('all_energy_meters as energy_users', 'energy_users.household_id', 'households.id')
-                    ->leftJoin('all_energy_meters as energy_publics', 'energy_publics.public_structure_id', 'public_structures.id')
-                    ->where('refrigerator_holders.is_archived', 0); 
-                
-                $data->when($regionFilter, fn($q) => $q->where('communities.region_id', $regionFilter))
-                    ->when($communityFilter, fn($q) => $q->where('communities.id', $communityFilter))
-                    ->when($typeFilter, function ($q) use ($typeFilter) {
-                        $q->where(function ($sub) use ($typeFilter) {
-                            $sub->where('energy_users.installation_type_id', $typeFilter)
-                                ->orWhere('energy_publics.installation_type_id', $typeFilter);
-                        });
-                    })
-                    ->when($energyTypeFilter, function ($q) use ($energyTypeFilter) {
-                        $q->where(function ($sub) use ($energyTypeFilter) {
-                            $sub->where('energy_users.energy_system_type_id', $energyTypeFilter)
-                                ->orWhere('energy_publics.energy_system_type_id', $energyTypeFilter);
-                        });
-                    })
-                    ->when($meterFilter, function ($q) use ($meterFilter) {
-                        $q->where(function ($sub) use ($meterFilter) {
-                            $sub->where('energy_users.meter_case_id', $meterFilter)
-                                ->orWhere('energy_publics.meter_case_id', $meterFilter);
-                        });
-                    })
-                    ->when($cycleFilter, function ($q) use ($cycleFilter) {
-                        $q->where(function ($sub) use ($cycleFilter) {
-                            $sub->where('energy_users.energy_system_cycle_id', $cycleFilter)
-                                ->orWhere('energy_publics.energy_system_cycle_id', $cycleFilter);
-                        });
-                    })
-                    ->when($dateFilter, fn($q) => $q->where('refrigerator_holders.date', '>=', $dateFilter));
-
-                $search = $request->input('search.value'); 
-
-                if (!empty($search)) {
-                    $data->where(function ($w) use ($search) {
-                        $w->where('communities.english_name', 'LIKE', "%$search%")
-                            ->orWhere('households.english_name', 'LIKE', "%$search%")
-                            ->orWhere('communities.arabic_name', 'LIKE', "%$search%")
-                            ->orWhere('households.arabic_name', 'LIKE', "%$search%")
-                            ->orWhere('public_structures.english_name', 'LIKE', "%$search%")
-                            ->orWhere('public_structures.arabic_name', 'LIKE', "%$search%")
-                            ->orWhere('energy_users.meter_number', 'LIKE', "%$search%")
-                            ->orWhere('energy_publics.meter_number', 'LIKE', "%$search%");
-                    });
-                }
-
-                $totalRecords = DB::table('refrigerator_holders')
-                    ->where('refrigerator_holders.is_archived', 0)
-                    ->count();
-
-                $filteredRecords = (clone $data)->count();
-
-                $data = $data->select(
-                    'refrigerator_holders.refrigerator_type_id', 'refrigerator_holders.date',
-                    'refrigerator_holders.id as id', 'refrigerator_holders.created_at as created_at', 
-                    'refrigerator_holders.updated_at as updated_at', 
-                    'communities.english_name as community_name',
-                    DB::raw('IFNULL(households.english_name, public_structures.english_name) 
-                        as holder'),
-                    DB::raw('IFNULL(energy_users.meter_number, energy_publics.meter_number) 
-                        as meter_number'),
-                    'refrigerator_holders.payment', 'refrigerator_holders.is_paid', 
-                    'refrigerator_holders.status', 
-                    'refrigerator_holders.year',
-                    DB::raw("'action' AS action")
-                )
-                ->latest()
-                ->skip($request->start)->take($request->length)
-                ->get();
-
-                foreach ($data as $row) {
-
-                    $row->action = $this->generateActionButtons($row); // Add the action buttons
-                }
-
-                return response()->json([
-                    "draw" => $request->draw,  // DataTables draw count
-                    "recordsTotal" => $totalRecords,
-                    "recordsFiltered" => $filteredRecords,
-                    "data" => $data
-                ]);
-            }
-        } else {
-
-            return view('errors.not-found');
-        }
+    
+public function index(Request $request)
+{
+    $rgs = RefrigeratorHolder::where("is_archived", 0)->get();
+    foreach($rgs as $rg) {
+        $rg->refrigerator_model_id = 1;
+        $rg->save();
     }
+    if (!Auth::guard('user')->check()) {
+        return view('errors.not-found');
+    }
+
+    if (!$request->ajax()) {
+        return view('your-view-name');
+    }
+
+    // Get filters
+    $communityFilter = $request->input('community_filter');
+    $typeFilter = $request->input('type_filter');
+    $dateFilter = $request->input('date_filter');
+    $yearFilter = $request->input('year_filter');
+    $meterFilter = $request->input('meter_filter');
+    $regionFilter = $request->input('region_filter');
+    $energyTypeFilter = $request->input('system_type_filter');
+    $cycleFilter = $request->input('cycle_filter');
+
+    $search = $request->input('search.value');
+
+    // Base query
+    $query = DB::table('refrigerator_holders as rh')
+        ->join('communities as c', 'rh.community_id', '=', 'c.id')
+        ->leftJoin('households as h', 'rh.household_id', '=', 'h.id')
+        ->leftJoin('public_structures as ps', 'rh.public_structure_id', '=', 'ps.id')
+        ->where('rh.is_archived', 0);
+
+    // Apply filters
+    $query->when($regionFilter, function ($q) use ($regionFilter) {
+        $q->where('c.region_id', $regionFilter);
+    });
+
+    $query->when($communityFilter, function ($q) use ($communityFilter) {
+        $q->where('c.id', $communityFilter);
+    });
+
+    $query->when($dateFilter, function ($q) use ($dateFilter) {
+        $q->whereDate('rh.date', '>=', $dateFilter);
+    });
+
+    $query->when($yearFilter, function ($q) use ($yearFilter) {
+        $q->where('rh.year', $yearFilter);
+    });
+
+    // Energy meter filters
+    $hasMeterFilters = $typeFilter || $energyTypeFilter || $meterFilter || $cycleFilter;
+
+    if ($hasMeterFilters) {
+
+        $query->where(function ($q) use (
+            $typeFilter,
+            $energyTypeFilter,
+            $meterFilter,
+            $cycleFilter
+        ) {
+
+            // Household energy meters
+            $q->whereExists(function ($sub) use (
+                $typeFilter,
+                $energyTypeFilter,
+                $meterFilter,
+                $cycleFilter
+            ) {
+                $sub->select(DB::raw(1))
+                    ->from('all_energy_meters as em')
+                    ->whereColumn('em.household_id', 'rh.household_id');
+
+                $sub->when($typeFilter, fn($q) =>
+                    $q->where('em.installation_type_id', $typeFilter)
+                );
+
+                $sub->when($energyTypeFilter, fn($q) =>
+                    $q->where('em.energy_system_type_id', $energyTypeFilter)
+                );
+
+                $sub->when($meterFilter, fn($q) =>
+                    $q->where('em.meter_case_id', $meterFilter)
+                );
+
+                $sub->when($cycleFilter, fn($q) =>
+                    $q->where('em.energy_system_cycle_id', $cycleFilter)
+                );
+            })
+
+            // Public structure energy meters
+            ->orWhereExists(function ($sub) use (
+                $typeFilter,
+                $energyTypeFilter,
+                $meterFilter,
+                $cycleFilter
+            ) {
+                $sub->select(DB::raw(1))
+                    ->from('all_energy_meters as em')
+                    ->whereColumn('em.public_structure_id', 'rh.public_structure_id');
+
+                $sub->when($typeFilter, fn($q) =>
+                    $q->where('em.installation_type_id', $typeFilter)
+                );
+
+                $sub->when($energyTypeFilter, fn($q) =>
+                    $q->where('em.energy_system_type_id', $energyTypeFilter)
+                );
+
+                $sub->when($meterFilter, fn($q) =>
+                    $q->where('em.meter_case_id', $meterFilter)
+                );
+
+                $sub->when($cycleFilter, fn($q) =>
+                    $q->where('em.energy_system_cycle_id', $cycleFilter)
+                );
+            });
+        });
+    }
+
+    // Global search
+    if (!empty($search)) {
+        $query->where(function ($q) use ($search) {
+            $searchTerm = '%' . $search . '%';
+
+            $q->where('c.english_name', 'LIKE', $searchTerm)
+                ->orWhere('c.arabic_name', 'LIKE', $searchTerm)
+                ->orWhere('h.english_name', 'LIKE', $searchTerm)
+                ->orWhere('h.arabic_name', 'LIKE', $searchTerm)
+                ->orWhere('ps.english_name', 'LIKE', $searchTerm)
+                ->orWhere('ps.arabic_name', 'LIKE', $searchTerm)
+
+                ->orWhereExists(function ($sub) use ($searchTerm) {
+                    $sub->select(DB::raw(1))
+                        ->from('all_energy_meters as em')
+                        ->where(function ($q) {
+                            $q->whereColumn('em.household_id', 'rh.household_id')
+                                ->orWhereColumn('em.public_structure_id', 'rh.public_structure_id');
+                        })
+                        ->where('em.meter_number', 'LIKE', $searchTerm);
+                });
+        });
+    }
+
+    // Total records (without filters)
+    $totalRecords = DB::table('refrigerator_holders')
+        ->where('is_archived', 0)
+        ->count();
+
+    // Filtered records
+    $filteredRecords = (clone $query)->count('rh.id');
+
+    // Pagination
+    $start = max(0, (int) $request->input('start', 0));
+
+    $length = (int) $request->input('length', 10);
+    $length = $length > 0 ? min($length, 100) : 10;
+
+    // Retrieve data
+    $data = $query->select(
+        'rh.refrigerator_type_id',
+        'rh.date',
+        'rh.id',
+        'rh.created_at',
+        'rh.updated_at',
+        'c.english_name as community_name',
+
+        DB::raw('COALESCE(h.english_name, ps.english_name) as holder'),
+
+        DB::raw("COALESCE(
+            (
+                SELECT em.meter_number
+                FROM all_energy_meters em
+                WHERE em.household_id = rh.household_id
+                ORDER BY em.id DESC
+                LIMIT 1
+            ),
+            (
+                SELECT em.meter_number
+                FROM all_energy_meters em
+                WHERE em.public_structure_id = rh.public_structure_id
+                ORDER BY em.id DESC
+                LIMIT 1
+            )
+        ) as meter_number"),
+
+        'rh.payment',
+        'rh.is_paid',
+        'rh.status',
+        'rh.year'
+    )
+    ->orderByDesc('rh.created_at')
+    ->orderByDesc('rh.id')
+    ->offset($start)
+    ->limit($length)
+    ->get();
+
+    // Generate action buttons
+    foreach ($data as $row) {
+        $row->action = $this->generateActionButtons($row);
+    }
+
+    return response()->json([
+        'draw' => (int) $request->input('draw', 0),
+        'recordsTotal' => $totalRecords,
+        'recordsFiltered' => $filteredRecords,
+        'data' => $data
+    ]);
+}
+
 
     /**
      * Store a newly created resource in storage.
@@ -225,6 +293,7 @@ class RefrigeratorHolderController extends Controller
 
         $refrigeratorHolder->refrigerator_type_id = $request->refrigerator_type_id;
         $refrigeratorHolder->community_id = $request->community_id;
+        $refrigeratorHolder->refrigerator_model_id = $request->refrigerator_model_id;
         $refrigeratorHolder->number_of_fridge = $request->number_of_fridge;
         $refrigeratorHolder->date = $request->date;
         $refrigeratorHolder->year = $request->year;
@@ -283,7 +352,10 @@ class RefrigeratorHolderController extends Controller
         $refrigeratorHolderNumber = RefrigeratorHolderReceiveNumber::where("refrigerator_holder_id", 
             $id)->get(); 
 
-        return view('users.refrigerator.edit', compact('refrigeratorHolder', 'refrigeratorHolderNumber', 'refrigeratorUsers'));
+        $refrigeratorModels = RefrigeratorModel::all();
+
+        return view('users.refrigerator.edit', compact('refrigeratorHolder', 'refrigeratorHolderNumber', 
+            'refrigeratorModels', 'refrigeratorUsers'));
     }
 
     /**
@@ -301,6 +373,7 @@ class RefrigeratorHolderController extends Controller
         if($request->household_id) $refrigeratorHolder->household_id = $request->household_id;
         if($request->public_structure_id) $refrigeratorHolder->public_structure_id = $request->public_structure_id;
         $refrigeratorHolder->refrigerator_type_id = $request->refrigerator_type_id;
+        $refrigeratorHolder->refrigerator_model_id = $request->refrigerator_model_id;
         $refrigeratorHolder->number_of_fridge = $request->number_of_fridge;
         $refrigeratorHolder->date = $request->date;
         $refrigeratorHolder->year = $request->year;
@@ -348,18 +421,22 @@ class RefrigeratorHolderController extends Controller
      */
     public function show($id)
     {
+        $refrigeratorModel = null;
+        
         $refrigeratorHolder = RefrigeratorHolder::findOrFail($id);
         $refrigeratorHolderNumber = RefrigeratorHolderReceiveNumber::where("refrigerator_holder_id", 
             $id)->get();
         $community = Community::where('id', $refrigeratorHolder->community_id)->first();
         $household = Household::where('id', $refrigeratorHolder->household_id)->first();
         $public = PublicStructure::where('id', $refrigeratorHolder->public_structure_id)->first();
+        $refrigeratorModel = RefrigeratorModel::where('id', $refrigeratorHolder->refrigerator_model_id)->first();
 
-        $response['refrigerator'] = $refrigeratorHolder;
+        $response['refrigerator'] = $refrigeratorHolder; 
         $response['community'] = $community;
         $response['household'] = $household;
         $response['public'] = $public;
         $response['refrigeratorHolderNumber'] = $refrigeratorHolderNumber;
+        $response['refrigeratorModel'] = $refrigeratorModel;
 
         return response()->json($response);
     }

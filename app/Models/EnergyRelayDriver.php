@@ -1,11 +1,24 @@
-<?php
-
-namespace App\Models;
-
-use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
-
-class EnergyRelayDriver extends Model
-{
-    use HasFactory;
-}
+<?php
+
+
+
+namespace App\Models;
+
+
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+
+use Illuminate\Database\Eloquent\Model;
+
+
+
+class EnergyRelayDriver extends Model
+
+{
+
+    use HasFactory; 
+
+    protected $fillable = ['model', 'brand', 'serial_number'];
+
+}
+

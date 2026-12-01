@@ -357,32 +357,9 @@
                 </li>
 
                 <li class="nav-item">
-                    <a class="nav-link" data-bs-toggle="tab" href="#h2o-water-holders" role="tab">
-                        <i class='fas fa-droplet me-2'></i> 
-                        H2O
-                        <span id="h2oWaterCount" class="badge ms-2" style="background-color: #e7ebef; color: #69809a;">
-    
-                        </span>
-                    </a>
-                </li>
-
-                <li class="nav-item">
-                    <a class="nav-link" data-bs-toggle="tab" href="#grid-water-holders" role="tab">
-                        <i class='fas fa-water me-2'></i> 
-                        Grid
-                        <span id="gridWaterCount" class="badge ms-2" style="background-color: #e7ebef; color: #69809a;">
-      
-                        </span>
-                    </a>
-                </li>
-
-                <li class="nav-item">
-                    <a class="nav-link" data-bs-toggle="tab" href="#network-water-holders" role="tab">
-                        <i class='fas fa-warehouse me-2'></i> 
-                        Network
-                        <span id="networkWaterCount" class="badge ms-2" style="background-color: #e7ebef; color: #69809a;">
-             
-                        </span>
+                    <a class="nav-link" data-bs-toggle="tab" href="#completed-water-holders" role="tab">
+                        <i class='fas fa-circle-check me-2'></i>
+                        All Completed
                     </a>
                 </li>
             </ul>
@@ -439,59 +416,19 @@
                 </div>
 
 
-                <!-- All h2o Tab -->
-                <div class="tab-pane fade" id="h2o-water-holders" role="tabpanel" aria-labelledby="h2o-tab">
-                    <table id="h2oHoldersTable" class="table table-striped my-2 data-table-h2o-users">
+                <!-- All completed holders Tab -->
+                <div class="tab-pane fade" id="completed-water-holders" role="tabpanel" aria-labelledby="completed-tab">
+                    <table id="completedHoldersTable" class="table table-striped my-2 data-table-completed-users">
                         <thead>
                             <tr>
                                 <th class="text-center">Water Holder</th>
                                 <th class="text-center">Community</th>
-                                <th class="text-center">Installation Year</th>
-                                <th class="text-center"># of H2O System</th>
+                                <th class="text-center">Grid Holder Type</th>
+                                <th class="text-center">Installed Systems</th>
                                 <th class="text-center">Options</th>
                             </tr>
                         </thead>
-                        <tbody>
-                            
-                        </tbody>
-                    </table>
-                </div>
-
-                <!-- All In grid Tab -->
-                <div class="tab-pane fade" id="grid-water-holders" role="tabpanel" aria-labelledby="grid-tab">
-                    <table id="gridHoldersTable" class="table table-striped my-2 data-table-grid-users">
-                        <thead>
-                            <tr>
-                                <th class="text-center">Water Holder</th>
-                                <th class="text-center">Community</th>
-                                <th class="text-center"># of Grid Large</th>
-                                <th class="text-center">Grid Large Date</th>
-                                <th class="text-center"># of Grid Small</th>
-                                <th class="text-center">Grid Small Date</th>
-                                <th class="text-center">Options</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            
-                        </tbody>
-                    </table>
-                </div>
-
-                <!-- All network Tab -->
-                <div class="tab-pane fade" id="network-water-holders" role="tabpanel" aria-labelledby="network-tab">
-                    <table id="networkHoldersTable" class="table table-striped my-2 data-table-network-users">
-                        <thead>
-                            <tr>
-                                <th class="text-center">Water Holder</th>
-                                <th class="text-center">Delivered</th>
-                                <th class="text-center">Completed</th>
-                                <th class="text-center">Community</th>
-                                <th class="text-center">Options</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            
-                        </tbody>
+                        <tbody></tbody>
                     </table>
                 </div>
             </div>
@@ -781,6 +718,30 @@
             });
         }
 
+        function initCompletedTable() {
+
+            if (tables.completed) return;
+            tables.completed = $('.data-table-completed-users').DataTable({
+                processing: true,
+                serverSide: true,
+                ajax: {
+                    url: "{{ route('water-completed-users.index') }}",
+                    data: function (d) {
+                        d.community_filter = $('#filterByCommunity').val();
+                        d.region_filter = $('#filterByRegion').val();
+                    }
+                },
+                columns: [
+                    {data: 'holder', name: 'holder'},
+                    {data: 'community_name', name: 'community_name'},
+                    {data: 'holder_type', name: 'holder_type', orderable: false},
+                    {data: 'systems', name: 'systems', orderable: false},
+                    {data: 'action', name: 'action', orderable: false, searchable: false}
+                ],
+                order: [[1, 'asc'], [0, 'asc']]
+            });
+        }
+
         initRequestedTable();
         updateCountValue();
 
@@ -788,11 +749,9 @@
         $('a[data-bs-toggle="tab"]').on('shown.bs.tab', function (e) {
 
             var target = $(e.target).attr('href');
-            if (target == '#grid-water-holders') initGridTable();
             if (target == '#confirmed-water-holders') initConfirmedTable();
-            if (target == '#h2o-water-holders') initH2oTable();
             if (target == '#requested-water-holders') initRequestedTable();
-            if (target == '#network-water-holders') initNetworkTable();
+            if (target == '#completed-water-holders') initCompletedTable();
 
             // Show the requested filters only when Requested tab is active
             if (target == '#requested-water-holders') {
@@ -821,6 +780,7 @@
             if (tables.ac) tables.ac.ajax.reload();
             if (tables.requested) tables.requested.ajax.reload();
             if (tables.confirmed) tables.confirmed.ajax.reload();
+            if (tables.completed) tables.completed.ajax.reload();
             if (tables.accompleted) tables.accompleted.ajax.reload();
             if (tables.dc) tables.dc.ajax.reload();
             if (tables.served) tables.served.ajax.reload();
@@ -828,10 +788,9 @@
 
         $('#filterByCommunity, #filterByRegion').on('change', function () {
 
-            if (tables.h2o) tables.h2o.ajax.reload();
             if (tables.requested) tables.requested.ajax.reload();
-            if (tables.grid) tables.grid.ajax.reload();
-            if (tables.network) tables.network.ajax.reload();
+            if (tables.confirmed) tables.confirmed.ajax.reload();
+            if (tables.completed) tables.completed.ajax.reload();
             updateCountValue();
         });
 
@@ -946,6 +905,49 @@
             var id = $(this).data('id');
             var url = "{{ url('water-request') }}/" + id + "/edit";
             window.location.href = url;
+        });
+
+        // Delete confirmed (back to requested list)
+        $('#condirmedHoldersTable').on('click', '.serveConfirmedWaterUser', function() {
+            var id = $(this).data('id');
+            var requestId = $(this).data('request-id');
+
+            Swal.fire({
+                icon: 'question',
+                title: 'Move this holder to Served/Completed?',
+                text: 'The requested system details must be entered first.',
+                showCancelButton: true,
+                confirmButtonText: 'Yes, move to Served',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (!result.isConfirmed) return;
+
+                $.ajax({
+                    url: "{{ route('serveConfirmedWaterUser') }}",
+                    type: 'POST',
+                    data: {
+                        _token: "{{ csrf_token() }}",
+                        id: id,
+                        request_id: requestId
+                    },
+                    success: function(response) {
+                        Swal.fire('Completed', response.msg, 'success').then(() => {
+                            $('#condirmedHoldersTable').DataTable().ajax.reload(null, false);
+                            if (tables.completed) {
+                                tables.completed.ajax.reload(null, false);
+                            }
+                            updateCountValue();
+                        });
+                    },
+                    error: function(xhr) {
+                        var message = xhr.responseJSON?.msg
+                            || xhr.responseJSON?.message
+                            || 'Unable to move this holder to Served.';
+
+                        Swal.fire('Cannot complete', message, 'error');
+                    }
+                });
+            });
         });
 
         // Delete confirmed (back to requested list)
@@ -1069,6 +1071,18 @@
             var id = $(this).data('id');
             viewConfirmedRequestedHolder(id);
         }); 
+
+        $('#completedHoldersTable').on('click', '.viewCompletedWaterUser', function () {
+            viewWaterHolder($(this).data('id'));
+        });
+
+        $('#completedHoldersTable').on('click', '.updateCompletedWaterUser', function () {
+            updateFormWaterHolder($(this).data('id'));
+        });
+
+        $('#completedHoldersTable').on('click', '.deleteCompletedWaterUser', function () {
+            deleteWaterHolder($(this).data('id'), '#completedHoldersTable', 'all');
+        });
 
 
         function deleteWaterHolder(id, tableName, type) {

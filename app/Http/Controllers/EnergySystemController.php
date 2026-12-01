@@ -15,13 +15,13 @@ use App\Models\CommunityRepresentative;
 use App\Models\CommunityRole;
 use App\Models\Compound;
 use App\Models\Donor;
-use App\Models\EnergySystem;
+use App\Models\EnergySystem; 
 use App\Models\EnergyBattery;  
 use App\Models\EnergyPv;
 use App\Models\EnergyAirConditioner; 
 use App\Models\EnergyBatteryStatusProcessor;
 use App\Models\EnergyBatteryTemperatureSensor;
-use App\Models\EnergyChargeController;
+use App\Models\EnergyChargeController; 
 use App\Models\EnergyGenerator;
 use App\Models\EnergyInverter; 
 use App\Models\EnergyLoadRelay;
@@ -55,6 +55,7 @@ use App\Models\EnergySystemMcbChargeController;
 use App\Models\EnergySystemRemoteControlCenter;
 use App\Models\EnergySystemMcbInverter;
 use App\Models\EnergySystemAirConditioner;
+use App\Models\EnergySystemStatus;
 use App\Models\Household;
 use App\Models\Photo;
 use App\Models\Region;
@@ -79,7 +80,6 @@ use App\Models\EnergySystemElectricityBosRoom;
 use App\Models\EnergySystemRefrigeratorCost;
 use App\Models\EnergySystemGrid;
 use App\Models\EnergySystemCable;
-use App\Exports\EnergySystemExport;
 use Carbon\Carbon;
 use Auth;
 use DataTables;
@@ -90,6 +90,25 @@ use Route;
 
 class EnergySystemController extends Controller
 {
+
+    // This method for generating the action buttons
+    private function generateActionButtons($row)
+    {
+        $viewButton = "<a type='button' class='viewEnergySystem' data-id='".$row->id."' data-bs-toggle='modal' data-bs-target='#viewEnergySystemModal' ><i class='fa-solid fa-eye text-info'></i></a>";
+        $updateButton = "<a type='button' class='updateEnergySystem' data-id='".$row->id."' ><i class='fa-solid fa-pen-to-square text-success'></i></a>";
+        $copyButton = "<a type='button' title='Copy' class='copyEnergySystem' data-id='".$row->id."' ><i class='fa-solid fa-copy text-warning'></i></a>";
+        $deleteButton = "<a type='button' class='deleteEnergySystem' data-id='".$row->id."'><i class='fa-solid fa-trash text-danger'></i></a>";
+        
+        if(Auth::guard('user')->user()->user_type_id == 1 || 
+            Auth::guard('user')->user()->user_type_id == 2 ||
+            Auth::guard('user')->user()->user_type_id == 3 ||
+            Auth::guard('user')->user()->user_type_id == 4) 
+        {
+                
+            return $viewButton." ". $updateButton." ". $copyButton. " ". $deleteButton;
+        } else return $viewButton;
+    }
+
     /**
      * This functin for calculating the total cost for all systems
      *
@@ -146,8 +165,7 @@ class EnergySystemController extends Controller
      * @return \Illuminate\Http\Response
      */
     public function index(Request $request)
-    {	
-        
+    {	  
         if (Auth::guard('user')->user() != null) {
 
             $this->totalCost();
@@ -163,96 +181,55 @@ class EnergySystemController extends Controller
                         'energy_system_types.id')
                     ->where('energy_systems.is_archived', 0);
 
-                if($communityFilter != null) {
+                $data->when($communityFilter, fn($q) => $q->where('energy_systems.community_id', $communityFilter))
+                    ->when($typeFilter, fn($q) => $q->where('energy_system_types.id', $typeFilter))
+                    ->when($yearFilter, fn($q) => $q->where('energy_systems.installation_year', '>=', $yearFilter));
 
-                    $data->where('energy_systems.community_id', $communityFilter);
+                if (!empty($search)) {
+                    $data->where(function ($w) use ($search) {
+                        $w->where('energy_systems.name', 'LIKE', "%$search%")
+                        ->orWhere('energy_systems.installation_year', 'LIKE', "%$search%")
+                        ->orWhere('energy_systems.upgrade_year1', 'LIKE', "%$search%")
+                        ->orWhere('energy_system_types.name', 'LIKE', "%$search%");
+                    });
                 }
-                if ($typeFilter != null) {
 
-                    $data->where('energy_system_types.id', $typeFilter);
+                $totalRecords = DB::table('energy_systems')
+                    ->where('is_archived', 0)
+                    ->count();
+
+                $filteredRecords = (clone $data)
+                    ->distinct('energy_systems.id')
+                    ->count('energy_systems.id');
+
+                $data = $data
+                    ->select(
+                        'energy_systems.id as id', 'energy_systems.created_at',
+                        'energy_systems.updated_at', 'energy_systems.name',
+                        'energy_systems.installation_year', 'energy_systems.upgrade_year1',
+                        'energy_system_types.name as type',
+                        'energy_systems.total_rated_power',
+                        DB::raw("'action' AS action")
+                    )
+                    ->distinct()
+                    ->latest('energy_systems.id')
+                    ->skip($request->start)
+                    ->take($request->length)
+                    ->get();
+
+
+                foreach ($data as $row) {
+
+                    $row->action = $this->generateActionButtons($row); // Add the action buttons
                 }
-                if ($yearFilter != null) {
 
-                    $data->where('energy_systems.installation_year', '>=', $yearFilter);
-                }
-
-                $data
-                ->select('energy_systems.id as id', 'energy_systems.created_at',
-                    'energy_systems.updated_at', 'energy_systems.name',
-                    'energy_systems.installation_year', 'energy_systems.upgrade_year1',
-                    'energy_system_types.name as type',
-                    'energy_systems.total_rated_power')
-                ->latest();
-
-                return Datatables::of($data)
-                    ->addIndexColumn()
-                    ->addColumn('action', function($row) {
-    
-                        $viewButton = "<a type='button' class='viewEnergySystem' data-id='".$row->id."' data-bs-toggle='modal' data-bs-target='#viewEnergySystemModal' ><i class='fa-solid fa-eye text-info'></i></a>";
-                        $updateButton = "<a type='button' class='updateEnergySystem' data-id='".$row->id."' ><i class='fa-solid fa-pen-to-square text-success'></i></a>";
-                        $copyButton = "<a type='button' title='Copy' class='copyEnergySystem' data-id='".$row->id."' ><i class='fa-solid fa-copy text-warning'></i></a>";
-                        $deleteButton = "<a type='button' class='deleteEnergySystem' data-id='".$row->id."'><i class='fa-solid fa-trash text-danger'></i></a>";
-                        
-                        if(Auth::guard('user')->user()->user_type_id == 1 || 
-                            Auth::guard('user')->user()->user_type_id == 2 ||
-                            Auth::guard('user')->user()->user_type_id == 3 ||
-                            Auth::guard('user')->user()->user_type_id == 4) 
-                        {
-                                
-                            return $viewButton." ". $updateButton." ". $copyButton. " ". $deleteButton;
-                        } else return $viewButton;
-                    })
-                   
-                    ->filter(function ($instance) use ($request) {
-                        if (!empty($request->get('search'))) {
-                                $instance->where(function($w) use($request){
-                                $search = $request->get('search');
-                                $w->orWhere('energy_systems.name', 'LIKE', "%$search%")
-                                ->orWhere('energy_systems.installation_year', 'LIKE', "%$search%")
-                                ->orWhere('energy_systems.upgrade_year1', 'LIKE', "%$search%")
-                                ->orWhere('energy_system_types.name', 'LIKE', "%$search%");
-                            });
-                        }
-                    })
-                ->rawColumns(['action'])
-                ->make(true);
+                return response()->json([
+                    "draw" => $request->draw,  // DataTables draw count
+                    "recordsTotal" => $totalRecords,
+                    "recordsFiltered" => $filteredRecords,
+                    "data" => $data
+                ]); 
             }
-    
-            $communities = Community::where('is_archived', 0)
-                ->orderBy('english_name', 'ASC')
-                ->get();
-            $donors = Donor::paginate();
-            $services = ServiceType::all();
-    
-            $dataEnergySystem = DB::table('energy_systems')
-                ->join('energy_system_types', 'energy_systems.energy_system_type_id', 
-                    '=', 'energy_system_types.id')
-                ->select(
-                    DB::raw('energy_system_types.name as name'),
-                    DB::raw('count(*) as number'))
-                ->groupBy('energy_system_types.name')
-                ->get();
-            $arrayEnergySystem[] = ['System Type', 'Number'];
-            
-            foreach($dataEnergySystem as $key => $value) {
-    
-                $arrayEnergySystem[++$key] = 
-                [$value->name, $value->number];
-            }
-
-            $energyTypes = EnergySystemType::where('is_archived', 0)
-                ->orderBy('name', 'ASC')
-                ->get();
-        
-            $energyCycles = EnergySystemCycle::orderBy('name', 'ASC')
-                ->get();
-
-            return view('system.energy.index', compact('communities', 'donors', 'services',
-                'energyTypes', 'energyCycles'))
-            ->with(
-                'energySystemData', json_encode($arrayEnergySystem)
-            );
-            
         } else {
 
             return view('errors.not-found');
@@ -321,11 +298,19 @@ class EnergySystemController extends Controller
         $energyTypes = EnergySystemType::where('is_archived', 0)->get();
         $energyCycles = EnergySystemCycle::orderBy('name', 'ASC')
             ->get();
+        $energyStatuses = EnergySystemStatus::where('is_archived', 0)
+            ->orderBy('name', 'ASC')
+            ->get();
+        $energySystems = EnergySystem::where('is_archived', 0)
+            ->where('energy_system_type_id', '!=', 2)
+            ->orderBy('name', 'ASC')
+            ->get();
 
         return view('system.energy.create', compact('batteries', 'communities', 'controllers',
             'pvs', 'mcbPvs', 'mcbInventors', 'mcbControllers', 'turbines', 'generators',
             'loggers', 'loadRelaies', 'relayDrivers', 'inverters', 'bsps', 'rccs',
-            'energyTypes', 'airConditioners', 'batteryMounts', 'pvMounts', 'energyCycles'));
+            'energyTypes', 'airConditioners', 'batteryMounts', 'pvMounts', 'energyCycles',
+            'energyStatuses', 'energySystems'));
     }
 
     /**
@@ -335,27 +320,67 @@ class EnergySystemController extends Controller
      * @return \Illuminate\Http\Response
      */
     public function store(Request $request)
-    {       
+    {   
+        //dd($request->all());    
         // Get Last comet_id
         $last_comet_id = EnergySystem::latest('id')->value('comet_id');
 
-        $energySystem = new EnergySystem();
+        $energySystem = new EnergySystem(); 
  
         if($request->community_id) $energySystem->community_id = $request->community_id;
         $energySystem->name = $request->name;
         $energySystem->comet_id = ++$last_comet_id;
         $energySystem->fake_meter_number = 'ES' . ++$last_comet_id;
         $energySystem->installation_year = $request->installation_year;
+$validated = $request->validate([
+    'earth_resistance' => 'nullable|numeric|min:0',
+    'earth_leakage_breaker_test' => 'nullable|in:passed,failed',
+    'earth_leakage_trip_value' => 'nullable|numeric|min:0',
+
+    'psc_value' => 'nullable|numeric|min:0',
+    'psc_unit' => 'nullable|required_with:psc_value|in:A,kA',
+
+    'pfc_value' => 'nullable|numeric|min:0',
+    'pfc_unit' => 'nullable|required_with:pfc_value|in:A,kA',
+    'serial_number' => 'nullable|string|max:255',
+]);
+
+        $energySystem->earth_resistance =
+            $validated['earth_resistance'] ?? null;
+
+        $energySystem->earth_leakage_breaker_test =
+            $validated['earth_leakage_breaker_test'] ?? null;
+
+        $energySystem->earth_leakage_trip_value =
+            $validated['earth_leakage_trip_value'] ?? null;
         if($request->energy_system_cycle_id) $energySystem->energy_system_cycle_id = $request->energy_system_cycle_id;
+        if($request->compound_id) $energySystem->compound_id = $request->compound_id;
         $energySystem->energy_system_type_id = $request->energy_system_type_id;
+        if($request->energy_system_status_id) {
+
+            $energySystem->energy_system_status_id = $request->energy_system_status_id;
+            if($request->retrieved_energy_system_id) $energySystem->retrieved_energy_system_id = $request->retrieved_energy_system_id;
+        }
         $energySystem->notes = $request->notes;
+        $energySystem->psc_value =
+    $validated['psc_value'] ?? null;
+
+$energySystem->psc_unit =
+    $validated['psc_unit'] ?? null;
+
+$energySystem->pfc_value =
+    $validated['pfc_value'] ?? null;
+
+$energySystem->pfc_unit =
+    $validated['pfc_unit'] ?? null;
+    $energySystem->serial_number = $validated['serial_number'] ?? null;
         $energySystem->save();
 
         $energySystemCable = new EnergySystemCable();
         $energySystemCable->energy_system_id = $energySystem->id;
         $energySystemCable->save();
 
-        return redirect('/energy-system')
+        return redirect('/energy-system-summary')
             ->with('message', 'New Energy System Added Successfully!');
     }
 
@@ -769,6 +794,14 @@ class EnergySystemController extends Controller
             ->where('energy_system_cables.energy_system_id', $id)
             ->select('energy_system_cables.unit', 'energy_systems.name', 
                 'energy_system_cables.id', 'energy_system_cables.cost')
+            ->get(); 
+            
+        $energyStatuses = EnergySystemStatus::where('is_archived', 0)
+            ->orderBy('name', 'ASC')
+            ->get();
+        $energySystems = EnergySystem::where('is_archived', 0)
+            ->where('energy_system_type_id', '!=', 2)
+            ->orderBy('name', 'ASC')
             ->get();
 
         return view('system.energy.edit', compact('batteries', 'communities', 'controllers',
@@ -781,7 +814,7 @@ class EnergySystemController extends Controller
             'airConditionerSystems', 'batteryMounts', 'pvMounts', 'battaryMountSystems',
             'pvMountSystems', 'btsSystems', 'energyCycles', 'fbsWirings', 'fbsLocks',
             'fbsFans', 'fbsCabinets', 'houseWirings', 'electricityRooms', 'electricityBosRooms',
-            'communityGrids', 'refrigerators', 'cables'));
+            'communityGrids', 'refrigerators', 'cables', 'energyStatuses', 'energySystems'));
     }
 
     // This function is to update the battery unit & costs
@@ -1102,7 +1135,19 @@ class EnergySystemController extends Controller
     {
         //dd($request->all());
         $energySystem = EnergySystem::findOrFail($id);
- 
+$validated = $request->validate([
+    'serial_number' => 'nullable|string|max:255',
+
+    'earth_resistance' => 'nullable|numeric|min:0',
+    'earth_leakage_breaker_test' => 'nullable|in:passed,failed',
+    'earth_leakage_trip_value' => 'nullable|numeric|min:0',
+
+    'psc_value' => 'nullable|numeric|min:0',
+    'psc_unit' => 'nullable|required_with:psc_value|in:A,kA',
+
+    'pfc_value' => 'nullable|numeric|min:0',
+    'pfc_unit' => 'nullable|required_with:pfc_value|in:A,kA',
+]);
         if($request->name) $energySystem->name = $request->name;
         if($request->installation_year) $energySystem->installation_year = $request->installation_year;
         if($request->energy_system_cycle_id) $energySystem->energy_system_cycle_id = $request->energy_system_cycle_id;
@@ -1115,7 +1160,36 @@ class EnergySystemController extends Controller
         if($request->turbine_power == null) $energySystem->turbine_power = null;
         if($request->turbine_power) $energySystem->turbine_power = $request->turbine_power;
         if($request->energy_system_type_id) $energySystem->energy_system_type_id = $request->energy_system_type_id;
+        if($request->compound_id) $energySystem->compound_id = $request->compound_id;
+         if($request->energy_system_status_id) {
+
+            $energySystem->energy_system_status_id = $request->energy_system_status_id;
+            if($request->retrieved_energy_system_id) $energySystem->retrieved_energy_system_id = $request->retrieved_energy_system_id;
+            else $energySystem->retrieved_energy_system_id = null;
+        }
+        $energySystem->earth_resistance =
+            $validated['earth_resistance'] ?? null;
+
+        $energySystem->earth_leakage_breaker_test =
+            $validated['earth_leakage_breaker_test'] ?? null;
+
+        $energySystem->earth_leakage_trip_value =
+            $validated['earth_leakage_trip_value'] ?? null;
+        $energySystem->psc_value =
+    $validated['psc_value'] ?? null;
+
+$energySystem->psc_unit =
+    $validated['psc_unit'] ?? null;
+
+$energySystem->pfc_value =
+    $validated['pfc_value'] ?? null;
+
+$energySystem->pfc_unit =
+    $validated['pfc_unit'] ?? null;
         $energySystem->notes = $request->notes;
+        if ($request->exists('serial_number')) {
+    $energySystem->serial_number = $validated['serial_number'] ?? null;
+}
         $energySystem->save();
 
         // Battery  
@@ -1497,7 +1571,7 @@ class EnergySystemController extends Controller
             }
         }
 
-        return redirect('/energy-system')->with('message', 'Energy System Updated Successfully!');
+        return redirect('/energy-system-summary')->with('message', 'Energy System Updated Successfully!');
     }
 
     /**
@@ -1813,14 +1887,22 @@ class EnergySystemController extends Controller
             ->select('energy_system_refrigerator_costs.unit', 'energy_systems.name', 
                 'energy_system_refrigerator_costs.id', 'energy_system_refrigerator_costs.cost')
             ->get();
+            
+            $energyTypes = EnergySystemType::orderBy('name')->get();
 
-        return view('system.energy.show', compact('energySystem', 'battarySystems', 'pvSystems', 
+            $energyCycles = EnergySystemCycle::orderBy('name')->get();
+            
+            $energyStatuses = EnergySystemStatus::where('is_archived', 0)
+                ->orderBy('name')
+                ->get();
+
+        return view('system.energy.show', array_merge($this->inlineViewData($energySystem), compact('energySystem', 'battarySystems', 'pvSystems', 
             'controllerSystems', 'inverterSystems', 'relayDriverSystems', 'loadRelaySystems', 
             'bspSystems', 'rccSystems', 'loggerSystems', 'generatorSystems', 'turbineSystems', 
             'pvMcbSystems', 'controllerMcbSystems', 'inventerMcbSystems', 'airConditionerSystems',
             'battaryMountSystems', 'pvMountSystems', 'btsSystems', 'fbsCabinets', 'fbsFans',
             'fbsLocks', 'fbsWirings', 'refrigerators', 'communityGrids', 'electricityBosRooms',
-            'electricityRooms', 'houseWirings', 'cables'));
+            'electricityRooms', 'houseWirings', 'cables','energyTypes', 'energyCycles', 'energyStatuses')));
     }
 
     /**
@@ -2040,12 +2122,208 @@ class EnergySystemController extends Controller
         }
 
     }
+    
+    
+    // Inline Editable Function 
+    
+    private function inlineComponentDefinitions(): array
+    {
+        // Model, quantity column, catalogue model, foreign key, model and brand columns.
+        return [
+            'battarySystems' => [EnergySystemBattery::class, 'battery_units', EnergyBattery::class, 'battery_type_id', 'battery_model', 'battery_brand'],
+            'battaryMountSystems' => [EnergySystemBatteryMount::class, 'unit', EnergyBatteryMount::class, 'energy_battery_mount_id', 'model', 'brand'],
+            'pvSystems' => [EnergySystemPv::class, 'pv_units', EnergyPv::class, 'pv_type_id', 'pv_model', 'pv_brand'],
+            'pvMountSystems' => [EnergySystemPvMount::class, 'unit', EnergyPvMount::class, 'energy_pv_mount_id', 'model', 'brand'],
+            'controllerSystems' => [EnergySystemChargeController::class, 'controller_units', EnergyChargeController::class, 'energy_charge_controller_id', 'charge_controller_model', 'charge_controller_brand'],
+            'inverterSystems' => [EnergySystemInverter::class, 'inverter_units', EnergyInverter::class, 'energy_inverter_id', 'inverter_model', 'inverter_brand'],
+            'btsSystems' => [EnergySystemBatteryTemperatureSensor::class, 'bts_units', EnergyBatteryTemperatureSensor::class, 'energy_battery_temperature_sensor_id', 'BTS_model', 'BTS_brand'],
+            'relayDriverSystems' => [EnergySystemRelayDriver::class, 'relay_driver_units', EnergyRelayDriver::class, 'relay_driver_type_id', 'model', 'brand'],
+            'loadRelaySystems' => [EnergySystemLoadRelay::class, 'load_relay_units', EnergyLoadRelay::class, 'energy_load_relay_id', 'load_relay_model', 'load_relay_brand'],
+            'bspSystems' => [EnergySystemBatteryStatusProcessor::class, 'bsp_units', EnergyBatteryStatusProcessor::class, 'energy_battery_status_processor_id', 'model', 'brand'],
+            'rccSystems' => [EnergySystemRemoteControlCenter::class, 'rcc_units', EnergyRemoteControlCenter::class, 'energy_remote_control_center_id', 'model', 'brand'],
+            'loggerSystems' => [EnergySystemMonitoring::class, 'monitoring_units', EnergyMonitoring::class, 'energy_monitoring_id', 'monitoring_model', 'monitoring_brand'],
+            'generatorSystems' => [EnergySystemGenerator::class, 'generator_units', EnergyGenerator::class, 'energy_generator_id', 'generator_model', 'generator_brand'],
+            'turbineSystems' => [EnergySystemWindTurbine::class, 'turbine_units', EnergyWindTurbine::class, 'energy_wind_turbine_id', 'wind_turbine_model', 'wind_turbine_brand'],
+            'pvMcbSystems' => [EnergySystemMcbPv::class, 'mcb_pv_units', EnergyMcbPv::class, 'energy_mcb_pv_id', 'model', 'brand'],
+            'controllerMcbSystems' => [EnergySystemMcbChargeController::class, 'mcb_controller_units', EnergyMcbChargeController::class, 'energy_mcb_charge_controller_id', 'model', 'brand'],
+            'inventerMcbSystems' => [EnergySystemMcbInverter::class, 'mcb_inverter_units', EnergyMcbInverter::class, 'energy_mcb_inverter_id', 'inverter_MCB_model', 'inverter_MCB_brand'],
+            'airConditionerSystems' => [EnergySystemAirConditioner::class, 'energy_air_conditioner_units', EnergyAirConditioner::class, 'energy_air_conditioner_id', 'model', 'brand'],
+            'cables' => [EnergySystemCable::class, 'unit'],
+            'fbsCabinets' => [EnergySystemFbsCabinet::class, 'unit'],
+            'fbsFans' => [EnergySystemFbsFan::class, 'unit'],
+            'fbsLocks' => [EnergySystemFbsLock::class, 'unit'],
+            'fbsWirings' => [EnergySystemFbsWiring::class, 'unit'],
+            'refrigerators' => [EnergySystemRefrigeratorCost::class, 'unit'],
+            'electricityRooms' => [EnergySystemElectricityRoom::class, 'unit'],
+            'electricityBosRooms' => [EnergySystemElectricityBosRoom::class, 'unit'],
+            'communityGrids' => [EnergySystemGrid::class, 'unit'],
+            'houseWirings' => [EnergySystemWiringHouse::class, 'unit'],
+        ];
+    }
+
+    private function inlineActiveQuery(string $model)
+    {
+        $query = $model::query();
+        if (\Illuminate\Support\Facades\Schema::hasColumn((new $model)->getTable(), 'is_archived')) {
+            $query->where('is_archived', 0);
+        }
+        return $query;
+    }
+
+    private function authorizeInlineEnergy(): void
+    {
+        abort_unless(Auth::guard('user')->check() &&
+            in_array(Auth::guard('user')->user()->user_type_id, [1, 2, 3, 4]), 403);
+    }
+
+    private function inlineViewData(EnergySystem $system): array
+    {
+        $componentMeta = [];
+        $componentOptions = [];
+        foreach ($this->inlineComponentDefinitions() as $key => $definition) {
+            [$model, $quantity] = $definition;
+            $meta = ['quantity' => $quantity, 'catalogue' => count($definition) > 2];
+            if ($meta['catalogue']) {
+                [, , $catalogue, $foreignKey, $modelField, $brandField] = $definition;
+                $meta['model'] = $modelField;
+                $meta['brand'] = $brandField;
+                $meta['selected'] = $model::where('energy_system_id', $system->id)
+                    ->pluck($foreignKey, 'id')->all();
+                $componentOptions[$key] = $this->inlineActiveQuery($catalogue)
+                    ->orderBy($modelField)->get()
+                    ->mapWithKeys(fn($item) => [$item->id => trim($item->{$modelField} . ' — ' . $item->{$brandField})])
+                    ->all();
+            }
+            $componentMeta[$key] = $meta;
+        }
+        $energyOptions = [
+            'energy_system_type_id' => $this->inlineActiveQuery(EnergySystemType::class)->orderBy('name')->pluck('name', 'id')->all(),
+            'energy_system_cycle_id' => EnergySystemCycle::orderBy('name')->pluck('name', 'id')->all(),
+            'energy_system_status_id' => $this->inlineActiveQuery(EnergySystemStatus::class)->orderBy('name')->pluck('name', 'id')->all(),
+            'community_id' => $this->inlineActiveQuery(Community::class)->orderBy('english_name')->pluck('english_name', 'id')->all(),
+            'compound_id' => $this->inlineActiveQuery(Compound::class)->orderBy('english_name')->pluck('english_name', 'id')->all(),
+            'retrieved_energy_system_id' => $this->inlineActiveQuery(EnergySystem::class)->where('id', '!=', $system->id)
+                ->where('energy_system_type_id', '!=', 2)->orderBy('name')->pluck('name', 'id')->all(),
+        ];
+        return compact('componentMeta', 'componentOptions', 'energyOptions');
+    }
+
+    public function inlineUpdate(Request $request, $id)
+    {
+        $this->authorizeInlineEnergy();
+        $system = EnergySystem::findOrFail($id);
+        $rules = [
+            'name' => 'required|string|max:255',
+            'serial_number' => 'nullable|string|max:255',
+            'installation_year' => 'nullable|integer|min:1900|max:2100',
+            'upgrade_year1' => 'nullable|integer|min:1900|max:2100',
+            'upgrade_year2' => 'nullable|integer|min:1900|max:2100',
+            'total_rated_power' => 'nullable|numeric|min:0',
+            'generated_power' => 'nullable|numeric|min:0',
+            'turbine_power' => 'nullable|numeric|min:0',
+            'earth_resistance' => 'nullable|numeric|min:0',
+            'earth_leakage_breaker_test' => 'nullable|in:passed,failed',
+            'earth_leakage_trip_value' => 'nullable|numeric|min:0',
+            'psc_value' => 'nullable|numeric|min:0',
+            'psc_unit' => 'nullable|in:A,kA',
+            'pfc_value' => 'nullable|numeric|min:0',
+            'pfc_unit' => 'nullable|in:A,kA',
+            'notes' => 'nullable|string',
+            'community_id' => 'nullable|integer',
+            'compound_id' => 'nullable|integer',
+            'energy_system_type_id' => 'required|integer',
+            'energy_system_cycle_id' => 'nullable|integer',
+            'energy_system_status_id' => 'required|integer',
+            'retrieved_energy_system_id' => 'nullable|integer',
+        ];
+        $request->validate(['field' => 'required|string', 'value' => 'present']);
+        $field = $request->input('field');
+        abort_unless(isset($rules[$field]), 422, 'Field is not editable.');
+        $value = validator(['value' => $request->input('value')], ['value' => $rules[$field]])->validate()['value'];
+        $relations = [
+            'energy_system_type_id' => [EnergySystemType::class, 'name'],
+            'energy_system_cycle_id' => [EnergySystemCycle::class, 'name'],
+            'energy_system_status_id' => [EnergySystemStatus::class, 'name'],
+            'community_id' => [Community::class, 'english_name'],
+            'compound_id' => [Compound::class, 'english_name'],
+            'retrieved_energy_system_id' => [EnergySystem::class, 'name'],
+        ];
+        $display = $value;
+        if (isset($relations[$field]) && $value !== null) {
+            [$model, $label] = $relations[$field];
+            $query = $this->inlineActiveQuery($model);
+            if ($field === 'retrieved_energy_system_id') {
+                $query->where('id', '!=', $id)->where('energy_system_type_id', '!=', 2);
+            }
+            $selected = $query->find($value);
+            if (!$selected) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['value' => 'Please choose a valid active record.']);
+            }
+            $display = $selected->{$label};
+        }
+        // Do not allow a compound/community mismatch when the relationship is available.
+        if (in_array($field, ['community_id', 'compound_id'])) {
+            $communityId = $field === 'community_id' ? $value : $system->community_id;
+            $compoundId = $field === 'compound_id' ? $value : $system->compound_id;
+            if ($compoundId && \Illuminate\Support\Facades\Schema::hasColumn((new Compound)->getTable(), 'community_id')) {
+                $compound = Compound::findOrFail($compoundId);
+                if ((string) $compound->community_id !== (string) $communityId) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['value' => 'The compound must belong to the selected community. Clear the compound first if moving the system.']);
+                }
+            }
+        }
+        $system->{$field} = $value;
+        foreach (['psc', 'pfc'] as $prefix) {
+            if (in_array($field, [$prefix . '_value', $prefix . '_unit']) &&
+                $system->{$prefix . '_value'} !== null && !$system->{$prefix . '_unit'}) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['value' => 'Please select the measurement unit first.']);
+            }
+        }
+        $system->save();
+        $system->refresh();
+        return response()->json(['success' => true, 'value' => $system->{$field},
+            'display' => isset($relations[$field]) ? $display : $system->{$field}]);
+    }
+
+    public function inlineComponentUpdate(Request $request, $id)
+    {
+        $this->authorizeInlineEnergy();
+        EnergySystem::findOrFail($id);
+        $data = $request->validate([
+            'component' => 'required|string', 'row_id' => 'required|integer',
+            'field' => 'required|in:units,cost,catalogue', 'value' => 'present',
+        ]);
+        $definitions = $this->inlineComponentDefinitions();
+        abort_unless(isset($definitions[$data['component']]), 422, 'Unknown component.');
+        $definition = $definitions[$data['component']];
+        [$model, $quantity] = $definition;
+        $row = $model::where('energy_system_id', $id)->findOrFail($data['row_id']);
+        $result = ['success' => true];
+        if ($data['field'] === 'catalogue') {
+            abort_unless(count($definition) > 2, 422);
+            [, , $catalogue, $foreignKey, $modelField, $brandField] = $definition;
+            $value = validator(['value' => $data['value']], ['value' => 'required|integer'])->validate()['value'];
+            $item = $this->inlineActiveQuery($catalogue)->findOrFail($value);
+            $row->{$foreignKey} = $item->id;
+            $result += ['value' => $item->id, 'model' => $item->{$modelField}, 'brand' => $item->{$brandField}];
+        } else {
+            $column = $data['field'] === 'units' ? $quantity : 'cost';
+            $value = validator(['value' => $data['value']], ['value' => 'required|numeric|min:0'])->validate()['value'];
+            $row->{$column} = $value;
+        }
+        $row->save();
+        $row->refresh();
+        if ($data['field'] !== 'catalogue') {
+            $result['value'] = $row->{$column};
+        }
+        return response()->json($result + ['units' => $row->{$quantity}, 'cost' => $row->cost]);
+    }
 
     /**
      * Delete a resource from storage.
      *
      * @param  \Illuminate\Http\Request  $request
-     * @return \Illuminate\Http\Response
+     * @return \Illuminate\Http\Response 
      */
     public function deleteEnergySystem(Request $request)
     {
@@ -2067,15 +2345,5 @@ class EnergySystemController extends Controller
         }
 
         return response()->json($response); 
-    }
-
-    /**
-     * 
-     * @return \Illuminate\Support\Collection
-     */
-    public function export(Request $request) 
-    {
-                
-        return Excel::download(new EnergySystemExport($request), 'energy_systems.xlsx');
-    }
+    } 
 }

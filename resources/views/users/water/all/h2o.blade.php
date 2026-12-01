@@ -33,36 +33,55 @@
             </div>
         </div>
 
-        <div class="row mt-2">
-            <div class="col-xl-4">
-                <label>BSF Status</label>
-                <select name="bsf_status_id" class="form-control">
-                    @if(isset($h2o->BsfStatus))
-                        <option selected disabled>{{$h2o->BsfStatus->name}}</option>
-                    @else
-                        <option disabled selected>Choose...</option>
-                    @endif
+<div class="row mt-2">
+    <div class="col-xl-3">
+        <label>BSF Status</label>
+        <select name="bsf_status_id" class="form-control">
+            <option value="" disabled {{ empty($h2o->bsf_status_id) ? 'selected' : '' }}>
+                Choose...
+            </option>
 
-                    @foreach($bsfStatuses as $status)
-                        <option value="{{$status->id}}">{{$status->name}}</option>
-                    @endforeach
-                </select>
-            </div>
+            @foreach($bsfStatuses as $status)
+                <option value="{{ $status->id }}"
+                    {{ old('bsf_status_id', $h2o->bsf_status_id ?? '') == $status->id ? 'selected' : '' }}>
+                    {{ $status->name }}
+                </option>
+            @endforeach
+        </select>
+    </div>
 
-            <div class="col-xl-4">
-                <label>Request Date</label>
-                <input type="date" name="h2o_request_date"
-                       value="{{ $h2o->h2o_request_date ?? $allWaterHolder->request_date }}"
-                       class="form-control">
-            </div>
+    <div class="col-xl-3">
+        <label>Request Date</label>
+        <input type="date"
+               name="h2o_request_date"
+               value="{{ old(
+                   'h2o_request_date',
+                   $h2o->h2o_request_date ?? $allWaterHolder->request_date ?? ''
+               ) }}"
+               class="form-control">
+    </div>
 
-            <div class="col-xl-4">
-                <label>Installation Year</label>
-                <input type="number" name="installation_year"
-                       value="{{ $h2o->installation_year ?? '' }}"
-                       class="form-control">
-            </div>
-        </div>
+    <div class="col-xl-3">
+        <label>Installation Year</label>
+        <input type="number"
+               name="installation_year"
+               value="{{ old('installation_year', $h2o->installation_year ?? '') }}"
+               class="form-control">
+    </div>
+
+    <div class="col-xl-3">
+        <label>Installation Date</label>
+        <input type="date"
+               name="h2o_installation_date"
+               value="{{ old(
+                   'h2o_installation_date',
+                   isset($h2o->h2o_installation_date)
+                       ? \Carbon\Carbon::parse($h2o->h2o_installation_date)->format('Y-m-d')
+                       : ''
+               ) }}"
+               class="form-control">
+    </div>
+</div>
 
         <div class="row mt-3">
             <div class="col-xl-4">

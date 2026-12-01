@@ -1,4 +1,3 @@
-
 @extends('layouts/layoutMaster')
 
 @section('title', 'internet systems')
@@ -116,9 +115,11 @@
             <div class="row">
                 <div class="col-xl-6 col-lg-6 col-md-6">
                     <h6>
-                        Community: 
+                        {{ $internetLocation && $internetLocation->town_id ? 'Town:' : 'Community:' }}
                         <span class="spanDetails">
-                            {{ $internetSystem->Community->english_name ?? 'N/A' }}
+                            {{ $internetLocation && $internetLocation->town_id
+                                ? ($internetLocation->town_name ?? 'N/A')
+                                : ($internetLocation->community_name ?? 'N/A') }}
                         </span>
                     </h6>
                 </div>
@@ -126,7 +127,7 @@
                     <h6>
                         Compound: 
                         <span class="spanDetails">
-                            {{ $internetSystem->Compound->english_name ?? 'N/A' }}
+                            {{ $internetLocation->compound_name ?? 'N/A' }}
                         </span>
                     </h6>
                 </div>

@@ -45,7 +45,10 @@ class MaintenanceLogs implements FromCollection, WithHeadings, WithTitle, Should
             ->leftJoin('energy_turbine_communities', 'all_maintenance_tickets.comet_id', 'energy_turbine_communities.comet_id')
             ->leftJoin('water_systems', 'all_maintenance_tickets.comet_id', 'water_systems.comet_id')
             ->leftJoin('internet_systems', 'all_maintenance_tickets.comet_id', 'internet_systems.comet_id')
-            ->leftJoin('all_maintenance_ticket_actions', 'all_maintenance_tickets.id', 'all_maintenance_ticket_actions.all_maintenance_ticket_id')
+            ->leftJoin('all_maintenance_ticket_actions', function ($join) {
+                $join->on('all_maintenance_tickets.id', '=', 'all_maintenance_ticket_actions.all_maintenance_ticket_id')
+                    ->where('all_maintenance_ticket_actions.is_archived', '=', 0);
+            })
             ->leftJoin('energy_issues', 'energy_issues.comet_id', 'all_maintenance_ticket_actions.action_id')
             ->leftJoin('energy_actions', 'energy_issues.energy_action_id', 'energy_actions.id')
             ->leftJoin('action_categories as energy_categories', 'energy_categories.id', 'energy_actions.action_category_id')
@@ -101,22 +104,22 @@ class MaintenanceLogs implements FromCollection, WithHeadings, WithTitle, Should
                 'maintenance_status_reasons.english_name as reason',
                 'maintenance_types.type',
                 DB::raw('CONCAT(
-                    COALESCE(energy_categories.arabic_name, refrigerator_categories.arabic_name, water_categories.arabic_name, 
-                    internet_categories.arabic_name), " - ", 
+                    GROUP_CONCAT(DISTINCT COALESCE(energy_categories.arabic_name, refrigerator_categories.arabic_name, water_categories.arabic_name, 
+                    internet_categories.arabic_name) SEPARATOR ", "), " - ", 
                     GROUP_CONCAT(DISTINCT COALESCE(energy_actions.arabic_name, refrigerator_actions.arabic_name, water_actions.arabic_name, 
                     internet_actions.arabic_name)), " - ", 
                     GROUP_CONCAT(DISTINCT COALESCE(energy_issues.arabic_name, refrigerator_issues.arabic_name, water_issues.arabic_name, 
                     internet_issues.arabic_name))
                     ) as category_action_issue'
                 ),
-                DB::raw('COALESCE(energy_categories.english_name, refrigerator_categories.english_name, 
-                    water_categories.english_name, internet_categories.english_name) as category'),
+                DB::raw('GROUP_CONCAT(DISTINCT COALESCE(energy_categories.english_name, refrigerator_categories.english_name, 
+                    water_categories.english_name, internet_categories.english_name) SEPARATOR ", ") as category'),
             
-                DB::raw('COALESCE(energy_actions.english_name, refrigerator_actions.english_name,
-                    water_actions.english_name, internet_actions.english_name) as action'),
+                DB::raw('GROUP_CONCAT(DISTINCT COALESCE(energy_actions.english_name, refrigerator_actions.english_name,
+                    water_actions.english_name, internet_actions.english_name) SEPARATOR ", ") as action'),
                 
-                DB::raw('COALESCE(energy_issues.english_name, refrigerator_issues.english_name, 
-                    water_issues.english_name, internet_issues.english_name) as issue'),
+                DB::raw('GROUP_CONCAT(DISTINCT COALESCE(energy_issues.english_name, refrigerator_issues.english_name, 
+                    water_issues.english_name, internet_issues.english_name) SEPARATOR ", ") as issue'),
                 
                 'all_maintenance_tickets.created_by',
                 'all_maintenance_tickets.start_date as visit_date', 
@@ -148,8 +151,7 @@ class MaintenanceLogs implements FromCollection, WithHeadings, WithTitle, Should
                 // 'all_maintenance_tickets.run_hour',
                 // 'all_maintenance_tickets.run_performed_hour',
                 'all_maintenance_tickets.notes'
-            ])->groupBy('all_maintenance_tickets.id', 'all_maintenance_ticket_actions.id', 
-                'energy_categories.english_name', 'water_categories.english_name', 'internet_categories.english_name');
+            ])->groupBy('all_maintenance_tickets.id');
 
         if($this->request->community_id) {
 

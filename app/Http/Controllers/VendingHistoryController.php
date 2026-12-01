@@ -42,30 +42,13 @@ class VendingHistoryController extends Controller
         if(Auth::guard('user')->user()->user_type_id == 1 || 
             Auth::guard('user')->user()->user_type_id == 2 ||
             Auth::guard('user')->user()->user_type_id == 3 ||
-            Auth::guard('user')->user()->user_type_id == 4) 
+            Auth::guard('user')->user()->user_type_id == 4 ||
+            Auth::guard('user')->user()->user_type_id == 10) 
         {
                 
             return $viewButton." ". $updateButton." ".$deleteButton;
         } else return $viewButton;
     }
-
-    /**
-     * Getting the total for different agents
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function getCounts()
-    {
-        $vendingHistoryCount = VendingHistory::where("is_archived", 0)->count();
-
-        $vendorsCount = Vendor::where("is_archived", 0)->count();
-
-        return response()->json([
-            'vendingHistoryCount' => $vendingHistoryCount,
-            'vendorsCount'       => $vendorsCount
-        ]);
-    }
-    
 
     /**
      * Display a listing of the resource.
@@ -97,7 +80,7 @@ class VendingHistoryController extends Controller
         //     }
         // }
 
-        
+         
         // #2
         // $allCommunityVendors = CommunityVendor::all();
         // foreach($allCommunityVendors as $allCommunityVendor) {
@@ -195,25 +178,6 @@ class VendingHistoryController extends Controller
                     "data" => $data
                 ]); 
             }
-
-            $communities = Community::where('is_archived', 0)
-                ->orderBy('english_name', 'ASC')
-                ->get();
-            $regions = Region::where('is_archived', 0)
-                ->orderBy('english_name', 'ASC')
-                ->get(); 
-            $vendors = Vendor::where('is_archived', 0)->get();
-            $vendorRegions = VendorRegion::where('is_archived', 0)->get();
-            $vendorUsers = VendorUserName::all();
-            $towns = Town::where('is_archived', 0)
-                ->orderBy('english_name', 'ASC')
-                ->get();
-            $services = ServiceType::where('is_archived', 0)->where("service_name", "!=", "Camera")->get();
-            $users = User::where('is_archived', 0)->get();
-
-            return view('vendor.index', compact('communities', 'regions', 'vendorRegions', 'vendorUsers',
-                'towns', 'services', 'vendors', 'users')
-            );
         } else {
 
             return view('errors.not-found');
@@ -241,10 +205,12 @@ class VendingHistoryController extends Controller
         $vendingHistory->total_amount_due = $request->total_amount_due;
         $vendingHistory->amount_collected = $request->amount_collected;
         $vendingHistory->remaining_balance = $request->remaining_balance;
+        $vendingHistory->old_amount = $request->old_amount;
         $vendingHistory->notes = $request->notes;
+        $vendingHistory->receive_number = $request->receive_number;
         $vendingHistory->save();
 
-        return redirect('/vending-history')
+        return redirect('/vending-summary')
             ->with('message', 'New Vending History Added Successfully!');
     }
 
@@ -321,9 +287,10 @@ class VendingHistoryController extends Controller
         $vendingHistory->amount_collected = $request->amount_collected;
         $vendingHistory->remaining_balance = $request->remaining_balance;
         $vendingHistory->notes = $request->notes;
+        $vendingHistory->receive_number = $request->receive_number;
         $vendingHistory->save();
 
-        return redirect('/vending-history')->with('message', 'Vending Visit Record Updated Successfully!');
+        return redirect('/vending-summary')->with('message', 'Vending Visit Record Updated Successfully!');
     }
 
     /**
@@ -416,9 +383,12 @@ class VendingHistoryController extends Controller
         if (!$vendor_id) {
 
             $html = '<option value="">Choose One...</option>';
+            $lastHistory = null;
+
         } else {
 
             $html = '<option value="">Select...</option>';
+            $lastHistory = null;
 
             $services = DB::table('vendor_services')
                 ->join('service_types', 'vendor_services.service_type_id', 'service_types.id')
@@ -432,6 +402,35 @@ class VendingHistoryController extends Controller
             }
         }
 
-        return response()->json(['html' => $html]);
+        return response()->json([
+            'html' => $html,
+            'lastHistory' => $lastHistory
+        ]);
+    }
+
+    /**
+     * Get resources from storage.
+     *
+     * @param  int $vendor_id, $service_id
+     * @return \Illuminate\Http\Response
+     */
+    public function getLastHistory($vendor_id, $service_id)
+    {
+        $vendorService = VendorService::where("is_archived", 0)
+            ->where('vendor_id', $vendor_id)
+            ->where('service_type_id', $service_id)
+            ->first();
+
+        $lastHistory = VendingHistory::where("is_archived", 0)
+            ->where('vendor_id', $vendor_id)
+            ->where('vendor_service_id', $vendorService->id)
+            ->latest('visit_date')
+            ->first();
+
+        return response()->json([
+
+            'last_collecting_date_to' => $lastHistory ? $lastHistory->collecting_date_to : null,
+            'old_remaining' => $lastHistory ? $lastHistory->remaining_balance : null
+        ]);
     }
 }

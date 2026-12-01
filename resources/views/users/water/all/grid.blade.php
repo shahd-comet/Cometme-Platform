@@ -37,12 +37,15 @@
                        class="form-control">
             </div>
 
-            <div class="col-xl-4">
-                <label>Request Date</label>
-                <input type="date" name="request_date"
-                       value="{{ $grid->request_date ?? $allWaterHolder->request_date }}"
-                       class="form-control">
-            </div>
+<div class="col-xl-4">
+    <label>Request Date</label>
+    <input type="date"
+           name="request_date"
+           value="{{ ($grid->system_id ?? null) == 2
+               ? ($grid->request_date ?? $allWaterHolder->request_date)
+               : '' }}"
+           class="form-control">
+</div>
         </div>
 
         <div class="row mt-3">

@@ -14,6 +14,7 @@ use App\Models\Camera;
 use App\Models\NvrCamera;
 use App\Models\Repository;
 use App\Models\Compound;
+use Illuminate\Support\Facades\DB;
 
 class CameraReturnedController extends Controller
 {
@@ -23,6 +24,7 @@ class CameraReturnedController extends Controller
             $query = CameraCommunityReturned::with([
                 'cameraCommunity.community',
                 'cameraCommunity.repository',
+                'cameraCommunity.town',
                 'cameraCommunity.compound',
                 'cameraCommunity.household',
                 'camera',
@@ -31,8 +33,31 @@ class CameraReturnedController extends Controller
 
             if ($request->filled('region_filter')) {
                 $regionId = $request->region_filter;
-                $query->whereHas('cameraCommunity.community', function ($q) use ($regionId) {
-                    $q->where('region_id', $regionId);
+                $query->whereHas('cameraCommunity', function ($locationQuery) use ($regionId) {
+                    $locationQuery->where(function ($q) use ($regionId) {
+                        $q->whereHas('community', function ($communityQuery) use ($regionId) {
+                            $communityQuery->where('region_id', $regionId);
+                        })
+                        ->orWhereHas('repository', function ($repositoryQuery) use ($regionId) {
+                            $repositoryQuery->where('region_id', $regionId);
+                        })
+                        ->orWhereHas('town', function ($townQuery) use ($regionId) {
+                            $townQuery->where('region_id', $regionId);
+                        })
+                        ->orWhereExists(function ($greenhouseQuery) use ($regionId) {
+                            $greenhouseQuery->select(DB::raw(1))
+                                ->from('greenhouses')
+                                ->whereColumn('greenhouses.id', 'camera_communities.greenhouse_id')
+                                ->where('greenhouses.region_id', $regionId);
+                        })
+                        ->orWhereExists(function ($energyQuery) use ($regionId) {
+                            $energyQuery->select(DB::raw(1))
+                                ->from('energy_systems')
+                                ->join('communities as energy_communities', 'energy_systems.community_id', '=', 'energy_communities.id')
+                                ->whereColumn('energy_systems.id', 'camera_communities.energy_system_id')
+                                ->where('energy_communities.region_id', $regionId);
+                        });
+                    });
                 });
             }
 
@@ -49,29 +74,122 @@ class CameraReturnedController extends Controller
             try {
                 return DataTables::of($query)
                 ->addIndexColumn()
+                ->filter(function ($query) use ($request) {
+
+    $search = trim((string) $request->input('search.value'));
+
+    if ($search === '') {
+        return;
+    }
+
+    $query->where(function ($mainQuery) use ($search) {
+
+        // Direct fields from camera_community_returned
+        $mainQuery->where('notes', 'LIKE', "%{$search}%")
+            ->orWhere('date', 'LIKE', "%{$search}%")
+            ->orWhere('number_of_cameras', 'LIKE', "%{$search}%")
+            ->orWhere('number_of_nvr', 'LIKE', "%{$search}%");
+
+        // Community, compound, repository and responsible household
+        $mainQuery->orWhereHas('cameraCommunity', function ($cameraCommunityQuery) use ($search) {
+
+            $cameraCommunityQuery
+                ->whereHas('community', function ($communityQuery) use ($search) {
+                    $communityQuery
+                        ->where('english_name', 'LIKE', "%{$search}%")
+                        ->orWhere('arabic_name', 'LIKE', "%{$search}%");
+                })
+
+                ->orWhereHas('repository', function ($repositoryQuery) use ($search) {
+                    $repositoryQuery
+                        ->where('name', 'LIKE', "%{$search}%");
+                })
+
+                ->orWhereHas('town', function ($townQuery) use ($search) {
+                    $townQuery
+                        ->where('english_name', 'LIKE', "%{$search}%")
+                        ->orWhere('arabic_name', 'LIKE', "%{$search}%");
+                })
+
+                ->orWhereExists(function ($greenhouseQuery) use ($search) {
+                    $greenhouseQuery->select(DB::raw(1))
+                        ->from('greenhouses')
+                        ->whereColumn('greenhouses.id', 'camera_communities.greenhouse_id')
+                        ->where('greenhouses.english_name', 'LIKE', "%{$search}%");
+                })
+
+                ->orWhereExists(function ($energyQuery) use ($search) {
+                    $energyQuery->select(DB::raw(1))
+                        ->from('energy_systems')
+                        ->whereColumn('energy_systems.id', 'camera_communities.energy_system_id')
+                        ->where('energy_systems.name', 'LIKE', "%{$search}%");
+                })
+
+                ->orWhereHas('compound', function ($compoundQuery) use ($search) {
+                    $compoundQuery
+                        ->where('english_name', 'LIKE', "%{$search}%")
+                        ->orWhere('arabic_name', 'LIKE', "%{$search}%");
+                })
+
+                ->orWhereHas('household', function ($householdQuery) use ($search) {
+                    $householdQuery
+                        ->where('english_name', 'LIKE', "%{$search}%")
+                        ->orWhere('arabic_name', 'LIKE', "%{$search}%");
+                });
+        });
+
+        // Camera type
+$mainQuery->orWhereHas('camera', function ($cameraQuery) use ($search) {
+    $cameraQuery->where('model', 'LIKE', "%{$search}%");
+});
+
+        // NVR
+$mainQuery->orWhereHas('nvrCamera', function ($nvrQuery) use ($search) {
+    $nvrQuery->where('model', 'LIKE', "%{$search}%");
+});
+    });
+
+}, true)
+
                 ->addColumn('community', function ($row) {
                     $cc = $row->cameraCommunity ?? null;
                     if (!$cc) return 'Unknown';
 
                     $community = $cc->community ? ($cc->community->english_name ?: $cc->community->arabic_name ?: null) : null;
                     $repository = $cc->repository ? ($cc->repository->name ?: null) : null;
+                    $town = $cc->town ? ($cc->town->english_name ?: null) : null;
                     $compound = $cc->compound ? ($cc->compound->english_name ?: null) : null;
                     $household = $cc->household ? ($cc->household->english_name ?: null) : null;
 
-                    $parts = [];
-                    if ($community) $parts[] = $community;
-                    if ($repository) $parts[] = $repository;
+                    if ($community) return $community;
+                    if ($repository) return $repository;
+                    if ($town) return $town;
 
-                    if (!empty($parts)) {
-                        $base = implode(' / ', $parts);
-                        return $compound ? ($base . ' - ' . $compound) : $base;
+                    if ($cc->greenhouse_id) {
+                        return DB::table('greenhouses')
+                            ->where('id', $cc->greenhouse_id)
+                            ->value('english_name') ?? 'Unknown';
                     }
 
-                    if ($household) return $household;
-                    if ($compound) return $compound;
-                    if ($repository) return $repository;
+                    if ($cc->energy_system_id) {
+                        return DB::table('energy_systems')
+                            ->where('id', $cc->energy_system_id)
+                            ->value('name') ?? 'Unknown';
+                    }
 
                     return 'Unknown';
+                })
+                ->addColumn('location_type', function ($row) {
+                    $cc = $row->cameraCommunity;
+
+                    if (!$cc) return null;
+                    if ($cc->community_id) return 'community';
+                    if ($cc->repository_id) return 'repository';
+                    if ($cc->town_id) return 'town';
+                    if ($cc->greenhouse_id) return 'greenhouse';
+                    if ($cc->energy_system_id) return 'energy_system';
+
+                    return null;
                 })
                 ->addColumn('repository', function ($row) {
                     return $row->repository->name ?? 'N/A';
@@ -106,7 +224,12 @@ class CameraReturnedController extends Controller
             }
         }
 
-        $cameraCommunities = CameraCommunity::with(['community', 'repository', 'compound'])->get();
+        $cameraCommunities = CameraCommunity::with(['community', 'repository', 'town', 'compound'])
+            ->where('is_archived', 0)
+            ->get();
+
+        $greenhouseNames = DB::table('greenhouses')->pluck('english_name', 'id');
+        $energySystemNames = DB::table('energy_systems')->pluck('name', 'id');
         $regions = Region::whereHas('communities.cameraCommunities')->get();
         $communities = Community::whereHas('cameraCommunities')->get();
         $cameras = Camera::all();
@@ -120,10 +243,31 @@ class CameraReturnedController extends Controller
             $community = $cc->community ?? null;
             $compound = $cc->compound ?? null;
             $repository = $cc->repository ?? null;
+            $town = $cc->town ?? null;
             $household = $cc->household ?? null;
             $communityName = $community ? ($community->english_name ?: $community->arabic_name ?: null) : null;
             $repositoryName = $repository ? ($repository->name ?: 'Repository #' . $repository->id) : null;
             $compoundName = $compound ? ($compound->english_name ?: 'Compound #' . $compound->id) : null;
+
+            if ($cc->greenhouse_id) {
+                $cc->display_name = 'Green House: ' .
+                    ($greenhouseNames->get($cc->greenhouse_id) ?? 'N/A');
+                $cc->location_type = 'greenhouse';
+                continue;
+            }
+
+            if ($cc->energy_system_id) {
+                $cc->display_name = 'Energy Room: ' .
+                    ($energySystemNames->get($cc->energy_system_id) ?? 'N/A');
+                $cc->location_type = 'energy_system';
+                continue;
+            }
+
+            if ($town) {
+                $cc->display_name = 'Town: ' . ($town->english_name ?? 'N/A');
+                $cc->location_type = 'town';
+                continue;
+            }
 
             $parts = [];
             if ($communityName) $parts[] = $communityName;
@@ -133,9 +277,11 @@ class CameraReturnedController extends Controller
                 // join community and repository with ' / '
                 $base = implode(' / ', $parts);
                 if ($compoundName) {
-                    $cc->display_name = $base . ' - ' . $compoundName;
+                    $cc->display_name = 'Community: ' . $base . ' - ' . $compoundName;
                 } else {
-                    $cc->display_name = $base;
+                    $cc->display_name = $communityName
+                        ? 'Community: ' . $base
+                        : 'Repository: ' . $base;
                 }
                 continue;
             }
@@ -196,6 +342,10 @@ class CameraReturnedController extends Controller
             'status' => 'nullable|in:0,1,2',
         ]);
 
+        $cameraCommunity = CameraCommunity::findOrFail(
+            $validated['camera_community_id']
+        );
+
         // Map form fields to model fields
         $data = [
             'camera_community_id' => $validated['camera_community_id'],
@@ -228,9 +378,43 @@ class CameraReturnedController extends Controller
 
     public function edit($id)
     {
-        $returned = CameraCommunityReturned::with(['cameraCommunity.community','cameraCommunity.repository','cameraCommunity.compound','cameraCommunity.household','camera','nvrCamera'])->findOrFail($id);
+        $returned = CameraCommunityReturned::with([
+            'cameraCommunity.community',
+            'cameraCommunity.repository',
+            'cameraCommunity.town',
+            'cameraCommunity.compound',
+            'cameraCommunity.household',
+            'camera',
+            'nvrCamera'
+        ])->findOrFail($id);
 
-        $cameraCommunities = CameraCommunity::with(['community', 'repository', 'compound', 'household'])->get();
+        $cameraCommunities = CameraCommunity::with([
+            'community',
+            'repository',
+            'town',
+            'compound',
+            'household'
+        ])
+            ->where('is_archived', 0)
+            ->get();
+
+        $greenhouseNames = DB::table('greenhouses')
+            ->pluck('english_name', 'id');
+
+        $energySystemNames = DB::table('energy_systems')
+            ->pluck('name', 'id');
+
+        $cameraCommunities->each(function ($cameraCommunity) use ($greenhouseNames, $energySystemNames) {
+            $cameraCommunity->setAttribute(
+                'greenhouse_name',
+                $greenhouseNames->get($cameraCommunity->greenhouse_id)
+            );
+
+            $cameraCommunity->setAttribute(
+                'energy_system_name',
+                $energySystemNames->get($cameraCommunity->energy_system_id)
+            );
+        });
         $cameras = Camera::all();
         $nvrCameras = NvrCamera::all();
         $repositories = Repository::all();

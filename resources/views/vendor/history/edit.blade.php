@@ -116,6 +116,23 @@
                     </div>
                 </div>
 
+                <div class="row">
+                    <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
+                        <fieldset class="form-group">
+                            <label class='col-md-12 control-label'>Old Amount</label>
+                            <input type="number" name="old_amount" class="form-control" id="totalAmount" 
+                                step="0.01" value="{{$vendingHistory->old_amount}}" readonly>
+                        </fieldset>
+                    </div>
+                    <div class="col-xl-4 col-lg-4 col-md-4 mb-1">
+                        <fieldset class="form-group">
+                            <label class='col-md-12 control-label'>Receive Number</label>
+                            <input type="text" name="receive_number" class="form-control"
+                                step="0.01" value="{{$vendingHistory->receive_number}}">
+                        </fieldset>
+                    </div>
+                </div>
+
   
                 <div class="row">
                     <div class="col-xl-12 col-lg-12 col-md-12 mb-1">

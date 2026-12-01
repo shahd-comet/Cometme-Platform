@@ -16,24 +16,49 @@
         margin-top: 20px;
     }
 
+    /* Communities container */
     .selected-communities {
         display: flex;
-        flex-wrap: wrap; /* allows wrapping if too many items */
-        gap: 5px; /* space between items */
+        flex-wrap: wrap;
+        gap: 5px;
     }
 
-    .community-item {
+    .selected-communities .community-item {
         display: flex;
         align-items: center;
         padding: 2px 8px;
         border-radius: 5px;
         background-color: #f1f1f1;
-        margin: 0; /* remove vertical margin, gap is handled by flex */
-        font-size: 0.9em;
+        margin: 0;
+        font-size: 0.9em; /* Communities slightly bigger */
     }
-    .community-item button {
-        margin-left: 5px; /* space between text and delete button */
+
+    .selected-communities .community-item button {
+        margin-left: 5px;
         padding: 0 5px;
+    }
+
+    /* Towns container */
+    .selected-towns {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+
+    .selected-towns .community-item { /* Use same .community-item class for towns */
+        display: flex;
+        align-items: center;
+        padding: 1px 5px; /* smaller padding for towns */
+        border-radius: 4px;
+        background-color: #e0e0e0; /* slightly different color for towns */
+        margin: 0;
+        font-size: 0.9em; /* smaller font for towns */
+    }
+
+    .selected-towns .community-item button {
+        margin-left: 3px;
+        padding: 0 4px;
+        font-size: 0.9em;
     }
 </style>
 
@@ -123,7 +148,7 @@
                                     @foreach($towns as $town)
                                         <option value="{{$town->id}}">{{$town->english_name}}</option>
                                     @endforeach
-                                @endif
+                                @endif 
                                 @endif
                             </select>
                         </fieldset>
@@ -202,6 +227,8 @@
 
                                             @php
                                                 $communitiesList = $vendorCommunities[$service->id][$user->vendor_user_name_id] ?? collect();
+                                                $townsList = $vendorCommunities[$service->id][$user->vendor_user_name_id] ?? collect();
+
                                             @endphp
 
                                             <div class="border p-2 mb-3">
@@ -220,14 +247,13 @@
                                                     @endforeach
                                                 </select>
 
+                                                <!-- Communities -->
                                                 <label class="mt-2">Communities</label>
-
                                                 <select name="served_communities[{{ $service->id }}][{{ $user->vendor_user_name_id }}][]"
-                                                    class="selectpicker form-control community-select"
-                                                    multiple
-                                                    data-service="{{ $service->id }}"
-                                                    data-user="{{ $user->vendor_user_name_id }}">
-
+                                                        class="selectpicker form-control community-select"
+                                                        multiple
+                                                        data-service="{{ $service->id }}"
+                                                        data-user="{{ $user->vendor_user_name_id }}">
                                                     @foreach($communities as $community)
                                                         <option value="{{ $community->id }}"
                                                             {{ $communitiesList->pluck('community_id')->contains($community->id) ? 'selected' : '' }}>
@@ -235,10 +261,23 @@
                                                         </option>
                                                     @endforeach
                                                 </select>
+                                                <div class="selected-communities mt-2" id="tagsCommunity{{ $service->id }}{{ $user->vendor_user_name_id }}"></div>
 
-                                                <div class="selected-communities mt-2"
-                                                    id="tags{{ $service->id }}{{ $user->vendor_user_name_id }}">
-                                                </div>
+                                                <!-- Towns -->
+                                                <label class="mt-2">Towns</label>
+                                                <select name="served_towns[{{ $service->id }}][{{ $user->vendor_user_name_id }}][]"
+                                                        class="selectpicker form-control town-select"
+                                                        multiple
+                                                        data-service="{{ $service->id }}"
+                                                        data-user="{{ $user->vendor_user_name_id }}">
+                                                    @foreach($towns as $town)
+                                                        <option value="{{ $town->id }}"
+                                                            {{ $communitiesList->pluck('town_id')->contains($town->id) ? 'selected' : '' }}>
+                                                            {{ $town->english_name }}
+                                                        </option>
+                                                    @endforeach
+                                                </select>
+                                                <div class="selected-towns mt-2" id="tagsTown{{ $service->id }}{{ $user->vendor_user_name_id }}"></div>
 
                                             </div>
 
@@ -279,7 +318,17 @@
                             @endforeach
                         </select>
 
-                        <div class="selected-communities mt-2"></div>
+                        <div class="selected-communities mt-2" id="tagsCommunity{{ $service->id }}{{ $user->vendor_user_name_id }}"></div>
+
+                        <label class="mt-2">Towns</label>
+                        <select class="selectpicker form-control community-select" multiple data-live-search="true">
+                            <option disabled selected>Choose towns</option>
+                            @foreach($towns as $town)
+                                <option value="{{ $town->id }}">{{ $town->english_name }}</option>
+                            @endforeach
+                        </select>
+
+                        <div class="selected-towns mt-2" id="tagsTown{{ $service->id }}{{ $user->vendor_user_name_id }}"></div>
                     </div>
                 </script>
 
@@ -369,118 +418,132 @@
     });
 
 
+
+    // Render tags for both communities and towns
     function renderTags(serviceId, userId) {
 
-        const select = $(`select[name="served_communities[${serviceId}][${userId}][]"]`);
-        const container = $(`#tags${serviceId}${userId}`);
+        // Communities
+        const selectCommunity = $(`select[name="served_communities[${serviceId}][${userId}][]"]`);
+        const containerCommunity = $(`#tagsCommunity${serviceId}${userId}`);
+        containerCommunity.empty();
 
-        container.empty();
+        let selectedCommunity = selectCommunity.val() || [];
+        if (!Array.isArray(selectedCommunity)) selectedCommunity = [selectedCommunity];
 
-        let selected = select.val() || [];
-
-        if (!Array.isArray(selected)) {
-            selected = [selected];
-        }
-
-        selected.forEach(id => {
-
-            const text = select.find(`option[value="${id}"]`).text();
-
-            container.append(`
+        selectedCommunity.forEach(id => {
+            const text = selectCommunity.find(`option[value="${id}"]`).text();
+            containerCommunity.append(`
                 <div class="community-item">
                     ${text}
-                    <button type="button"
-                            class="btn btn-sm btn-danger remove-community"
-                            data-service="${serviceId}"
-                            data-user="${userId}"
-                            data-id="${id}">
-                        ×
-                    </button>
+                    <button type="button" class="btn btn-sm btn-danger remove-community"
+                            data-service="${serviceId}" data-user="${userId}" data-id="${id}">×</button>
+                </div>
+            `);
+        });
+
+        // Towns
+        const selectTown = $(`select[name="served_towns[${serviceId}][${userId}][]"]`);
+        const containerTown = $(`#tagsTown${serviceId}${userId}`);
+        containerTown.empty();
+
+        let selectedTown = selectTown.val() || [];
+        if (!Array.isArray(selectedTown)) selectedTown = [selectedTown];
+
+        selectedTown.forEach(id => {
+            const text = selectTown.find(`option[value="${id}"]`).text();
+            containerTown.append(`
+                <div class="community-item">
+                    ${text}
+                    <button type="button" class="btn btn-sm btn-danger remove-town"
+                            data-service="${serviceId}" data-user="${userId}" data-id="${id}">×</button>
                 </div>
             `);
         });
     }
 
-    // when dropdown changes
-    $(document).on('changed.bs.select change', '.community-select', function () {
+    // Trigger rendering on change
+    $(document).on('changed.bs.select change', '.community-select, .town-select', function() {
 
         const serviceId = $(this).data('service');
         const userId = $(this).data('user');
-
         renderTags(serviceId, userId);
     });
 
-    // REMOVE BUTTON FIX
-    $(document).on('click', '.remove-community', function () {
+    // Remove community
+    $(document).on('click', '.remove-community', function() {
 
         const serviceId = $(this).data('service');
         const userId = $(this).data('user');
         const id = String($(this).data('id'));
-
         const select = $(`select[name="served_communities[${serviceId}][${userId}][]"]`);
 
         let values = select.val() || [];
-
-        if (!Array.isArray(values)) {
-            values = [values];
-        }
-
-        // IMPORTANT FIX: compare as strings
+        if (!Array.isArray(values)) values = [values];
         values = values.map(String).filter(v => v !== id);
 
-        select.val(values);
-
-        // refresh bootstrap-select (CRITICAL)
-        select.selectpicker('refresh');
-
+        select.val(values).selectpicker('refresh');
         renderTags(serviceId, userId);
     });
 
-    // INIT ON LOAD
-    $(document).ready(function () {
+    // Remove town
+    $(document).on('click', '.remove-town', function() {
 
-        $('.community-select').each(function () {
+        const serviceId = $(this).data('service');
+        const userId = $(this).data('user');
+        const id = String($(this).data('id'));
+        const select = $(`select[name="served_towns[${serviceId}][${userId}][]"]`);
+
+        let values = select.val() || [];
+        if (!Array.isArray(values)) values = [values];
+        values = values.map(String).filter(v => v !== id);
+
+        select.val(values).selectpicker('refresh');
+        renderTags(serviceId, userId);
+    });
+
+    // Initialize on page load
+    $(document).ready(function() {
+        $('.community-select, .town-select').each(function() {
 
             const serviceId = $(this).data('service');
             const userId = $(this).data('user');
-
             renderTags(serviceId, userId);
         });
-
     });
 
-    // Enable/disable select based on checkbox
+    // Enable/disable select based on service checkbox
     $(document).on('change', '.service-checkbox', function () {
+
         const serviceId = $(this).data('service-id');
         const container = $('#usersContainer' + serviceId);
-
         container.empty();
 
         if ($(this).is(':checked')) {
-            let templateHtml = $('#usernameTemplate').html();
-            let newRow = $(templateHtml);
+            const templateHtml = $('#usernameTemplate').html();
+            const newRow = $(templateHtml);
 
             newRow.addClass('username-block');
 
-            // Set names dynamically
-            newRow.find('.username-select')
-                .attr('name', `vendor_user_name_id[${serviceId}][]`);
-
+            // Set dynamic names for new user
+            newRow.find('.username-select').attr('name', `vendor_user_name_id[${serviceId}][]`);
             newRow.find('.community-select')
                 .attr('name', `served_communities[${serviceId}][new][]`)
                 .attr('data-service', serviceId)
                 .attr('data-user', 'new');
+            newRow.find('.town-select')
+                .attr('name', `served_towns[${serviceId}][new][]`)
+                .attr('data-service', serviceId)
+                .attr('data-user', 'new');
+
+            // Unique containers for tags
+            newRow.find('.selected-communities').attr('id', `tagsCommunity${serviceId}new`);
+            newRow.find('.selected-towns').attr('id', `tagsTown${serviceId}new`);
 
             container.append(newRow);
 
-            newRow.find('.selectpicker').each(function () {
-                $(this).selectpicker();
-            });
+            newRow.find('.selectpicker').each(function () { $(this).selectpicker(); });
         }
     });
-
-
-
 
 </script>
 

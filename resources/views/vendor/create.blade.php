@@ -132,7 +132,7 @@
                             <!-- Row for Username + Served Communities -->
                             <div class="row g-2">
                                 <!-- Vendor Username -->
-                                <div class="col-md-6">
+                                <div class="col-md-4">
                                     <label class="form-label mb-1">Vendor UserName</label>
                                     <select name="vendor_user_name_id[{{ $service->id }}][]" 
                                             class="vendingPointUsername selectpicker form-control" 
@@ -150,7 +150,7 @@
                                 </div>
 
                                 <!-- Served Communities -->
-                                <div class="col-md-6">
+                                <div class="col-md-4">
                                     <label class="form-label mb-1">Served Communities</label>
                                     <select name="served_communities[{{ $service->id }}][]" 
                                             class="selectpicker form-control" 
@@ -165,8 +165,24 @@
                                     </select>
                                     <div class="served-communities-error" style="color: red;"></div>
                                 </div>
-                            </div>
 
+                                <!-- Served towns -->
+                                <div class="col-md-4">
+                                    <label class="form-label mb-1">Served Towns</label>
+                                    <select name="served_towns[{{ $service->id }}][]" 
+                                            class="selectpicker form-control" 
+                                            data-live-search="true" 
+                                            multiple 
+                                            disabled>
+                                        @foreach($towns as $town)
+                                            <option value="{{ $town->id }}">
+                                                {{ $town->english_name }}
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                    <div class="served-towns-error" style="color: red;"></div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -221,17 +237,20 @@
         const serviceId = $(this).data('service-id');
         const usernameSelect = $('#vendingPointUsername' + serviceId);
         const communitiesSelect = $('select[name="served_communities[' + serviceId + '][]"]');
+        const townsSelect = $('select[name="served_towns[' + serviceId + '][]"]');
         const addBtn = $('.add-vendor-btn[data-service-id="' + serviceId + '"]');
 
         if ($(this).is(':checked')) {
 
             usernameSelect.prop('disabled', false);
             communitiesSelect.prop('disabled', false);
+            townsSelect.prop('disabled', false);
             addBtn.prop('disabled', false);
         } else {
 
             usernameSelect.prop('disabled', true).val(null).selectpicker('refresh');
             communitiesSelect.prop('disabled', true).val(null).selectpicker('refresh');
+            townsSelect.prop('disabled', true).val(null).selectpicker('refresh');
             addBtn.prop('disabled', true);
             $(this).closest('.card-body').find('.vendor-username-error').text('');
             $(this).closest('.card-body').find('.served-communities-error').text('');
@@ -239,6 +258,7 @@
 
         usernameSelect.selectpicker('refresh');
         communitiesSelect.selectpicker('refresh');
+        townsSelect.selectpicker('refresh');
     });
 
     $(document).on('click', '.add-vendor-btn', function() {
@@ -334,9 +354,11 @@
                 const serviceId = $(this).data('service-id');
                 const usernameSelect = $('#vendingPointUsername' + serviceId);
                 const communitiesSelect = $('select[name="served_communities[' + serviceId + '][]"]');
+                const townsSelect = $('select[name="served_towns[' + serviceId + '][]"]');
                 const card = $(this).closest('.card-body');
 
                 if ($(this).is(':checked')) {
+
                     if (!usernameSelect.val() || usernameSelect.val().length === 0) {
                         valid = false;
                         card.find('.vendor-username-error').text('Please select at least one username.');
@@ -350,9 +372,17 @@
                     } else {
                         card.find('.served-communities-error').text('');
                     }
+
+                    if (!townsSelect.val() || townsSelect.val().length === 0) {
+                        valid = false;
+                        card.find('.served-towns-error').text('Please select at least one town.');
+                    } else {
+                        card.find('.served-towns-error').text('');
+                    }
                 } else {
                     card.find('.vendor-username-error').text('');
                     card.find('.served-communities-error').text('');
+                    card.find('.served-towns-error').text('');
                 }
             });
 
@@ -360,7 +390,6 @@
                 e.preventDefault();
                 alert('Please fill all required fields for the checked services.');
             }
-        
 
             $(this).addClass('was-validated');  
             $('#vendor_region_id_error').empty();  
@@ -372,7 +401,5 @@
             this.submit();
         });
     });
-
 </script>
-
 @endsection

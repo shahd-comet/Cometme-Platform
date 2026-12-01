@@ -31,6 +31,10 @@
             return $this->belongsTo(Repository::class, 'repository_id', 'id');
         }
 
+        public function Town()
+        {
+            return $this->belongsTo(Town::class, 'town_id', 'id');
+        }
         public function compound()
         {
             return $this->belongsTo(Compound::class, 'compound_id', 'id');

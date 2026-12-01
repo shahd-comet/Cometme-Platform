@@ -37,6 +37,7 @@ class VendingPointExport implements FromCollection, WithHeadings, WithTitle, Sho
             ->leftJoin('vendor_user_names', 'vendor_services.vendor_user_name_id', 'vendor_user_names.id')
             ->leftJoin('community_vendors', 'vendors.id', 'community_vendors.vendor_id')
             ->leftJoin('communities as served_communities', 'community_vendors.community_id', 'served_communities.id')
+            ->leftJoin('towns as served_towns', 'community_vendors.town_id', 'served_towns.id')
             ->where('vendors.is_archived', 0)
             ->select(
                 'vendors.english_name as english_name',
@@ -48,7 +49,10 @@ class VendingPointExport implements FromCollection, WithHeadings, WithTitle, Sho
                     as exported_value'),
                 DB::raw("GROUP_CONCAT(DISTINCT COALESCE(service_types.service_name, '') SEPARATOR ', ') as service_name"),
                 DB::raw("GROUP_CONCAT(DISTINCT COALESCE(vendor_user_names.name, '') SEPARATOR ', ') as username"),
-                DB::raw("GROUP_CONCAT(DISTINCT COALESCE(served_communities.english_name, '') SEPARATOR ', ') as served_communities"),
+                DB::raw("GROUP_CONCAT(DISTINCT COALESCE(served_communities.english_name, '') SEPARATOR ', ') 
+                    as served_communities"),
+                DB::raw("GROUP_CONCAT(DISTINCT COALESCE(served_towns.english_name, '') SEPARATOR ', ') 
+                    as served_towns"),
             )->groupBy('vendors.id');
 
 
@@ -86,7 +90,8 @@ class VendingPointExport implements FromCollection, WithHeadings, WithTitle, Sho
     {
 
         return ["Vendor (English)", "Vendor (Arabic)", "Status", "Region", "Phone Number",
-            "Additional Phone Number", "Place", "Services", "Usernames", "Served Communities"];
+            "Additional Phone Number", "Place", "Services", "Usernames", "Served Communities",
+            "Served Towns"];
     }
 
 
@@ -113,7 +118,7 @@ class VendingPointExport implements FromCollection, WithHeadings, WithTitle, Sho
      */
     public function styles(Worksheet $sheet)
     {
-        $sheet->setAutoFilter('A1:J1');
+        $sheet->setAutoFilter('A1:K1');
 
         return [
 

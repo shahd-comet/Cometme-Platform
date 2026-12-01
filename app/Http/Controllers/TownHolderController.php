@@ -18,7 +18,10 @@ class TownHolderController extends Controller
         $viewButton = "<a type='button' class='viewTownHolder' data-bs-toggle='modal' data-bs-target='#townHolderDetails' data-id='".$row->id."'><i class='fa-solid fa-eye text-primary'></i></a>";
 
         if(Auth::guard('user')->user()->user_type_id == 1 || 
-            Auth::guard('user')->user()->user_type_id == 2 ) 
+            Auth::guard('user')->user()->user_type_id == 2||
+            Auth::guard('user')->user()->user_type_id == 10 ||
+            Auth::guard('user')->user()->user_type_id == 13
+            ) 
         {
                  
             return $viewButton." ". $updateButton." ".$deleteButton;
@@ -98,6 +101,19 @@ class TownHolderController extends Controller
             ]);
         }  
     }
+    private function validateBeneficiaries(Request $request): array
+{
+    return $request->validate([
+        'number_of_people' => 'nullable|integer|min:0',
+        'number_of_male' => 'nullable|integer|min:0',
+        'number_of_female' => 'nullable|integer|min:0',
+        'number_of_adults' => 'nullable|integer|min:0',
+        'number_of_children' => 'nullable|integer|min:0',
+        'school_students' => 'nullable|integer|min:0',
+        'university_students' => 'nullable|integer|min:0',
+    ]);
+}
+
 
     /**
      * Store a newly created resource in storage.
@@ -106,21 +122,42 @@ class TownHolderController extends Controller
      * @return \Illuminate\Http\Response
      */
     public function store(Request $request)
-    {
-        // Get Last comet_id
-        $last_comet_id = TownHolder::latest('id')->value('comet_id');
+{
+    $beneficiaries = $this->validateBeneficiaries($request);
 
-        $townHolder = TownHolder::create($request->all());
-        $townHolder->comet_id = ++$last_comet_id;
-        $townHolder->english_name = $request->english_name;
-        $townHolder->town_id = $request->town_id;
-        if($request->has_internet) $townHolder->has_internet = $request->has_internet;
-        if($request->has_refrigerator) $townHolder->has_refrigerator = $request->has_refrigerator;
-        $townHolder->save();
+    $last_comet_id = TownHolder::latest('id')->value('comet_id');
 
-        return redirect()->back()->with('message', 'New Town Holder Added Successfully!');
+    $townHolder = TownHolder::create($request->except([
+        'number_of_people',
+        'number_of_male',
+        'number_of_female',
+        'number_of_adults',
+        'number_of_children',
+        'school_students',
+        'university_students',
+    ]));
+
+    $townHolder->comet_id = ++$last_comet_id;
+    $townHolder->english_name = $request->english_name;
+    $townHolder->town_id = $request->town_id;
+
+    if ($request->has_internet) {
+        $townHolder->has_internet = $request->has_internet;
     }
 
+    if ($request->has_refrigerator) {
+        $townHolder->has_refrigerator = $request->has_refrigerator;
+    }
+
+    foreach ($beneficiaries as $field => $value) {
+        $townHolder->{$field} = $value;
+    }
+
+    $townHolder->save();
+
+    return redirect()->back()
+        ->with('message', 'New Town Holder Added Successfully!');
+}
      /**
      * View Edit page.
      *
@@ -141,20 +178,40 @@ class TownHolderController extends Controller
      * @param  \Illuminate\Http\Request  $request, int $id
      * @return \Illuminate\Http\Response
      */ 
-    public function update(Request $request, $id)
-    {
-        $townHolder = TownHolder::findOrFail($id);
+public function update(Request $request, $id)
+{
+    $beneficiaries = $this->validateBeneficiaries($request);
 
-        if($request->english_name) $townHolder->english_name = $request->english_name;
-        if($request->arabic_name) $townHolder->arabic_name = $request->arabic_name;
-        if($request->town_id) $townHolder->town_id = $request->town_id;
-        if($request->phone_number) $townHolder->phone_number = $request->phone_number;
-        $townHolder->has_internet = $request->has_internet;
-        $townHolder->has_refrigerator = $request->has_refrigerator;
-        $townHolder->save();
+    $townHolder = TownHolder::findOrFail($id);
 
-        return redirect('/other-holder')->with('message', 'Town Holder Updated Successfully!');
+    if ($request->english_name) {
+        $townHolder->english_name = $request->english_name;
     }
+
+    if ($request->arabic_name) {
+        $townHolder->arabic_name = $request->arabic_name;
+    }
+
+    if ($request->town_id) {
+        $townHolder->town_id = $request->town_id;
+    }
+
+    if ($request->phone_number) {
+        $townHolder->phone_number = $request->phone_number;
+    }
+
+    $townHolder->has_internet = $request->has_internet;
+    $townHolder->has_refrigerator = $request->has_refrigerator;
+
+    foreach ($beneficiaries as $field => $value) {
+        $townHolder->{$field} = $value;
+    }
+
+    $townHolder->save();
+
+    return redirect('/other-holder')
+        ->with('message', 'Town Holder Updated Successfully!');
+}
 
     /**
      * Show the specified resource from storage.

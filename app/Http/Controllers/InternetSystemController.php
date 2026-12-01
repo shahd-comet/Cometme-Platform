@@ -11,6 +11,7 @@ use DB;
 use Route;
 use App\Models\User;
 use App\Models\Community;
+use App\Models\Town;
 use App\Models\CommunityDonor;
 use App\Models\Donor;
 use App\Models\InternetUser; 
@@ -18,6 +19,7 @@ use App\Models\InternetUserDonor;
 use App\Models\InternetSystemType;
 use App\Models\InternetSystem;
 use App\Models\InternetSystemCommunity;
+use App\Models\InternetSystemReturn;
 use App\Models\Household;
 use App\Models\Region;
 use App\Models\Router;
@@ -67,11 +69,13 @@ class InternetSystemController extends Controller
         if (Auth::guard('user')->user() != null) {
 
             if ($request->ajax()) {
- 
+                
                 $data = DB::table('internet_system_communities')
                     ->where('internet_system_communities.is_archived', 0)
-                    ->join('communities', 'internet_system_communities.community_id', 
+                    ->leftJoin('communities', 'internet_system_communities.community_id', 
                         'communities.id')
+                    ->leftJoin('towns', 'internet_system_communities.town_id',
+                        'towns.id')
                     ->join('internet_systems', 'internet_system_communities.internet_system_id', 
                         'internet_systems.id')
                     ->join('internet_system_community_types', 'internet_system_community_types.internet_system_id', 
@@ -86,8 +90,12 @@ class InternetSystemController extends Controller
                         'internet_system_types.upgrade_year', 'internet_systems.system_name',
                         'internet_systems.id as id',
                         'internet_system_communities.created_at as created_at', 
-                        'internet_system_communities.updated_at as updated_at', 
-                        'communities.english_name as community_name')
+                        'internet_system_communities.updated_at as updated_at',
+                        DB::raw("COALESCE(communities.english_name, towns.english_name) as community_name"),
+                        DB::raw("CASE
+                            WHEN internet_system_communities.town_id IS NOT NULL THEN 'Town'
+                            ELSE 'Community'
+                        END as location_type"))
                     ->latest()
                     ->groupBy('internet_system_communities.id'); 
     
@@ -111,23 +119,64 @@ class InternetSystemController extends Controller
                         
                     })
                     ->filter(function ($instance) use ($request) {
-                        if (!empty($request->get('search'))) {
-                                $instance->where(function($w) use($request) {
-                                $search = $request->get('search');
+                        // search
+                        $searchParam = $request->get('search');
+                        $search = '';
+                        if (is_array($searchParam) && isset($searchParam['value'])) {
+                            $search = $searchParam['value'];
+                        } elseif (is_string($searchParam)) {
+                            $search = $searchParam;
+                        }
+
+                        if (!empty($search)) {
+                            $instance->where(function($w) use($search) {
                                 $w->orWhere('communities.english_name', 'LIKE', "%$search%")
-                                ->orWhere('internet_system_types.name', 'LIKE', "%$search%")
-                                ->orWhere('communities.arabic_name', 'LIKE', "%$search%")
-                                ->orWhere('internet_systems.system_name', 'LIKE', "%$search%")
-                                ->orWhere('internet_system_types.start_year', 'LIKE', "%$search%")
-                                ->orWhere('internet_system_types.upgrade_year', 'LIKE', "%$search%");
+                                  ->orWhere('towns.english_name', 'LIKE', "%$search%")
+                                  ->orWhere('internet_system_types.name', 'LIKE', "%$search%")
+                                  ->orWhere('communities.arabic_name', 'LIKE', "%$search%")
+                                  ->orWhere('towns.arabic_name', 'LIKE', "%$search%")
+                                  ->orWhere('internet_systems.system_name', 'LIKE', "%$search%")
+                                  ->orWhere('internet_system_types.start_year', 'LIKE', "%$search%")
+                                  ->orWhere('internet_system_types.upgrade_year', 'LIKE', "%$search%");
                             });
+                        }
+
+                        // filter by community id
+                        if (!empty($request->get('community_id'))) {
+                            $instance->where('communities.id', $request->get('community_id'));
+                        }
+
+                        // filter by internet system type id
+                        if (!empty($request->get('energy_type_id'))) {
+                            $instance->where('internet_system_types.id', $request->get('energy_type_id'));
+                        }
+
+                        // filter by start year
+                        if (!empty($request->get('year_from'))) {
+                            $instance->where('internet_systems.start_year', $request->get('year_from'));
                         }
                     })
                     ->rawColumns(['action'])
                     ->make(true);
             }
 
-            return view('system.internet.index');
+            // Summary counts for the index view
+            $totalInstalled = InternetSystem::count();
+            $totalHolders = InternetUser::where('active', 1)->count();
+            $totalReturned = InternetSystemReturn::where('is_archived', 0)->count();
+            $communities = Community::where('is_archived', 0)
+                ->orderBy('english_name', 'ASC')
+                ->get();
+
+            $internetTypes = InternetSystemType::all();
+
+            // Components stats are deferred until a dedicated components table exists
+            $componentsLost = 0;
+            $componentsReused = 0;
+
+            return view('system.internet.index', compact(
+                'totalInstalled', 'totalHolders', 'totalReturned', 'componentsLost', 'componentsReused', 'communities', 'internetTypes'
+            ));
         } else {
 
             return view('errors.not-found');
@@ -145,6 +194,9 @@ class InternetSystemController extends Controller
         $communities = Community::where('is_archived', 0)
             ->orderBy('english_name', 'ASC')
             ->get();
+        $towns = Town::where('is_archived', 0)
+            ->orderBy('english_name', 'ASC')
+            ->get();
         $controllers = InternetController::all();
         $internetSystemTypes = InternetSystemType::all();
         $routers = Router::all();
@@ -154,7 +206,7 @@ class InternetSystemController extends Controller
         $electricians = InternetElectrician::all();
         $connectors = InternetConnector::all();
 
-        return view('system.internet.create', compact('aps', 'communities', 'controllers',
+        return view('system.internet.create', compact('aps', 'communities', 'towns', 'controllers',
             'internetSystemTypes', 'routers', 'switches', 'ptps', 'uisps', 'electricians',
             'connectors'));
     }
@@ -166,7 +218,19 @@ class InternetSystemController extends Controller
      * @return \Illuminate\Http\Response
      */
     public function store(Request $request)
-    {        
+    {
+        $request->validate([
+            'location_type' => 'required|in:community,town',
+            'community_id' => 'nullable|required_if:location_type,community|exists:communities,id',
+            'compound_id' => 'nullable|exists:compounds,id',
+            'town_id' => 'nullable|required_if:location_type,town|exists:towns,id',
+            'internet_system_type_id' => 'required|array|min:1',
+            'internet_system_type_id.*' => 'exists:internet_system_types,id',
+            'system_name' => 'required|string|max:255',
+            'start_year' => 'required|integer|min:1900|max:' . (date('Y') + 1),
+            'notes' => 'nullable|string',
+        ]);
+
         // Get Last comet_id
         $last_comet_id = InternetSystem::latest('id')->value('comet_id');
 
@@ -194,18 +258,25 @@ class InternetSystemController extends Controller
         }
 
         $internetSystemCommunity = new InternetSystemCommunity();
-        $internetSystemCommunity->community_id = $request->community_id;
-        if($request->compound_id) $internetSystemCommunity->compound_id = $request->compound_id; 
+        $internetSystemCommunity->community_id =
+            $request->location_type === 'community' ? $request->community_id : null;
+        $internetSystemCommunity->compound_id =
+            $request->location_type === 'community' ? $request->compound_id : null;
+        $internetSystemCommunity->town_id =
+            $request->location_type === 'town' ? $request->town_id : null;
         $internetSystemCommunity->internet_system_id = $internetSystem->id;
         $internetSystemCommunity->save();
 
-        $community = Community::findOrFail($request->community_id);
-        $community->internet_service = "Yes";
-        if($community->internet_service_beginning_year == Null) {
+        if ($request->location_type === 'community') {
+            $community = Community::findOrFail($request->community_id);
+            $community->internet_service = "Yes";
 
-            $community->internet_service_beginning_year = $request->start_year;
+            if ($community->internet_service_beginning_year === null) {
+                $community->internet_service_beginning_year = $request->start_year;
+            }
+
+            $community->save();
         }
-        $community->save();
 
 
         return redirect('/internet-system')
@@ -715,6 +786,26 @@ class InternetSystemController extends Controller
     public function show($id)
     {
         $internetSystem = InternetSystem::findOrFail($id);
+
+        $internetLocation = DB::table('internet_system_communities')
+            ->leftJoin('communities', 'internet_system_communities.community_id', '=', 'communities.id')
+            ->leftJoin('compounds', 'internet_system_communities.compound_id', '=', 'compounds.id')
+            ->leftJoin('towns', 'internet_system_communities.town_id', '=', 'towns.id')
+            ->where('internet_system_communities.internet_system_id', $id)
+            ->where('internet_system_communities.is_archived', 0)
+            ->select(
+                'internet_system_communities.community_id',
+                'internet_system_communities.compound_id',
+                'internet_system_communities.town_id',
+                'communities.english_name as community_name',
+                'compounds.english_name as compound_name',
+                'towns.english_name as town_name'
+            )
+            ->first();
+
+        $lineOfSightMainCommunities = collect();
+        $lineOfSightSubCommunities = collect();
+
         $internetSystemTypes = InternetSystemCommunityType::where('internet_system_id', $id)
             ->where('is_archived', 0)
             ->get();
@@ -723,9 +814,10 @@ class InternetSystemController extends Controller
             ->get();
      
         foreach($internetCommunities as $internetCommunity) {
-            
-            $lineOfSightMainCommunities = LineOfSight::where("main_community_id", $internetCommunity->community_id)->get();
-            $lineOfSightSubCommunities = LineOfSight::where("sub_community_id", $internetCommunity->community_id)->get();
+            if ($internetCommunity->community_id) {
+                $lineOfSightMainCommunities = LineOfSight::where("main_community_id", $internetCommunity->community_id)->get();
+                $lineOfSightSubCommunities = LineOfSight::where("sub_community_id", $internetCommunity->community_id)->get();
+            }
         }
  
         // Router
@@ -847,7 +939,7 @@ class InternetSystemController extends Controller
         return view('system.internet.show', compact('routers', 'switches', 'controllers',
             'ptps', 'aps', 'apLites', 'uisps', 'internetSystem', 'internetSystemTypes', 
             'lineOfSightMainCommunities', 'lineOfSightSubCommunities', 'electricians',
-            'connectors', 'cables'));
+            'connectors', 'cables', 'internetLocation'));
     }
 
     /**

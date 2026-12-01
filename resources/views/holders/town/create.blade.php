@@ -71,7 +71,50 @@
                             </fieldset>
                         </div>
                     </div>
+                    <hr>
+
+<h5 class="mb-3">Beneficiaries</h5>
+
+@php
+    $beneficiaryFields = [
+        'number_of_people' => 'Total Beneficiaries',
+        'number_of_male' => '# of Male',
+        'number_of_female' => '# of Female',
+        'number_of_adults' => '# of Adults',
+        'number_of_children' => '# of Children',
+        'school_students' => '# of School Students',
+        'university_students' => '# of University Students',
+    ];
+@endphp
+
+<div class="row">
+    @foreach($beneficiaryFields as $field => $label)
+        <div class="col-md-6 mb-3">
+            <fieldset class="form-group">
+                <label for="create_town_{{ $field }}">
+                    {{ $label }}
+                </label>
+
+                <input
+                    type="number"
+                    class="form-control @error($field) is-invalid @enderror"
+                    id="create_town_{{ $field }}"
+                    name="{{ $field }}"
+                    value="{{ old($field) }}"
+                    min="0"
+                    step="1"
+                    placeholder="Enter {{ $label }}"
+                >
+
+                @error($field)
+                    <div class="invalid-feedback">{{ $message }}</div>
+                @enderror
+            </fieldset>
+        </div>
+    @endforeach
+</div>
                 </div>
+                
                 <div class="modal-footer">
                     <button type="submit" class="btn btn-success btn-sm">Submit
                     </button>

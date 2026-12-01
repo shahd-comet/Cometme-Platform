@@ -17,59 +17,72 @@
 
 @section('content')
 <h4 class="py-3 breadcrumb-wrapper mb-4">
-    <span class="text-muted fw-light">Edit </span> 
-        @if($allEnergyIncident) 
+    <span class="text-muted fw-light">Edit </span>
 
-            @if($allEnergyIncident->all_energy_meter_id)
-                @if($allEnergyIncident->AllEnergyMeter->household_id)
-                    {{$allEnergyIncident->AllEnergyMeter->Household->english_name}}
-                @else @if($allEnergyIncident->AllEnergyMeter->public_structure_id)
-
-                    {{$allEnergyIncident->AllEnergyMeter->PublicStructure->english_name}}
-                @endif
-                @endif
-            @else @if($allEnergyIncident->energy_system_id)
-                {{$allEnergyIncident->EnergySystem->name}} - <span class="text-warning">Energy System</span>
-            @endif
-            @endif
-        @else @if($allWaterIncident)
-
-            @if($allWaterIncident->all_water_holder_id)
-                @if($allWaterIncident->AllWaterHolder->household_id)
-                    {{$allWaterIncident->AllWaterHolder->Household->english_name}}
-                @else @if($allWaterIncident->AllWaterHolder->public_structure_id)
-
-                    {{$allWaterIncident->AllWaterHolder->PublicStructure->english_name}}
-                @endif
-                @endif
-            @else @if($allWaterIncident->water_system_id)
-                {{$allWaterIncident->WaterSystem->name}} - <span class="text-info">Water System</span>
-            @endif
-            @endif
-        @else @if($allInternetIncident)
-
-            @if($allInternetIncident->internet_user_id)
-                @if($allInternetIncident->InternetUser->household_id)
-                    {{$allInternetIncident->InternetUser->Household->english_name}}
-                @else @if($allInternetIncident->InternetUser->public_structure_id)
-
-                    {{$allInternetIncident->InternetUser->PublicStructure->english_name}}
-                @endif
-                @endif
-            @else @if($allInternetIncident->community_id)
-                {{$allInternetIncident->InternetSystemCommunity->InternetSystem->system_name}} - <span class="text-success">Internet System</span>
-            @endif
-            @endif
-        @else @if($allCameraIncident)
-
-            {{$allCameraIncident->Community->english_name}} - <span class="text-primary">Camera</span>
+    @if($allEnergyIncident)
+        @if($allEnergyIncident->all_energy_meter_id)
+            {{
+                data_get($allEnergyIncident, 'AllEnergyMeter.Household.english_name')
+                ?: data_get($allEnergyIncident, 'AllEnergyMeter.PublicStructure.english_name')
+                ?: 'Unknown holder'
+            }}
+        @elseif($allEnergyIncident->energy_system_id)
+            {{ data_get($allEnergyIncident, 'EnergySystem.name') ?: 'Unknown system' }}
+            - <span class="text-warning">Energy System</span>
         @endif
+
+    @elseif($allWaterIncident)
+        @if($allWaterIncident->all_water_holder_id)
+            {{
+                data_get($allWaterIncident, 'AllWaterHolder.Household.english_name')
+                ?: data_get($allWaterIncident, 'AllWaterHolder.PublicStructure.english_name')
+                ?: 'Unknown holder'
+            }}
+        @elseif($allWaterIncident->water_system_id)
+            {{ data_get($allWaterIncident, 'WaterSystem.name') ?: 'Unknown system' }}
+            - <span class="text-info">Water System</span>
         @endif
+
+    @elseif($allInternetIncident)
+        @if($allInternetIncident->internet_user_id)
+            {{
+                data_get($allInternetIncident, 'InternetUser.Household.english_name')
+                ?: data_get($allInternetIncident, 'InternetUser.PublicStructure.english_name')
+                ?: 'Unknown holder'
+            }}
+        @elseif($allInternetIncident->community_id)
+            {{
+                data_get($allInternetIncident, 'InternetSystemCommunity.InternetSystem.system_name')
+                ?: 'Unknown system'
+            }}
+            - <span class="text-success">Internet System</span>
         @endif
+
+    @elseif($allCameraIncident)
+        @if($allCameraIncident->internet_system_community_id)
+            {{
+                data_get($allCameraIncident, 'InternetSystemCommunity.InternetSystem.system_name')
+                ?: 'Unknown system'
+            }}
+        @else
+            {{ data_get($allCameraIncident, 'Community.english_name') ?: 'Unknown community' }}
         @endif
-    <span class="text-muted fw-light">Information </span> 
+
+        - <span class="text-primary">Camera</span>
+
+    @elseif($allAgricultureIncident)
+        @if($allAgricultureIncident->agriculture_holder_id)
+            {{ $agricultureHolderName ?: 'Unknown holder' }}
+        @elseif($allAgricultureIncident->agriculture_system_id)
+            {{ $agricultureSystemName ?: 'Unknown system' }}
+            - <span class="text-success">Agriculture System</span>
+        @else
+            <span class="text-success">Agriculture</span>
+        @endif
+    @endif
+
+    <span class="text-muted fw-light"> Information</span>
 </h4>
-
 <div class="card">
     <div class="card-content collapse show">
         <div class="card-body">

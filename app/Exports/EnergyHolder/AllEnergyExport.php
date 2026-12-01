@@ -2,11 +2,11 @@
 
 namespace App\Exports\EnergyHolder;
 
+use App\Exports\EnergyIncidentExport;
+use App\Exports\EnergyIncidentSummaryExport;
 use Maatwebsite\Excel\Concerns\Exportable;
-use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
-
-use DB;
+use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 
 class AllEnergyExport implements WithMultipleSheets, ShouldAutoSize
 {
@@ -14,26 +14,23 @@ class AllEnergyExport implements WithMultipleSheets, ShouldAutoSize
 
     protected $request;
 
-    function __construct($request) { 
-         
+    public function __construct($request)
+    {
         $this->request = $request;
     }
- 
-    /**
-     * @return array
-     */ 
+
     public function sheets(): array
     {
-        $sheets = [   
+        return [
             // new EnergySummary($this->request),
-            new EnergyHolders($this->request), 
+            new EnergyHolders($this->request),
             new HouseholdMeters($this->request),
             new ActiveEnergyUsers($this->request),
             // new EnergyUsers($this->request),
-            // new PublicMeters($this->request)
-            // new VendingMeters($this->request)
+            // new PublicMeters($this->request),
+            // new VendingMeters($this->request),
+            new EnergyIncidentSummaryExport($this->request),
+            new EnergyIncidentExport($this->request),
         ];
-
-        return $sheets;
     }
 }

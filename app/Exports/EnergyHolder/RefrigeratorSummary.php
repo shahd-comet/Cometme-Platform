@@ -29,6 +29,7 @@ class RefrigeratorSummary implements FromCollection, WithHeadings, WithTitle, Sh
             ->join('communities', 'refrigerator_holders.community_id', 'communities.id')
             ->join('regions', 'communities.region_id', 'regions.id')
             ->join('sub_regions', 'communities.sub_region_id', 'sub_regions.id')
+            ->leftJoin('refrigerator_models', 'refrigerator_models.id', 'refrigerator_holders.refrigerator_model_id')
             ->leftJoin('households', 'refrigerator_holders.household_id', 'households.id')
             ->leftJoin('public_structures', 'refrigerator_holders.public_structure_id', 
                 'public_structures.id')
@@ -52,6 +53,7 @@ class RefrigeratorSummary implements FromCollection, WithHeadings, WithTitle, Sh
                 DB::raw('IFNULL(energy_systems.name, energy_system_publics.name) as energy_name'),
                 DB::raw('IFNULL(energy_system_types.name, type_publics.name) as energy_type'),
                 'refrigerator_holders.year', 'refrigerator_holders.date', 
+                'refrigerator_models.name as model', 'refrigerator_holders.refrigerator_type_id', 
                 'refrigerator_holders.is_paid', 'refrigerator_holders.payment',  
                 'refrigerator_holder_receive_numbers.receive_number', 'refrigerator_holders.status');
 
@@ -81,10 +83,11 @@ class RefrigeratorSummary implements FromCollection, WithHeadings, WithTitle, Sh
      * 
      * @return response()
      */
-    public function headings(): array
+    public function headings(): array 
     {
         return ["Energy Holder", "Community", "Region", "Sub Region", "Energy Cycle Year",
-            "Energy System", "Energy Type", "Year", "Date", "Is Paid", "Payment", "Receive Number", 
+            "Energy System", "Energy Type", "Year", "Date", "Refrigerator Model", "Refrigerator Type",
+            "Is Paid", "Payment", "Receive Number", 
             "Status"];
     }
 
@@ -100,7 +103,7 @@ class RefrigeratorSummary implements FromCollection, WithHeadings, WithTitle, Sh
      */
     public function styles(Worksheet $sheet)
     {
-        $sheet->setAutoFilter('A1:M1');
+        $sheet->setAutoFilter('A1:O1');
 
         return [
             // Style the first row as bold text.

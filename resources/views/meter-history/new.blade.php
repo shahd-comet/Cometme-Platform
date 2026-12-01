@@ -763,8 +763,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         
                         // Now try to fetch public structures separately
                         if (publicStructureSelect) {
-                            fetch(`/api/community/${communityId}/public-structures`)
-                                .then(response => response.json())
+                            fetch(`{{ url('/meter-history/public-structures') }}/${communityId}`)                                .then(response => response.json())
                                 .then(publicStructuresData => {
                                     publicStructureSelect.innerHTML = '<option disabled selected>Choose public structure...</option>';
                                     
@@ -1221,5 +1220,6 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     
 });
+
 </script>
 @endsection

@@ -43,10 +43,13 @@ use App\Models\H2oSystemIncident;
 use App\Models\Incident;
 use App\Models\IncidentStatus;
 use App\Models\WaterSystemCable;
+use App\Models\WaterSystemUpgrade;
+use App\Models\WaterSystemUpgradeItem;
 use App\Exports\Water\OldSystemHolders;
 use App\Exports\Water\GridLargeHolders;
 use App\Exports\Water\GridSmallHolders;
 use App\Exports\Water\NetworkHolders;
+use App\Exports\Water\WaterSystemExport;  
 use Auth;
 use DB;
 use Route;
@@ -55,64 +58,106 @@ use Excel;
 
 class WaterSystemController extends Controller
 { 
-     /**
+    /**
+     * Component types an upgrade can contain.
+     */
+    private const COMPONENTS = [
+        'tank'      => ['label' => 'Tank',   'model' => WaterTank::class,      'fk' => 'water_tank_id'],
+        'pump'      => ['label' => 'Pump',   'model' => WaterPump::class,      'fk' => 'water_pump_id'],
+        'pipe'      => ['label' => 'Pipe',   'model' => WaterPipe::class,      'fk' => 'water_pipe_id'],
+        'filter'    => ['label' => 'Filter', 'model' => WaterFilter::class,    'fk' => 'water_filter_id'],
+        'connector' => ['label' => 'Connector',   'model' => WaterConnector::class, 'fk' => 'water_connector_id'],
+        'tap'       => ['label' => 'Tap',    'model' => WaterTap::class,       'fk' => 'water_tap_id'],
+        'valve'     => ['label' => 'Valve',  'model' => WaterValve::class,     'fk' => 'water_valve_id'],
+        'electrical'=> ['label' => 'Electrical', 'model' => WaterElectrical::class, 'fk' => 'water_electrical_id'],
+    ];
+
+    /**
      * Display a listing of the resource.
      *
      * @return \Illuminate\Http\Response
      */
     public function index(Request $request)
     {	
-
         if (Auth::guard('user')->user() != null) {
 
             if ($request->ajax()) { 
+
+                $canManage = in_array(Auth::guard('user')->user()->user_type_id, [1, 2, 5, 11]);
+
+                $upgradesCountSql = '(SELECT COUNT(*) FROM water_system_upgrades
+                    WHERE water_system_upgrades.water_system_id = water_systems.id)';
 
                 $data = DB::table('water_systems')
                     ->join('water_system_types', 'water_systems.water_system_type_id', 
                         'water_system_types.id')
                     ->select('water_systems.id as id', 'water_systems.name as name',
-                        'water_systems.description', 'water_systems.year', 'water_system_types.type',
+                        'water_systems.description', 'water_systems.year',
+                        'water_system_types.id as type_id', 'water_system_types.type',
+                        DB::raw($upgradesCountSql . ' as upgrades_count'),
                         'water_systems.created_at as created_at',
-                        'water_systems.updated_at as updated_at',)
-                    ->latest();
+                        'water_systems.updated_at as updated_at');
 
                 return Datatables::of($data)
                     ->addIndexColumn()
-                    ->addColumn('action', function($row) {
-    
-                        $viewButton = "<a type='button' class='viewWaterSystem' data-id='".$row->id."' ><i class='fa-solid fa-eye text-info'></i></a>";
-                        $updateButton = "<a type='button' class='updateWaterSystem' data-id='".$row->id."' ><i class='fa-solid fa-pen-to-square text-success'></i></a>";
-                        $deleteButton = "<a type='button' class='deleteWaterSystem' data-id='".$row->id."'><i class='fa-solid fa-trash text-danger'></i></a>";
-                        
-                        if(Auth::guard('user')->user()->user_type_id == 1 || 
-                            Auth::guard('user')->user()->user_type_id == 2 ||
-                            Auth::guard('user')->user()->user_type_id == 5 ||
-                            Auth::guard('user')->user()->user_type_id == 11) 
-                        {
-                                
-                            return $viewButton." ". $updateButton." ".$deleteButton;
-                        } else return $viewButton;
+                    ->addColumn('action', function($row) use ($canManage) {
+
+                        $view = "<a href='" . url('/water-system/' . $row->id) . "' class='ws-act view' title='View details'><i class='bx bx-show'></i></a>";
+
+                        if (!$canManage) return $view;
+
+                        $edit = "<a href='" . url('/water-system/' . $row->id . '/edit') . "' target='_blank' class='ws-act edit' title='Edit system'><i class='bx bx-edit'></i></a>";
+                        $upgrade = "<a href='" . url('/water-system/' . $row->id . '/upgrade') . "' target='_blank' class='ws-act upgrade' title='Add upgrade'><i class='bx bx-trending-up'></i></a>";
+                        $export = "<a href='" . url('/water-system/' . $row->id . '/export-components') . "' class='ws-act export' title='Export to Excel'><i class='bx bx-download'></i></a>";
+                        $delete = "<a href='#' class='ws-act delete deleteWaterSystem' data-id='" . $row->id . "' title='Delete system'><i class='bx bx-trash'></i></a>";
+
+                        return $view . $edit . $upgrade . $export . $delete;
                     })
                     ->addColumn('systemName', function($row) {
 
-                        $systemName = "";
-                        $systemName = "<a type='button' class='getWaterHolders text-info' data-id='".$row->id."' data-bs-toggle='modal' data-bs-target='#waterSystemHolderModal' >". $row->name ."</a>";
-
-                        return $systemName;
+                        return "<a type='button' class='getWaterHolders text-info fw-semibold' data-id='" . $row->id . "' data-bs-toggle='modal' data-bs-target='#waterSystemHolderModal' >" . e($row->name) . "</a>";
                     })
-                   
-                    ->filter(function ($instance) use ($request) {
-                        if (!empty($request->get('search'))) {
-                                $instance->where(function($w) use($request){
-                                $search = $request->get('search');
+                    ->editColumn('type', function($row) {
+
+                        $colors = ['primary', 'info', 'success', 'warning', 'secondary', 'danger'];
+                        $color = $colors[$row->type_id % count($colors)];
+
+                        return "<span class='badge bg-label-" . $color . "'>" . e($row->type) . "</span>";
+                    })
+                    ->editColumn('description', function($row) {
+
+                        return \Illuminate\Support\Str::limit($row->description, 90);
+                    })
+                    ->addColumn('upgrades', function($row) {
+
+                        return $row->upgrades_count > 0
+                            ? "<span class='badge rounded-pill bg-label-warning'><i class='bx bx-trending-up'></i> " . $row->upgrades_count . "</span>"
+                            : "<span class='text-muted'>-</span>";
+                    })
+                    ->orderColumn('systemName', 'water_systems.name $1')
+                    ->orderColumn('upgrades', 'upgrades_count $1')
+                    ->filter(function ($instance) use ($request, $upgradesCountSql) {
+
+                        $search = $request->get('search');
+
+                        if (!empty($search) && is_string($search)) {
+                            $instance->where(function($w) use($search){
                                 $w->orWhere('water_systems.name', 'LIKE', "%$search%")
                                 ->orWhere('water_systems.description', 'LIKE', "%$search%")
                                 ->orWhere('water_system_types.type', 'LIKE', "%$search%")
                                 ->orWhere('water_systems.year', 'LIKE', "%$search%");
                             });
                         }
+
+                        if ($request->filled('type_id')) {
+                            $instance->where('water_system_types.id', $request->get('type_id'));
+                        }
+
+                        if ($request->get('upgraded') == 1) {
+                            $instance->whereRaw($upgradesCountSql . ' > 0');
+                        }
                     })
-                ->rawColumns(['action', 'systemName'])
+                ->rawColumns(['action', 'systemName', 'type', 'upgrades'])
                 ->make(true);
             }
     
@@ -152,8 +197,15 @@ class WaterSystemController extends Controller
     
                 $arrayIncidents[++$key] = [$value->name, $value->number];
             }
+
+            // Summary cards + type filter on the list page
+            $systemsCount = WaterSystem::count();
+            $upgradesCount = WaterSystemUpgrade::count();
+            $upgradedSystems = WaterSystemUpgrade::distinct()->count('water_system_id');
+            $waterSystemTypes = WaterSystemType::orderBy('type', 'ASC')->get();
     
-            return view('system.water.index', compact('h2oIncidentsNumber'))
+            return view('system.water.index', compact('h2oIncidentsNumber', 'systemsCount',
+                'upgradesCount', 'upgradedSystems', 'waterSystemTypes'))
             ->with(
                 'waterSystemTypeData', json_encode($waterArray))
             ->with('h2oIncidents', json_encode($arrayIncidents));
@@ -206,14 +258,8 @@ class WaterSystemController extends Controller
         $waterSystem->description = $request->description;
         if($request->water_system_cycle_id) $waterSystem->water_system_cycle_id = $request->water_system_cycle_id;
         $waterSystem->year = $request->year;
-        $waterSystem->upgrade_year1 = $request->upgrade_year1;
-        $waterSystem->upgrade_year2 = $request->upgrade_year2;
         $waterSystem->notes = $request->notes;
         $waterSystem->save();
-
-        $waterSystemCable = new WaterSystemCable();
-        $waterSystemCable->water_system_id = $waterSystem->id;
-        $waterSystemCable->save();
 
         if($request->community_id && $request->water_system_type_id == 4) {
 
@@ -224,12 +270,13 @@ class WaterSystemController extends Controller
             $community->water_service = "Yes";
             $community->save();
 
-            $left = "Left";
-            $leftStatus = HouseholdStatus::where('status', 'like', '%' . $left. '%')->first(); 
+            // Statuses to exclude
+            $excludedStatuses = ['Left', 'Displaced', 'On Hold'];
+            $excludedStatusIds = HouseholdStatus::whereIn('status', $excludedStatuses)->pluck('id')->toArray();
 
             $households = Household::where("is_archived", 0)
                 ->where("community_id", $request->community_id)
-                ->where("household_status_id", "!=", $leftStatus->id)
+                ->whereNotIn("household_status_id", $excludedStatusIds)
                 ->orderBy('english_name', 'ASC')
                 ->get();
 
@@ -246,7 +293,23 @@ class WaterSystemController extends Controller
 
                 $exist = AllWaterHolder::where("household_id", $household->id)->first();
                 $existNetwork = WaterNetworkUser::where("household_id", $household->id)->first();
-                if(!$exist) {
+
+                $createForCompound = true;
+
+                if($request->compound_id) {
+                    // Check if household belongs to this compound
+                    $link = DB::table('compound_households')
+                        ->where('is_archived', 0)
+                        ->where('household_id', $household->id)
+                        ->where('compound_id', $request->compound_id)
+                        ->first();
+
+                    if(!$link) {
+                        $createForCompound = false;
+                    }
+                }
+
+                if(!$exist && $createForCompound) {
 
                     $allWaterHolder = new AllWaterHolder();
                     $allWaterHolder->is_main = "Yes";
@@ -255,75 +318,15 @@ class WaterSystemController extends Controller
                     $allWaterHolder->water_system_id = $waterSystem->id;
                     $allWaterHolder->save();
                 }
-                if(!$existNetwork) {
+
+                if(!$existNetwork && $createForCompound) {
 
                     $networkUser = new WaterNetworkUser();
                     $networkUser->household_id = $household->id;
                     $networkUser->community_id = $request->community_id;
+                    $networkUser->compound_id = $request->compound_id;
                     $networkUser->save();
                 }
-            }
-        }
-
-        // Tanks
-        if($request->tanks_id) {
-            for($i=0; $i < count($request->tanks_id); $i++) {
-
-                $waterSystemTank = new WaterSystemTank();
-                $waterSystemTank->water_tank_id = $request->tanks_id[$i];
-                $waterSystemTank->tank_units = $request->tank_units[$i]["subject"];
-                $waterSystemTank->water_system_id = $waterSystem->id;
-                $waterSystemTank->save();
-            }
-        }
-
-        // Pumps
-        if($request->pumps_id) {
-            for($i=0; $i < count($request->pumps_id); $i++) {
-
-                $waterSystemPump = new WaterSystemPump();
-                $waterSystemPump->water_pump_id = $request->pumps_id[$i];
-                $waterSystemPump->pump_units = $request->pump_units[$i]["subject"];
-                $waterSystemPump->water_system_id = $waterSystem->id;
-                $waterSystemPump->save();
-            }
-        }
-
-        // Pipes
-        if($request->pipes_id) {
-            for($i=0; $i < count($request->pipes_id); $i++) {
-
-                $waterSystemPipe = new WaterSystemPipe();
-                $waterSystemPipe->water_pipe_id = $request->pipes_id[$i];
-                $waterSystemPipe->pipe_units = $request->pipe_units[$i]["subject"];
-                $waterSystemPipe->water_system_id = $waterSystem->id;
-                $waterSystemPipe->save();
-            }
-        }
-
-
-        // Filters
-        if($request->filters_id) {
-            for($i=0; $i < count($request->filters_id); $i++) {
-
-                $waterSystemFilter = new WaterSystemFilter();
-                $waterSystemFilter->water_filter_id = $request->filters_id[$i];
-                $waterSystemFilter->filter_units = $request->filter_units[$i]["subject"];
-                $waterSystemFilter->water_system_id = $waterSystem->id;
-                $waterSystemFilter->save();
-            }
-        }
-
-
-        // Connectors
-        if($request->connectors_id) {
-            for($i=0; $i < count($request->connectors_id); $i++) {
-
-                $waterSystemConnector = new WaterSystemConnector();
-                $waterSystemConnector->water_connector_id = $request->connectors_id[$i];
-                $waterSystemConnector->connector_units = $request->connector_units[$i]["subject"];
-                $waterSystemConnector->water_system_id = $waterSystem->id;
-                $waterSystemConnector->save();
             }
         }
 
@@ -367,91 +370,183 @@ class WaterSystemController extends Controller
     {
         $waterSystem = WaterSystem::findOrFail($id);
 
-        $waterSystemConnectors = DB::table('water_system_connectors')
-            ->join('water_systems', 'water_system_connectors.water_system_id', 
-                'water_systems.id')
-            ->join('water_connectors', 'water_system_connectors.water_connector_id', 
-                'water_connectors.id')
-            ->where('water_system_connectors.water_system_id', $id)
-            ->select('water_connectors.model', 'water_system_connectors.connector_units', 
-                'water_system_connectors.connector_costs', 'water_connectors.brand')
-            ->get();
+        // Components
+        $components = [
+            'waterSystemConnectors' => [
+                'pivot' => 'water_system_connectors',
+                'table' => 'water_connectors',
+                'foreign_key' => 'water_connector_id',
+                'units' => 'connector_units',
+                'cost' => 'connector_costs',
+            ],
+            'waterSystemFilters' => [
+                'pivot' => 'water_system_filters',
+                'table' => 'water_filters',
+                'foreign_key' => 'water_filter_id',
+                'units' => 'filter_units',
+                'cost' => 'filter_costs',
+            ],
+            'waterSystemPipes' => [
+                'pivot' => 'water_system_pipes',
+                'table' => 'water_pipes',
+                'foreign_key' => 'water_pipe_id',
+                'units' => 'pipe_units',
+                'cost' => 'pipe_costs',
+            ],
+            'waterSystemPumps' => [
+                'pivot' => 'water_system_pumps',
+                'table' => 'water_pumps',
+                'foreign_key' => 'water_pump_id',
+                'units' => 'pump_units',
+                'cost' => 'pump_costs',
+            ],
+            'waterSystemTanks' => [
+                'pivot' => 'water_system_tanks',
+                'table' => 'water_tanks',
+                'foreign_key' => 'water_tank_id',
+                'units' => 'tank_units',
+                'cost' => 'tank_costs',
+            ],
+            'waterSystemTaps' => [
+                'pivot' => 'water_system_taps',
+                'table' => 'water_taps',
+                'foreign_key' => 'water_tap_id',
+                'units' => 'tap_units',
+                'cost' => 'tap_costs',
+            ],
+            'waterSystemValves' => [
+                'pivot' => 'water_system_valves',
+                'table' => 'water_valves',
+                'foreign_key' => 'water_valve_id',
+                'units' => 'valve_units',
+                'cost' => 'valve_costs',
+            ],
+            'waterSystemElectricals' => [
+                'pivot' => 'water_system_electricals',
+                'table' => 'water_electricals',
+                'foreign_key' => 'water_electrical_id',
+                'units' => 'electrical_units',
+                'cost' => 'electrical_costs',
+            ],
+        ];
 
-        $waterSystemFilters = DB::table('water_system_filters')
-            ->join('water_systems', 'water_system_filters.water_system_id', 
-                'water_systems.id')
-            ->join('water_filters', 'water_system_filters.water_filter_id', 
-                'water_filters.id')
-            ->where('water_system_filters.water_system_id', $id)
-            ->select('water_filters.model', 'water_system_filters.filter_units', 
-                'water_system_filters.filter_costs', 'water_filters.brand')
-            ->get();
-        
-        $waterSystemPipes = DB::table('water_system_pipes')
-            ->join('water_systems', 'water_system_pipes.water_system_id', 
-                'water_systems.id')
-            ->join('water_pipes', 'water_system_pipes.water_pipe_id', 
-                'water_pipes.id')
-            ->where('water_system_pipes.water_system_id', $id)
-            ->select('water_pipes.model', 'water_system_pipes.pipe_units', 
-                'water_system_pipes.pipe_costs', 'water_pipes.brand')
-            ->get();
+        // Installation components
+        $data = [];
 
-        $waterSystemPumps = DB::table('water_system_pumps')
-            ->join('water_systems', 'water_system_pumps.water_system_id', 
-                'water_systems.id')
-            ->join('water_pumps', 'water_system_pumps.water_pump_id', 
-                'water_pumps.id')
-            ->where('water_system_pumps.water_system_id', $id)
-            ->select('water_pumps.model', 'water_system_pumps.pump_units', 
-                'water_system_pumps.pump_costs', 'water_pumps.brand')
-            ->get();
+        foreach ($components as $key => $component) {
 
-        $waterSystemTanks = DB::table('water_system_tanks')
-            ->join('water_systems', 'water_system_tanks.water_system_id', 
-                'water_systems.id')
-            ->join('water_tanks', 'water_system_tanks.water_tank_id', 
-                'water_tanks.id')
-            ->where('water_system_tanks.water_system_id', $id)
-            ->select('water_tanks.model', 'water_system_tanks.tank_units', 
-                'water_system_tanks.tank_costs', 'water_tanks.brand')
-            ->get();
+            $pivot = $component['pivot'];
+            $table = $component['table'];
 
-        $waterSystemTaps = DB::table('water_system_taps')
-            ->join('water_systems', 'water_system_taps.water_system_id', 
-                'water_systems.id')
-            ->join('water_taps', 'water_system_taps.water_tap_id', 
-                'water_taps.id')
-            ->where('water_system_taps.water_system_id', $id)
-            ->select('water_taps.model', 'water_system_taps.tap_units', 
-                'water_system_taps.tap_costs', 'water_taps.brand')
-            ->get();
+            $data[$key] = DB::table($pivot)
+                ->join($table, "$pivot.{$component['foreign_key']}", '=', "$table.id")
+                ->where("$pivot.water_system_id", $id)
+                ->select(
+                    "$table.model as model",
+                    "$table.brand as brand",
+                    "$pivot.{$component['units']} as units",
+                    "$pivot.{$component['cost']} as cost"
+                )
+                ->get();
+        }
 
-        $waterSystemValves = DB::table('water_system_valves')
-            ->join('water_systems', 'water_system_valves.water_system_id', 
-                'water_systems.id')
-            ->join('water_valves', 'water_system_valves.water_valve_id', 
-                'water_valves.id')
-            ->where('water_system_valves.water_system_id', $id)
-            ->select('water_valves.model', 'water_system_valves.valve_units', 
-                'water_system_valves.valve_costs', 'water_valves.brand')
-            ->get();
-
+        // Cables
         $cables = DB::table('water_system_cables')
-            ->join('water_systems', 'water_system_cables.water_system_id', 
-                'water_systems.id')
-            ->where('water_system_cables.water_system_id', $id)
-            ->select('water_system_cables.unit', 'water_systems.name', 
-                'water_system_cables.id', 'water_system_cables.cost')
+            ->where('water_system_id', $id)
+            ->select('id', 'unit', 'cost')
             ->get();
 
+        // Upgrades (newest first), each with its items grouped by component
+        // NOTE: change 'year' to your actual column name if different.
+        $waterSystemUpgrades = WaterSystemUpgrade::where('water_system_id', $id)
+            ->orderByDesc('year')
+            ->get()
+            ->map(function ($upgrade) use ($components) {
 
-        return view('system.water.show', compact('waterSystem', 'waterSystemConnectors', 'waterSystemFilters',
-            'waterSystemPipes', 'waterSystemPumps', 'waterSystemTanks', 'waterSystemTaps', 
-            'waterSystemValves', 'cables'));
+                $grouped = [];
+
+                foreach ($components as $key => $c) {
+
+                    $rows = DB::table('water_system_upgrade_items')
+                        ->join(
+                            $c['table'],
+                            "water_system_upgrade_items.{$c['foreign_key']}",
+                            '=',
+                            "{$c['table']}.id"
+                        )
+                        ->where('water_system_upgrade_items.water_system_upgrade_id', $upgrade->id)
+                        ->select(
+                            "{$c['table']}.model as model",
+                            "{$c['table']}.brand as brand",
+                            'water_system_upgrade_items.unit as units',
+                            'water_system_upgrade_items.cost as cost'
+                        )
+                        ->get();
+
+                    if ($rows->isNotEmpty()) {
+                        $grouped[$key] = $rows;
+                    }
+                }
+
+                $upgrade->grouped_items = $grouped;
+                $upgrade->total_cost = collect($grouped)
+                    ->flatten()
+                    ->sum(fn ($i) => ($i->cost ?? 0) * ($i->units ?? 0));
+
+                return $upgrade;
+            });
+
+        return view('system.water.show', compact('waterSystem', 'waterSystemUpgrades', 'data', 'cables'));
     }
 
-
+    /**
+     * The installation component types of a water system.
+     *  catalog : the model (null for cables)
+     *  pivot   : the model of the water_system_* table
+     *  fk      : column on the pivot that points to the catalog row
+     *  units / cost : the pivot's quantity and price columns
+     */
+    private function componentTypes(): array
+    {
+        return [
+            'tank' => [
+                'label' => 'Tank', 'catalog' => WaterTank::class, 'pivot' => WaterSystemTank::class,
+                'fk' => 'water_tank_id', 'units' => 'tank_units', 'cost' => 'tank_costs',
+            ],
+            'pump' => [
+                'label' => 'Pump', 'catalog' => WaterPump::class, 'pivot' => WaterSystemPump::class,
+                'fk' => 'water_pump_id', 'units' => 'pump_units', 'cost' => 'pump_costs',
+            ],
+            'pipe' => [
+                'label' => 'Pipe', 'catalog' => WaterPipe::class, 'pivot' => WaterSystemPipe::class,
+                'fk' => 'water_pipe_id', 'units' => 'pipe_units', 'cost' => 'pipe_costs',
+            ],
+            'filter' => [
+                'label' => 'Filter', 'catalog' => WaterFilter::class, 'pivot' => WaterSystemFilter::class,
+                'fk' => 'water_filter_id', 'units' => 'filter_units', 'cost' => 'filter_costs',
+            ],
+            'connector' => [
+                'label' => 'Connector', 'catalog' => WaterConnector::class, 'pivot' => WaterSystemConnector::class,
+                'fk' => 'water_connector_id', 'units' => 'connector_units', 'cost' => 'connector_costs',
+            ],
+            'tap' => [
+                'label' => 'Tap', 'catalog' => WaterTap::class, 'pivot' => WaterSystemTap::class,
+                'fk' => 'water_tap_id', 'units' => 'tap_units', 'cost' => 'tap_costs',
+            ],
+            'valve' => [
+                'label' => 'Valve', 'catalog' => WaterValve::class, 'pivot' => WaterSystemValve::class,
+                'fk' => 'water_valve_id', 'units' => 'valve_units', 'cost' => 'valve_costs',
+            ],
+            'electrical' => [
+                'label' => 'Electrical', 'catalog' => WaterElectrical::class, 'pivot' => WaterSystemElectrical::class,
+                'fk' => 'water_electrical_id', 'units' => 'electrical_units', 'cost' => 'electrical_costs',
+            ],
+            'cable' => [
+                'label' => 'Cable', 'catalog' => null, 'pivot' => WaterSystemCable::class,
+                'fk' => null, 'units' => 'unit', 'cost' => 'cost',
+            ],
+        ];
+    }
 
     /**
      * View Edit page.
@@ -461,188 +556,42 @@ class WaterSystemController extends Controller
      */
     public function edit($id)
     {
+        $waterSystem = WaterSystem::findOrFail($id);
         $waterSystemTypes = WaterSystemType::all();
         $communities = Community::where('is_archived', 0)
             ->orderBy('english_name', 'ASC')
             ->get();
-
-        $tanks = WaterTank::orderBy('model', 'ASC')->get();
-        $pumps = WaterPump::orderBy('model', 'ASC')->get();
-        $pipes = WaterPipe::orderBy('model', 'ASC')->get();
-        $filters = WaterFilter::orderBy('model', 'ASC')->get();
-        $connectors = WaterConnector::orderBy('model', 'ASC')->get();
-        $taps = WaterTap::orderBy('model', 'ASC')->get();
-        $valves = WaterValve::orderBy('model', 'ASC')->get();
-
-        $waterConnectors = DB::table('water_system_connectors')
-            ->join('water_systems', 'water_system_connectors.water_system_id', 
-                'water_systems.id')
-            ->join('water_connectors', 'water_system_connectors.water_connector_id', 
-                'water_connectors.id')
-            ->where('water_system_connectors.water_system_id', $id)
-            ->select('water_system_connectors.id', 'water_connectors.model', 'water_system_connectors.connector_units', 
-                'water_system_connectors.connector_costs')
-            ->get();
-
-        $waterFilters = DB::table('water_system_filters')
-            ->join('water_systems', 'water_system_filters.water_system_id', 
-                'water_systems.id')
-            ->join('water_filters', 'water_system_filters.water_filter_id', 
-                'water_filters.id')
-            ->where('water_system_filters.water_system_id', $id)
-            ->select('water_system_filters.id', 'water_filters.model', 'water_system_filters.filter_units', 
-                'water_system_filters.filter_costs')
-            ->get();
-        
-        $waterPipes = DB::table('water_system_pipes')
-            ->join('water_systems', 'water_system_pipes.water_system_id', 
-                'water_systems.id')
-            ->join('water_pipes', 'water_system_pipes.water_pipe_id', 
-                'water_pipes.id')
-            ->where('water_system_pipes.water_system_id', $id)
-            ->select('water_system_pipes.id', 'water_pipes.model', 'water_system_pipes.pipe_units', 'water_system_pipes.pipe_costs')
-            ->get();
-
-        $waterPumps = DB::table('water_system_pumps')
-            ->join('water_systems', 'water_system_pumps.water_system_id', 
-                'water_systems.id')
-            ->join('water_pumps', 'water_system_pumps.water_pump_id', 
-                'water_pumps.id')
-            ->where('water_system_pumps.water_system_id', $id)
-            ->select('water_system_pumps.id', 'water_pumps.model', 'water_system_pumps.pump_units', 'water_system_pumps.pump_costs')
-            ->get();
-
-        $waterTanks = DB::table('water_system_tanks')
-            ->join('water_systems', 'water_system_tanks.water_system_id', 
-                'water_systems.id')
-            ->join('water_tanks', 'water_system_tanks.water_tank_id', 
-                'water_tanks.id')
-            ->where('water_system_tanks.water_system_id', $id)
-            ->select('water_system_tanks.id', 'water_tanks.model', 'water_system_tanks.tank_units', 'water_system_tanks.tank_costs')
-            ->get();
-
-        $waterTaps = DB::table('water_system_taps')
-            ->join('water_systems', 'water_system_taps.water_system_id', 
-                'water_systems.id')
-            ->join('water_taps', 'water_system_taps.water_tap_id', 
-                'water_taps.id')
-            ->where('water_system_taps.water_system_id', $id)
-            ->select('water_system_taps.id', 'water_taps.model', 'water_system_taps.tap_units', 'water_system_taps.tap_costs')
-            ->get();
-
-        $waterValves = DB::table('water_system_valves')
-            ->join('water_systems', 'water_system_valves.water_system_id', 
-                'water_systems.id')
-            ->join('water_valves', 'water_system_valves.water_valve_id', 
-                'water_valves.id')
-            ->where('water_system_valves.water_system_id', $id)
-            ->select('water_system_valves.id', 'water_valves.model', 'water_system_valves.valve_units', 'water_system_valves.valve_costs')
-            ->get();
-
-        $cables = DB::table('water_system_cables')
-            ->join('water_systems', 'water_system_cables.water_system_id', 
-                'water_systems.id')
-            ->where('water_system_cables.water_system_id', $id)
-            ->select('water_system_cables.unit', 'water_systems.name', 
-                'water_system_cables.id', 'water_system_cables.cost')
-            ->get();
-
-        $waterSystem = WaterSystem::findOrFail($id);
-        
         $waterSystemCycles = WaterSystemCycle::orderBy('name', 'ASC')->get();
 
-        return view('system.water.edit', compact('connectors', 'filters', 'waterSystemTypes',
-            'pipes', 'pumps', 'tanks', 'waterConnectors', 'waterSystem', 'communities', 
-            'waterFilters', 'waterPipes', 'waterPumps', 'waterTanks', 'waterSystemCycles',
-            'waterTaps', 'taps', 'waterValves', 'valves', 'cables'));
-    }
+        // $catalog = parts available per type, $items = what this system already has
+        $catalog = [];
+        $items = [];
 
-    // This function is to update the water tank costs
-    public function updateTank($id, $units, $cost)
-    {
-        $tank = WaterSystemTank::findOrFail($id);
-        $tank->tank_units = $units;
-        $tank->tank_costs = $cost;
-        $tank->save();
+        foreach ($this->componentTypes() as $type => $c) {
 
-        return response()->json(['success' => 1, 'msg' => 'Tank updated successfully']);
-    }
+            $catalog[$type] = [
+                'label'  => $c['label'],
+                'simple' => $c['catalog'] === null,
+                'models' => $c['catalog']
+                    ? $c['catalog']::orderBy('model', 'ASC')->get(['id', 'model', 'brand'])
+                    : [],
+            ];
 
-    // This function is to update the water pipe costs
-    public function updatePipe($id, $units, $cost)
-    {
-        $pipe = WaterSystemPipe::findOrFail($id);
-        $pipe->pipe_units = $units;
-        $pipe->pipe_costs = $cost;
-        $pipe->save();
+            $pivot = $c['pivot'];
 
-        return response()->json(['success' => 1, 'msg' => 'Pipe updated successfully']);
-    }
+            foreach ($pivot::where('water_system_id', $id)->get() as $row) {
+                $items[] = [
+                    'id'       => $row->id,
+                    'type'     => $type,
+                    'model_id' => $c['fk'] ? $row->{$c['fk']} : null,
+                    'unit'     => $row->{$c['units']},
+                    'cost'     => $row->{$c['cost']},
+                ];
+            }
+        }
 
-    // This function is to update the water pump costs
-    public function updatePump($id, $units, $cost)
-    {
-        $pump = WaterSystemPump::findOrFail($id);
-        $pump->pump_units = $units;
-        $pump->pump_costs = $cost;
-        $pump->save();
-
-        return response()->json(['success' => 1, 'msg' => 'Pump updated successfully']);
-    }
-
-    // This function is to update the water connector costs
-    public function updateConnector($id, $units, $cost)
-    {
-        $connector = WaterSystemConnector::findOrFail($id);
-        $connector->connector_units = $units;
-        $connector->connector_costs = $cost;
-        $connector->save();
-
-        return response()->json(['success' => 1, 'msg' => 'Connector updated successfully']);
-    }
-
-    // This function is to update the water Filter costs
-    public function updateFilter($id, $units, $cost)
-    {
-        $filter = WaterSystemFilter::findOrFail($id);
-        $filter->filter_units = $units;
-        $filter->filter_costs = $cost;
-        $filter->save();
-
-        return response()->json(['success' => 1, 'msg' => 'Filter updated successfully']);
-    }
-
-    // This function is to update the water Tap costs
-    public function updateTap($id, $units, $cost)
-    {
-        $tap = WaterSystemTap::findOrFail($id);
-        $tap->tap_units = $units;
-        $tap->tap_costs = $cost;
-        $tap->save();
-
-        return response()->json(['success' => 1, 'msg' => 'Tap updated successfully']);
-    }
-
-    // This function is to update the water Valve costs
-    public function updateValve($id, $units, $cost)
-    {
-        $valve = WaterSystemValve::findOrFail($id);
-        $valve->valve_units = $units;
-        $valve->valve_costs = $cost;
-        $valve->save();
-
-        return response()->json(['success' => 1, 'msg' => 'Valve updated successfully']);
-    }
-
-    // This function is to update the Cables
-    public function updateCable($id, $units, $cost)
-    {
-        $waterCable = WaterSystemCable::findOrFail($id);
-        $waterCable->unit = $units;
-        $waterCable->cost = $cost;
-        $waterCable->save();
-
-        return response()->json(['success' => 1, 'msg' => 'Cable updated successfully']);
+        return view('system.water.edit', compact('waterSystem', 'waterSystemTypes', 'communities',
+            'waterSystemCycles', 'catalog', 'items'));
     }
 
     /**
@@ -653,14 +602,29 @@ class WaterSystemController extends Controller
      */
     public function update(Request $request, $id)
     {
+        // Validate the components first, so nothing is saved if they are invalid
+        $items = null;
+
+        if ($request->has('components_present')) {
+
+            $validated = $request->validate($this->componentRules(), $this->componentMessages());
+            $items = $validated['items'] ?? [];
+
+            foreach ($items as $item) {
+                if ($item['type'] !== 'cable' && empty($item['model_id'])) {
+                    throw ValidationException::withMessages([
+                        'items' => 'Choose a model for every component row.',
+                    ]);
+                }
+            }
+        }
+
         $waterSystem = WaterSystem::findOrFail($id);
         if($request->water_system_type_id) $waterSystem->water_system_type_id = $request->water_system_type_id;
         if($request->name) $waterSystem->name = $request->name;
         if($request->description) $waterSystem->description = $request->description;
         if($request->water_system_cycle_id) $waterSystem->water_system_cycle_id = $request->water_system_cycle_id;
         if($request->year) $waterSystem->year = $request->year;
-        if($request->upgrade_year1) $waterSystem->upgrade_year1 = $request->upgrade_year1;
-        if($request->upgrade_year2) $waterSystem->upgrade_year2 = $request->upgrade_year2;
         if($request->notes) $waterSystem->notes = $request->notes;
         $waterSystem->save();
 
@@ -703,108 +667,79 @@ class WaterSystemController extends Controller
                 }
             }
         }
-        
 
-        if ($request->tank_ids) {
-
-            for ($cnq = 0; $cnq < count($request->tank_ids); $cnq++) {
-
-                $waterTank = new WaterSystemTank();
-                $waterTank->water_tank_id = $request->tank_ids[$cnq];
-                $waterTank->water_system_id = $id;
-                $waterTank->tank_units = $request->input("tank_units.$cnq.subject") ?? 0;
-                $waterTank->tank_costs = $request->input("tank_costs.$cnq.subject") ?? 0;
-        
-                $waterTank->save();
-            }
-        }
-
-        if ($request->pipe_ids) {
-
-            for ($pip = 0; $pip < count($request->pipe_ids); $pip++) {
-
-                $waterPipe = new WaterSystemPipe();
-                $waterPipe->water_pipe_id = $request->pipe_ids[$pip];
-                $waterPipe->water_system_id = $id;
-                $waterPipe->pipe_units = $request->input("pipe_units.$pip.subject") ?? 0;
-                $waterPipe->pipe_costs = $request->input("pipe_costs.$pip.subject") ?? 0;
-        
-                $waterPipe->save();
-            }
-        }
-
-        if ($request->pump_ids) {
-
-            for ($pum = 0; $pum < count($request->pump_ids); $pum++) {
-
-                $waterPump = new WaterSystemPump();
-                $waterPump->water_pump_id = $request->pump_ids[$pum];
-                $waterPump->water_system_id = $id;
-                $waterPump->pump_units = $request->input("pump_units.$pum.subject") ?? 0;
-                $waterPump->pump_costs = $request->input("pump_costs.$pum.subject") ?? 0;
-        
-                $waterPump->save();
-            }
-        }
-
-        if ($request->connector_ids) {
-
-            for ($conn = 0; $conn < count($request->connector_ids); $conn++) {
-
-                $waterConnector = new WaterSystemConnector();
-                $waterConnector->water_connector_id = $request->connector_ids[$conn];
-                $waterConnector->water_system_id = $id;
-                $waterConnector->connector_units = $request->input("connector_units.$conn.subject") ?? 0;
-                $waterConnector->connector_costs = $request->input("connector_costs.$conn.subject") ?? 0;
-        
-                $waterConnector->save();
-            }
-        }
-
-        if ($request->filter_ids) {
-
-            for ($conn = 0; $conn < count($request->filter_ids); $conn++) {
-
-                $waterFilter = new WaterSystemFilter();
-                $waterFilter->water_filter_id = $request->filter_ids[$conn];
-                $waterFilter->water_system_id = $id;
-                $waterFilter->filter_units = $request->input("filter_units.$conn.subject") ?? 0;
-                $waterFilter->filter_costs = $request->input("filter_costs.$conn.subject") ?? 0;
-        
-                $waterFilter->save();
-            }
-        }
-
-        if ($request->tap_ids) {
-
-            for ($conn = 0; $conn < count($request->tap_ids); $conn++) {
-
-                $waterTap = new WaterSystemTap();
-                $waterTap->water_tap_id = $request->tap_ids[$conn];
-                $waterTap->water_system_id = $id;
-                $waterTap->tap_units = $request->input("tap_units.$conn.subject") ?? 0;
-                $waterTap->tap_costs = $request->input("tap_costs.$conn.subject") ?? 0;
-        
-                $waterTap->save();
-            }
-        }
-
-        if ($request->valve_ids) {
-
-            for ($conn = 0; $conn < count($request->valve_ids); $conn++) {
-
-                $waterValve = new WaterSystemValve();
-                $waterValve->water_valve_id = $request->valve_ids[$conn];
-                $waterValve->water_system_id = $id;
-                $waterValve->valve_units = $request->input("valve_units.$conn.subject") ?? 0;
-                $waterValve->valve_costs = $request->input("valve_costs.$conn.subject") ?? 0;
-        
-                $waterValve->save();
-            }
+        if ($items !== null) {
+            $this->syncComponents($waterSystem->id, $items);
         }
 
         return redirect('/water-system')->with('message', 'Water System Updated Successfully!');
     }
+
+    private function componentRules(): array
+    {
+        return [
+            'items'            => 'nullable|array',
+            'items.*.id'       => 'nullable|integer',
+            'items.*.type'     => 'required|in:' . implode(',', array_keys($this->componentTypes())),
+            'items.*.model_id' => 'nullable|integer',
+            'items.*.unit'     => 'required|numeric|min:0',
+            'items.*.cost'     => 'required|numeric|min:0',
+        ];
+    }
+
+    private function componentMessages(): array
+    {
+        return [
+            'items.*.unit.required' => 'Enter the units for every component row.',
+            'items.*.cost.required' => 'Enter the cost for every component row.',
+        ];
+    }
+
+    /**
+     * Make the database match the form:
+     *  - rows with an id        -> updated in place
+     *  - rows without an id     -> created
+     *  - saved rows not in form -> deleted (the user removed them)
+     */
+    private function syncComponents($systemId, array $items): void
+    {
+        DB::transaction(function () use ($systemId, $items) {
+
+            $byType = collect($items)->groupBy('type');
+
+            foreach ($this->componentTypes() as $type => $c) {
+
+                $pivot = $c['pivot'];
+                $keepIds = [];
+
+                foreach ($byType->get($type, collect()) as $item) {
+
+                    $row = !empty($item['id'])
+                        ? $pivot::where('water_system_id', $systemId)->find($item['id'])
+                        : null;
+
+                    if (!$row) {
+                        $row = new $pivot;
+                        $row->water_system_id = $systemId;
+                    }
+
+                    if ($c['fk']) {
+                        $row->{$c['fk']} = $item['model_id'];
+                    }
+                    $row->{$c['units']} = $item['unit'];
+                    $row->{$c['cost']}  = $item['cost'];
+                    $row->save();
+
+                    $keepIds[] = $row->id;
+                }
+
+                $pivot::where('water_system_id', $systemId)
+                    ->whereNotIn('id', $keepIds)
+                    ->delete();
+            }
+        });
+    }
+
 
     /**
      * Get resources.
@@ -1150,5 +1085,27 @@ class WaterSystemController extends Controller
         else if($id == 2)  return Excel::download(new GridLargeHolders($id), 'grid_large_holders.xlsx');
         else if($id == 3)  return Excel::download(new GridSmallHolders($id), 'grid_small_holders.xlsx');
         else return Excel::download(new NetworkHolders($id), 'network_holders.xlsx');
+    }
+
+     /**
+     * Download ONE water system (Summary + Installation + Upgrades) as Excel.
+     */
+    public function exportSystemComponents($id)
+    {
+        $waterSystem = WaterSystem::findOrFail($id);
+
+        $fileName = 'water_system_' . $waterSystem->id . '_' . now()->format('Y-m-d') . '.xlsx';
+
+        return Excel::download(new WaterSystemExport($waterSystem->id), $fileName);
+    }
+
+    /**
+     * Download ALL water systems in one Excel file.
+     */
+    public function exportAllSystemComponents()
+    {
+        $fileName = 'water_systems_' . now()->format('Y-m-d') . '.xlsx';
+
+        return Excel::download(new WaterSystemExport(), $fileName);
     }
 }

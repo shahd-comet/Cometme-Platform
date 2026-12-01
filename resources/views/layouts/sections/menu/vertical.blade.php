@@ -1,15 +1,15 @@
 
 <style>
     .menu-sub .menu-sub {
-        margin-left: 20px; /* Adjust the value as needed */
+        margin-inline-start: 20px; /* Adjust the value as needed */
     }
 </style>
 <ul class="menu-inner py-1" id="menu">
 
-    <li class="menu-item" id="home" data-route="home">
+<li class="menu-item" id="home" data-route="home">
         <a href="{{url('home')}}" class="dashboard menu-link" >
             <i class="menu-icon tf-icons bx bx-tachometer"></i>
-            <div>Dashboards</div>
+            <div>{{ __('menu.dashboards') }}</div>
         </a>
     </li>
 
@@ -18,7 +18,7 @@
         <li class="menu-item" id="work-plans" data-route="work-plans">
             <a href="{{url('work-plan')}}" class="menu-link">
                 <i class="menu-icon tf-icons bx bx-list-check"></i>
-                <div>Action Items</div>
+                <div>{{ __("menu.action_items") }}</div>
             </a>
         </li>
     @endif
@@ -28,7 +28,7 @@
         <li class="menu-item" id="data-collection" data-route="data-collection">
             <a href="{{url('data-collection')}}" class="menu-link">
                 <i class="menu-icon tf-icons bx bx-data"></i>
-                <div>Data Collection</div>
+                <div>{{ __("menu.data_collection") }}</div>
             </a>
         </li>
     @endif
@@ -36,50 +36,50 @@
     <li class="menu-item" id="action-items" data-route="action-items">
         <a href="{{url('action-item')}}" class="menu-link">
             <i class="menu-icon tf-icons bx bx-task"></i>
-            <div>Project Plans</div>
+            <div>{{ __("menu.project_plans") }}</div>
         </a>
     </li>
 
     <li class="menu-item" id="all-active" data-route="all-active">
         <a href="{{url('all-active')}}" class="menu-link">
             <i class="menu-icon tf-icons bx bx-show"></i>
-            <div>Overview of Active Users</div>
+            <div>{{ __("menu.active_users_overview") }}</div>
         </a>
     </li>
 
     <li class="menu-item" id="communities" data-route="communities">
         <a class="menu-link menu-toggle">
             <i class="menu-icon tf-icons bx bx-home"></i>
-            <div>Communities</div>
+            <div>{{ __("menu.communities") }}</div>
         </a>
         <ul class="menu-sub">
             <li class="menu-item" id="all-community" data-route="community">
                 <a href="{{url('community')}}" class="menu-link" >
                     <i class=""></i>
-                    <div>All</div>
+                    <div>{{ __("menu.all") }}</div>
                 </a>
             </li>
             <li class="menu-item" id="served-community" data-route="served-community">
                 <a href="{{url('served-community')}}" class="menu-link" >
                     <i class=""></i>
-                    <div>Served</div>
+                    <div>{{ __("menu.served") }}</div>
                 </a>
             </li>
             <li class="menu-item" id="in_progress_communities" data-route="in_progress_communities">
                 <a class="menu-link menu-toggle">
-                    <div>In Progress</div>
+                    <div>{{ __("menu.in_progress") }}</div>
                 </a>
                 <ul class="menu-sub">
                     <li class="menu-item" id="initial-community" data-route="initial-community">
                         <a href="{{url('initial-community')}}" class="menu-link" >
                             <i class=""></i>
-                            <div>Initial Survey</div>
+                            <div>{{ __("menu.initial_survey") }}</div>
                         </a>
                     </li>
                     <li class="menu-item" id="ac-community" data-route="ac-community">
                         <a href="{{url('ac-community')}}" class="menu-link" >
                             <i class=""></i>
-                            <div>AC in Progress</div>
+                            <div>{{ __("menu.ac_in_progress") }}</div>
                         </a>
                     </li>
                 </ul>
@@ -87,19 +87,19 @@
             <li class="menu-item" id="representative" data-route="representative">
                 <a href="{{url('representative')}}" class="menu-link" >
                     <i class=""></i>
-                    <div>Community Representatives</div>
+                    <div>{{ __("menu.community_representatives") }}</div>
                 </a>
             </li>
             <li class="menu-item" id="sub-community-household" data-route="sub-community-household">
                 <a href="{{url('sub-community-household')}}" class="menu-link" >
                     <i class=""></i>
-                    <div>Sub Communities</div>
+                    <div>{{ __("menu.sub_communities") }}</div>
                 </a>
             </li>
             <li class="menu-item" id="community-compound" data-route="compound">
                 <a href="{{url('compound')}}" class="menu-link" >
                     <i class=""></i>
-                    <div>Community Compounds</div>
+                    <div>{{ __("menu.community_compounds") }}</div>
                 </a>
             </li>
         </ul>
@@ -107,13 +107,13 @@
     <li class="menu-item" id="households" data-route="households">
         <a class="menu-link menu-toggle">
             <i class="menu-icon tf-icons bx bx-user"></i>
-            <div>Households</div>
+            <div>{{ __("menu.households") }}</div>
         </a>
         <ul class="menu-sub">
             <li class="menu-item" id="household" data-route="household">
                 <a href="{{url('household')}}" class="menu-link" >
                     <i class=""></i>
-                    <div>All</div>
+                    <div>{{ __("menu.all") }}</div>
                 </a>
             </li>
             <!-- @if(Auth::guard('user')->user()->user_type_id == 1 || 
@@ -123,27 +123,27 @@
                 <li class="menu-item" id="requested-household">
                     <a href="{{url('requested-household')}}" class="menu-link" >
                         <i class=""></i>
-                        <div>Requested System/Meter</div>
+                        <div>{{ __("menu.requested_system_meter") }}</div>
                     </a>
                 </li>
             @endif -->
             <li class="menu-item" id="in_progress_households" data-route="in-progress-households">
                 <a href="{{ url('in-progress-households') }}" class="menu-link">
                     <i class=""></i>
-                    <div>In Progress</div>
+                    <div>{{ __("menu.in_progress") }}</div>
                 </a>
                 
             </li>
             <li class="menu-item" id="served-household" data-route="served-household">
                 <a href="{{url('served-household')}}" class="menu-link" >
                     <i class=""></i>
-                    <div>Served</div>
+                    <div>{{ __("menu.served") }}</div>
                 </a>
             </li>
             <li class="menu-item" id="displaced-household" data-route="displaced-household">
-                <a href="{{url('displaced-household')}}" class="menu-link" >
+                <a href="{{url('displaced-summary')}}" class="menu-link" >
                     <i class=""></i>
-                    <div>Displaced</div>
+                    <div>{{ __("menu.displaced_households") }}</div>
                 </a>
             </li>
         </ul>
@@ -152,27 +152,27 @@
     <li class="menu-item" id="public-structure" data-route="public-structure">
         <a href="{{url('public-structure')}}" class="dashboard menu-link">
             <i class="menu-icon tf-icons bx bx-buildings"></i>
-            <div>Public Structures</div>
+            <div>{{ __("menu.public_structures") }}</div>
         </a>
     </li>
 
     <li class="menu-item" id="other-holder" data-route="other-holder">
         <a href="{{url('other-holder')}}" class="dashboard menu-link">
             <i class="menu-icon tf-icons bx bx-group"></i>
-            <div>Other Holders</div>
+            <div>{{ __("menu.other_holders") }}</div>
         </a>
     </li>
 
     <li class="menu-item" id="requested-tab" data-route="requested-tab">
         <a class="menu-link menu-toggle">
             <i class="menu-icon tf-icons bx bx-hive"></i>
-            <div>Requested Services</div>
+            <div>{{ __("menu.requested_services") }}</div>
         </a>
         <ul class="menu-sub">
             <li class="menu-item" id="camera-request" data-route="camera-request">
                 <a href="{{url('camera-request')}}" class="menu-link" >
                     <i class=""></i>
-                    <div>Requested Camera</div>
+                    <div>{{ __("menu.requested_camera") }}</div>
                 </a>
             </li> 
         </ul>
@@ -181,18 +181,18 @@
     <li class="menu-item" id="services" data-route="services">
         <a class="menu-link menu-toggle">
             <i class="menu-icon tf-icons bx bx-tachometer"></i>
-            <div>Services</div>
+            <div>{{ __("menu.services") }}</div>
         </a>
         <ul class="menu-sub">
             <li class="menu-item" id="energy-service" data-route="">
                 <a class="menu-link menu-toggle">
-                    <div>Energy </div>
+                    <div>{{ __("menu.energy") }}</div>
                 </a>
                 <ul class="menu-sub">
                     <li class="menu-item" id="all-meter" data-route="all-meter">
                         <a href="{{url('all-meter')}}" class="menu-link" >
                             <i class=""></i>
-                            <div>Energy Holders</div>
+                            <div>{{ __("menu.energy_holders") }}</div>
                         </a>
                     </li>
                 </ul>
@@ -200,31 +200,31 @@
 
             <li class="menu-item" id="water-service" data-route="water-service">
                 <a class="menu-link menu-toggle">
-                    <div>Water </div>
+                    <div>{{ __("menu.water") }}</div>
                 </a>
                 <ul class="menu-sub">
                     <li class="menu-item" id="all-water" data-route="all-water">
                         <a href="{{url('all-water')}}" class="menu-link" >
                             <i class=""></i>
-                            <div>All Holders</div>
+                            <div>{{ __("menu.all_holders") }}</div>
                         </a>
                     </li>
                     <li class="menu-item" id="shared-h2o" data-route="shared-h2o">
                         <a href="{{url('shared-h2o')}}" class="menu-link" >
                             <i class=""></i>
-                            <div>Shared H2O Users</div>
+                            <div>{{ __("menu.shared_h2o_users") }}</div>
                         </a>
                     </li>
                     <li class="menu-item" id="water-public" data-route="water-public">
                         <a href="{{url('water-public')}}" class="menu-link" >
                             <i class=""></i>
-                            <div>Shared H2O Public Structures</div>
+                            <div>{{ __("menu.shared_h2o_public_structures") }}</div>
                         </a>
                     </li>
                     <li class="menu-item" id="shared-grid" data-route="shared-grid">
                         <a href="{{url('shared-grid')}}" class="menu-link" >
                             <i class=""></i>
-                            <div>Shared Grid Holders</div>
+                            <div>{{ __("menu.shared_grid_holders") }}</div>
                         </a>
                     </li>
                 </ul>
@@ -233,13 +233,13 @@
             <li class="menu-item" id="internet-service" data-route="internet-service">
                 <a class="menu-link menu-toggle">
                 <!--  <i class="menu-icon tf-icons bx bx-wifi"></i>-->
-                    <div>Internet </div>
+                    <div>{{ __("menu.internet") }}</div>
                 </a>
                 <ul class="menu-sub">
                     <li class="menu-item" id="internet-user" data-route="internet-user">
                         <a href="{{url('internet-user')}}" class="menu-link" >
                             <i class=""></i>
-                            <div>All Contract Holders</div>
+                            <div>{{ __("menu.all_contract_holders") }}</div>
                         </a>
                     </li>
                 </ul>
@@ -247,28 +247,34 @@
 
             <li class="menu-item" id="agriculture-service" data-route="agriculture-service">
                 <a class="menu-link menu-toggle">
-                    <div>Agriculture</div>
+                    <div>{{ __("menu.agriculture") }}</div>
                 </a>
                 <ul class="menu-sub">
-                    <li class="menu-item" id="agriculture-user" data-route="argiculture-user">
-                        <a href="{{url('argiculture-user')}}" class="menu-link">
+                    <li class="menu-item" id="agriculture-user" data-route="agriculture-user">
+                        <a href="{{url('agriculture-user')}}" class="menu-link">
                             <i class=""></i>
-                            <div>Agriculture Users</div>
+                            <div>{{ __("menu.agriculture_users") }}</div>
                         </a>
                     </li>
+<li class="menu-item" id="agriculture-analysis" data-route="agriculture-analysis">
+    <a href="{{ url('agriculture-analysis') }}" class="menu-link">
+        <div>{{ __("menu.agriculture_analysis") }}</div>
+    </a>
+</li>
+                    
                 </ul>
             </li>
 
            <li class="menu-item" data-route="camera-service">
                 <a class="menu-link menu-toggle">
                     <!--  <i class="menu-icon tf-icons bx bx-wifi"></i>-->
-                    <div>Cameras </div>
+                    <div>{{ __("menu.cameras") }}</div>
                 </a>
                 <ul class="menu-sub">
                     <li class="menu-item" data-route="all-cameras">
                         <a href="{{ url('all-cameras') }}" class="menu-link">
                             <i class=""></i>
-                            <div>All Cameras</div>
+                            <div>{{ __("menu.all_cameras") }}</div>
                         </a>
                     </li>
                 </ul>
@@ -281,7 +287,7 @@
                         <li class="menu-item" data-route="camera-component">
                             <a href="{{url('camera-component')}}" class="menu-link">
                                 <i class=""></i>
-                                <div>Camera Components</div>
+                                <div>{{ __("menu.camera_components") }}</div>
                             </a>
                         </li>
                     </ul>
@@ -290,38 +296,38 @@
         </ul>
     </li>
                     
-    <li class="menu-item" id="vendor" data-route="vendor">
+    <li class="menu-item" id="vending" data-route="vending">
         <a class="menu-link menu-toggle">
             <i class="menu-icon tf-icons bx bx-money"></i>
-            <div>Vending</div>
+            <div>{{ __("menu.vending") }}</div>
         </a>
         <ul class="menu-sub">
             <li class="menu-item" id="vendor" data-route="vendor">
-                <a href="{{url('vending-history')}}" class="menu-link" >
+                <a href="{{url('vending-summary')}}" class="menu-link" >
                     <i class=""></i>
-                    <div>Vending </div>
+                    <div>{{ __("menu.vending") }}</div>
                 </a>
             </li>
         </ul>
     </li>
- 
+    
     <li class="menu-item" id="meter-history" data-route="meter-history">
         <a class="menu-link menu-toggle">
             <i class="menu-icon tf-icons bx bx-history"></i>
-            <div>Meter History</div>
+            <div>{{ __("menu.meter_history") }}</div>
         </a>
         <ul class="menu-sub">
             
             <li class="menu-item" id="all-meter-histories" data-route="all-meter-histories">
                 <a href="{{route('meter-history.all')}}" class="menu-link">
                     <i class=""></i>
-                    <div>All Meter Histories</div>
+                    <div>{{ __("menu.all_meter_histories") }}</div>
                 </a>
             </li>
             <li class="menu-item" id="meter-history-component" data-route="meter-history-component">
                 <a href="{{url('meter-history-component')}}" class="menu-link">
                     <i class=""></i>
-                    <div>Add Meter History Component</div>
+                    <div>{{ __("menu.add_meter_history_component") }}</div>
                 </a>
             </li>
 
@@ -331,36 +337,36 @@
     <li class="menu-item" id="maintenance" data-route="maintenance">
         <a class="menu-link menu-toggle">
             <i class="menu-icon tf-icons bx bx-extension"></i>
-            <div>Maintenance and Monitoring</div>
+            <div>{{ __("menu.maintenance_and_monitoring") }}</div>
         </a>
         <ul class="menu-sub">
             <li class="menu-item" id="all-maintenance" data-route="all-maintenance">
                 <a href="{{url('all-maintenance')}}" class="menu-link" >
                     <i class=""></i>
-                    <div>All Maintenance</div>
+                    <div>{{ __("menu.all_maintenance") }}</div>
                 </a>
             </li>
             <li class="menu-item" id="energy-maintenance-tab" data-route="energy-maintenance-tab">
                 <a class="menu-link menu-toggle">
-                    <div>Electricity Maintenance</div>
+                    <div>{{ __("menu.electricity_maintenance") }}</div>
                 </a>
                 <ul class="menu-sub">
                     <li class="menu-item" id="energy-maintenance" data-route="energy-maintenance">
                         <a href="{{url('energy-maintenance')}}" class="menu-link" >
                             <i class=""></i>
-                            <div>All Maintenance</div>
+                            <div>{{ __("menu.all_maintenance") }}</div>
                         </a>
                     </li>
                     <li class="menu-item" id="energy-issue" data-route="energy-issue">
                         <a href="{{url('energy-issue')}}" class="menu-link" >
                             <i class=""></i>
-                            <div>Issues</div>
+                            <div>{{ __("menu.issues") }}</div>
                         </a>
                     </li>  
                     <li class="menu-item" id="energy-action" data-route="energy-action">
                         <a href="{{url('energy-action')}}" class="menu-link" >
                             <i class=""></i>
-                            <div>Actions</div>
+                            <div>{{ __("menu.actions") }}</div>
                         </a>
                     </li>
                     @if(Auth::guard('user')->user()->user_type_id == 1 ||
@@ -369,7 +375,7 @@
                         <li class="menu-item" id="energy-generator-turbine" data-route="energy-generator-turbine">
                             <a href="{{url('energy-generator-turbine')}}" class="menu-link" >
                                 <i class=""></i>
-                                <div>Generators/Turbines</div>
+                                <div>{{ __("menu.generators_turbines") }}</div>
                             </a>
                         </li>
                     @endif
@@ -377,25 +383,25 @@
             </li>
             <li class="menu-item" id="refrigerator-maintenance-tab" data-route="refrigerator-maintenance-tab">
                 <a class="menu-link menu-toggle">
-                    <div>Refrigerator Maintenance</div>
+                    <div>{{ __("menu.refrigerator_maintenance") }}</div>
                 </a>
                 <ul class="menu-sub">
                     <li class="menu-item" id="refrigerator-maintenance" data-route="refrigerator-maintenance">
                         <a href="{{url('refrigerator-maintenance')}}" class="menu-link" >
                             <i class=""></i>
-                            <div>All Maintenance</div>
+                            <div>{{ __("menu.all_maintenance") }}</div>
                         </a>
                     </li>
                     <li class="menu-item" id="refrigerator-issue" data-route="refrigerator-issue">
                         <a href="{{url('refrigerator-issue')}}" class="menu-link" >
                             <i class=""></i>
-                            <div>Issues</div>
+                            <div>{{ __("menu.issues") }}</div>
                         </a>
                     </li> 
                     <li class="menu-item" id="refrigerator-action" data-route="refrigerator-action">
                         <a href="{{url('refrigerator-action')}}" class="menu-link" >
                             <i class=""></i>
-                            <div>Actions</div>
+                            <div>{{ __("menu.actions") }}</div>
                         </a>
                     </li>
                 </ul>
@@ -403,25 +409,25 @@
             
             <li class="menu-item" id="water-maintenance-tab" data-route="water-maintenance-tab">
                 <a class="menu-link menu-toggle">
-                    <div>Water Maintenance</div>
+                    <div>{{ __("menu.water_maintenance") }}</div>
                 </a>
                 <ul class="menu-sub">
                     <li class="menu-item" id="water-maintenance" data-route="water-maintenance">
                         <a href="{{url('water-maintenance')}}" class="menu-link" >
                             <i class=""></i>
-                            <div>All Maintenance</div>
+                            <div>{{ __("menu.all_maintenance") }}</div>
                         </a>
                     </li>
                     <li class="menu-item" id="water-issue" data-route="water-issue">
                         <a href="{{url('water-issue')}}" class="menu-link" >
                             <i class=""></i>
-                            <div>Issues</div>
+                            <div>{{ __("menu.issues") }}</div>
                         </a>
                     </li>
                     <li class="menu-item" id="water-action" data-route="water-action">
                         <a href="{{url('water-action')}}" class="menu-link" >
                             <i class=""></i>
-                            <div>Actions</div>
+                            <div>{{ __("menu.actions") }}</div>
                         </a>
                     </li>
                 </ul>
@@ -429,38 +435,38 @@
 
             <li class="menu-item" id="internet-maintenance-tab" data-route="internet-maintenance-tab">
                 <a class="menu-link menu-toggle">
-                    <div>Internet Maintenance</div>
+                    <div>{{ __("menu.internet_maintenance") }}</div>
                 </a>
                 <ul class="menu-sub">
                     <li class="menu-item" id="internet-maintenance" data-route="internet-maintenance">
                         <a href="{{url('internet-maintenance')}}" class="menu-link" >
                             <i class=""></i>
-                            <div>All Maintenance</div>
+                            <div>{{ __("menu.all_maintenance") }}</div>
                         </a>
                     </li>
                     <li class="menu-item" id="internet-issue" data-route="internet-issue">
                         <a href="{{url('internet-issue')}}" class="menu-link" >
                             <i class=""></i>
-                            <div>Issues</div>
+                            <div>{{ __("menu.issues") }}</div>
                         </a>
                     </li> 
                     <li class="menu-item" id="internet-action" data-route="internet-action">
                         <a href="{{url('internet-action')}}" class="menu-link" >
                             <i class=""></i>
-                            <div>Actions</div>
+                            <div>{{ __("menu.actions") }}</div>
                         </a>
                     </li>
                 </ul>
             </li>
             <li class="menu-item" id="agriculture-maintenance-tab" data-route="agriculture-maintenance-tab">
                 <a class="menu-link menu-toggle">
-                    <div>Agriculture Maintenance</div>
+                    <div>{{ __("menu.agriculture_maintenance") }}</div>
                 </a>
                 <ul class="menu-sub">
                     <li class="menu-item" id="agriculture-maintenance" data-route="agriculture-maintenance">
                         <a href="{{url('agriculture-maintenance')}}" class="menu-link" >
                             <i class=""></i>
-                            <div>All Actions/Issues</div>
+                            <div>{{ __("menu.all_actions_issues") }}</div>
                         </a>
                     </li>
                 </ul>
@@ -469,25 +475,25 @@
             <li class="menu-item" id="energy-safety" data-route="energy-safety">
                 <a href="{{url('energy-safety')}}" class="menu-link" >
                     <i class=""></i>
-                    <div>Meters Safety Check</div>
+                    <div>{{ __("menu.meter_safety_checks") }}</div>
                 </a>
             </li>
             <li class="menu-item" id="results" data-route="results">
                 <a class="menu-link menu-toggle">
                     <!-- <i class="menu-icon tf-icons bx bx-receipt"></i> -->
-                    <div>Water Quality Results</div>
+                    <div>{{ __("menu.water_quality_results") }}</div>
                 </a>
                 <ul class="menu-sub">
                     <li class="menu-item" id="water-summary" data-route="water-summary">
                         <a href="{{url('water-summary')}}" class="menu-link" >
                             <i class=""></i>
-                            <div>Summary</div>
+                            <div>{{ __("menu.summary") }}</div>
                         </a>
                     </li>
                     <li class="menu-item" id="quality-result" data-route="quality-result">
                         <a href="{{url('quality-result')}}" class="menu-link" >
                             <i class=""></i>
-                            <div>All Results</div>
+                            <div>{{ __("menu.all_results") }}</div>
                         </a>
                     </li>
                 </ul>
@@ -497,18 +503,24 @@
     <li class="menu-item" id="systems" data-route="systems">
         <a class="menu-link menu-toggle">
             <i class="menu-icon tf-icons bx bx-data"></i>
-            <div>Systems</div>
+            <div>{{ __("menu.systems") }}</div>
         </a>
         <ul class="menu-sub">
+            <li class="menu-item" id="system-component" data-route="system-component">
+                <a href="{{url('system-component')}}" class="menu-link" >
+                    <i class=""></i>
+                    <div>{{ __("menu.system_components") }}</div>
+                </a>
+            </li>
             <li class="menu-item" id="energy" data-route="energy">
                 <a class="menu-link menu-toggle">
-                    <div>Energy</div>
+                    <div>{{ __("menu.energy") }}</div>
                 </a>
                 <ul class="menu-sub">
-                    <li class="menu-item" id="energy-system" data-route="energy-system">
-                        <a href="{{url('energy-system')}}" class="menu-link" >
+                    <li class="menu-item" id="energy-system-summary" data-route="energy-system-summary">
+                        <a href="{{url('energy-system-summary')}}" class="menu-link" >
                             <i class=""></i>
-                            <div>Energy System</div>
+                            <div>{{ __("menu.energy_system") }}</div>
                         </a>
                     </li>
                 @if(Auth::guard('user')->user()->user_type_id == 1 ||
@@ -516,7 +528,7 @@
                     <li class="menu-item" id="energy-cost" data-route="energy-cost">
                         <a href="{{url('energy-cost')}}" class="menu-link" >
                             <i class=""></i>
-                            <div>Energy Cost</div>
+                            <div>{{ __("menu.energy_cost") }}</div>
                         </a>
                     </li>
                 @endif
@@ -524,7 +536,7 @@
                     <li class="menu-item" id="donor-cost" data-route="donor-cost">
                         <a href="{{url('donor-cost')}}" class="menu-link" >
                             <i class=""></i>
-                            <div>Donor Fund</div>
+                            <div>{{ __("menu.donor_fund") }}</div>
                         </a>
                     </li>
                 @endif
@@ -533,19 +545,19 @@
             <li class="menu-item" id="water-system-tab" data-route="water-system-tab">
                 <a class="menu-link menu-toggle">
                     <i class=""></i>
-                    <div>Water System</div>
+                    <div>{{ __("menu.water_system") }}</div>
                 </a>
                 <ul class="menu-sub">
                     <li class="menu-item" id="water-system" data-route="water-system">
                         <a href="{{url('water-system')}}" class="menu-link" >
                             <i class=""></i>
-                            <div>All water systems</div>
+                            <div>{{ __("menu.all_water_systems") }}</div>
                         </a> 
                     </li>
                     <li class="menu-item" id="water-log" data-route="water-log">
                         <a href="{{url('water-log')}}" class="menu-link" >
                             <i class=""></i>
-                            <div>Water logframe</div>
+                            <div>{{ __("menu.water_logframe") }}</div>
                         </a>
                     </li>
                 </ul>
@@ -553,19 +565,19 @@
 
             <li class="menu-item" id="internet-system-tab" data-route="internet-system-tab">
                 <a class="menu-link menu-toggle">
-                    <div>Internet System</div>
+                    <div>{{ __("menu.internet_system") }}</div>
                 </a>
                 <ul class="menu-sub">
                     <li class="menu-item" id="internet-system" data-route="internet-system">
                         <a href="{{url('internet-system')}}" class="menu-link" >
                             <i class=""></i>
-                            <div>All Internet Systems</div>
+                            <div>{{ __("menu.all_internet_systems") }}</div>
                         </a>
                     </li>
                     <!-- <li class="menu-item" id="internet-cluster">
                         <a href="{{url('internet-cluster')}}" class="menu-link" >
                             <i class=""></i>
-                            <div>All Internet Clusters</div>
+                            <div>{{ __("menu.all_internet_clusters") }}</div>
                         </a>
                     </li> -->
                 </ul>
@@ -573,13 +585,13 @@
 
             <li class="menu-item" id="agriculture-system-tab" data-route="agriculture-system-tab">   
                 <a class="menu-link menu-toggle">
-                    <div>Agriculture System</div>
+                    <div>{{ __("menu.agriculture_system") }}</div>
                 </a>
                 <ul class="menu-sub">
                     <li class="menu-item" id="agriculture-system" data-route="agriculture-system">
                         <a href="{{url('agriculture-system')}}" class="menu-link">
                             <i class=""></i>
-                            <div>All Agriculture Systems</div>
+                            <div>{{ __("menu.all_agriculture_systems") }}</div>
                         </a>
                     </li>
                 </ul>
@@ -591,13 +603,13 @@
     <li class="menu-item" id="incidents" data-route="">
         <a class="menu-link menu-toggle">
             <i class="menu-icon tf-icons bx bx-error-alt"></i>
-            <div>Incidents</div>
+            <div>{{ __("menu.incidents") }}</div>
         </a>
         <ul class="menu-sub">
             <li class="menu-item" id="all-incident" data-route="all-incident">
                 <a href="{{url('all-incident')}}" class="menu-link" >
                     <i class=""></i>
-                    <div>All Incidents</div>
+                    <div>{{ __("menu.all_incidents") }}</div>
                 </a>
             </li>
         </ul>
@@ -606,25 +618,31 @@
     <li class="menu-item" id="regions" data-route="regions">
         <a class="menu-link menu-toggle">
             <i class="menu-icon tf-icons bx bx-map"></i>
-            <div>Regions</div>
+            <div>{{ __("menu.regions") }}</div>
         </a>
         <ul class="menu-sub">
             <li class="menu-item" id="region" data-route="region">
                 <a href="{{url('region')}}" class="menu-link" >
                     <i class=""></i>
-                    <div>All Regions</div>
+                    <div>{{ __("menu.all_regions") }}</div>
                 </a>
             </li>
             <li class="menu-item" id="sub-region" data-route="sub-region">
                 <a href="{{url('sub-region')}}" class="menu-link" >
                     <i class=""></i>
-                    <div>Sub Regions</div>
+                    <div>{{ __("menu.sub_regions") }}</div>
                 </a>
             </li>
             <li class="menu-item" id="sub-sub-region" data-route="sub-sub-region">
                 <a href="{{url('sub-sub-region')}}" class="menu-link" >
                     <i class=""></i>
-                    <div>Sub Sub Regions</div>
+                    <div>{{ __("menu.sub_sub_regions") }}</div>
+                </a>
+            </li>
+            <li class="menu-item" data-route="towns">
+                <a href="{{url('towns')}}" class="menu-link">
+                    <i class=""></i>
+                    <div>{{ __("menu.all_towns") }}</div>
                 </a>
             </li>
         </ul>
@@ -633,7 +651,7 @@
     <li class="menu-item" id="workshop" data-route="workshop">
         <a href="{{url('all-workshop')}}" class="menu-link">
             <i class="menu-icon tf-icons bx bx-book-alt"></i>
-            <div>Workshops</div>
+            <div>{{ __("menu.workshops") }}</div>
         </a>
     </li>
 
@@ -642,25 +660,33 @@
     <li class="menu-item" id="donor" data-route="donor">
         <a href="{{url('donor')}}" class="menu-link" >
             <i class="menu-icon tf-icons bx bx-money"></i>
-            <div>Donors</div>
+            <div>{{ __("menu.donors") }}</div>
         </a>
     </li>
     <!-- <li class="menu-item" id="chart">
         <a href="{{url('chart')}}" class="menu-link">
             <i class="menu-icon tf-icons bx bx-chart"></i>
-            <div>Charts</div>
+            <div>{{ __("menu.charts") }}</div>
         </a>
     </li> -->
     <li class="menu-item" id="user" data-route="user">
         <a href="{{url('user')}}" class="menu-link">
             <i class="menu-icon tf-icons bx bx-group"></i>
-            <div>Users</div>
+            <div>{{ __("menu.users") }}</div>
         </a>
     </li>
+    @if(Auth::guard('user')->check() && in_array((int) Auth::guard('user')->user()->user_type_id, [1, 2], true))
+    <li class="menu-item {{ request()->routeIs('employee-activities.*') ? 'active' : '' }}" id="employee-activities" data-route="employee-activities">
+        <a href="{{ route('employee-activities.index') }}" class="menu-link">
+            <i class="menu-icon tf-icons bx bx-history"></i>
+            <div>Employee Activities</div>
+        </a>
+    </li>
+@endif
     <li class="menu-item" id="setting" data-route="setting">
         <a href="{{url('setting')}}" class="menu-link">
             <i class="menu-icon tf-icons bx bx-cog"></i>
-            <div>Settings</div>
+            <div>{{ __("menu.settings") }}</div>
         </a>
     </li>
     @endif
@@ -728,6 +754,10 @@
 
         // Agriculture Services
         "agriculture-user":         { active: ["agriculture-user"], open: ["agriculture-service", "services"] },
+        "agriculture-sampling": {
+            active: ["agriculture-analysis"],
+            open: ["agriculture-service", "services"]
+        },
 
         // Camera Services
         "all-cameras":              { active: ["all-cameras"],      open: ["camera-service", "services"] },
@@ -765,7 +795,7 @@
         "quality-result":           { active: ["quality-result"],   open: ["results", "maintenance"] },
 
         // Systems
-        "energy-system":            { active: ["energy-system"],    open: ["energy", "systems"] },
+        "energy-system-summary":            { active: ["energy-system-summary"],    open: ["energy", "systems"] },
         "energy-cost":              { active: ["energy-cost"],      open: ["energy", "systems"] },
         "donor-cost":               { active: ["donor-cost"],       open: ["energy", "systems"] },
         "water-system":             { active: ["water-system"],     open: ["water-system-tab", "systems"] },
