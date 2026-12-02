@@ -123,7 +123,13 @@ All <span class="text-muted fw-light">Agriculture Analysis</span>
             <!-- Tabs Navigation -->
             <ul class="nav nav-tabs" role="tablist" style="padding-top:25px">
                 <li class="nav-item">
-                    <a class="nav-link active" data-bs-toggle="tab" href="#agriculture-water-sampling" role="tab">
+                    <a class="nav-link active" data-bs-toggle="tab" href="#summary" role="tab">
+                        <i class='fas fa-chart-pie me-2 text-primary'></i>
+                        Summary
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" data-bs-toggle="tab" href="#agriculture-water-sampling" role="tab">
                         <i class='fas fa-water me-2 text-info'></i>
                         Water Sampling
                     </a>
@@ -139,13 +145,16 @@ All <span class="text-muted fw-light">Agriculture Analysis</span>
                         <i class='fas fa-poll me-2 text-danger'></i>
                         Monitoring Surveys "KOBO"
                     </a>
-                </li>
+                </li> 
             </ul>
 
             <!-- Tab Content -->
             <div class="tab-content mt-3">
+                <!-- Summary Tab -->
+                @include('agriculture.user.analysis.summary-tab')
+
                 <!-- Water Sampling Tab "Shahd"-->
-                <div class="tab-pane fade show active" id="agriculture-water-sampling" role="tabpanel"
+                <div class="tab-pane fade" id="agriculture-water-sampling" role="tabpanel"
                     aria-labelledby="waterSampling-tab">
                     @include('agriculture.user.analysis.analysis', $samplingAnalysis)
                 </div>
