@@ -544,6 +544,28 @@ class AllWaterController extends Controller
                 ) as systems")
             );
 
+        // 1 when at least one of the holder's systems (own, or the main holder's
+        // system for shared holders) is not marked "Yes" for delivery / completion.
+        $pendingSql = function (string $column) {
+            $notYes = fn ($alias) => "COALESCE($alias.$column, '') <> 'Yes'";
+
+            return "(
+                EXISTS(SELECT 1 FROM h2o_users p WHERE p.household_id = all_water_holders.household_id AND p.is_archived = 0 AND COALESCE(p.number_of_h20, 0) > 0 AND {$notYes('p')})
+                OR EXISTS(SELECT 1 FROM h2o_public_structures p WHERE p.public_structure_id = all_water_holders.public_structure_id AND p.is_archived = 0 AND COALESCE(p.number_of_h20, 0) > 0 AND {$notYes('p')})
+                OR EXISTS(SELECT 1 FROM grid_users p WHERE p.household_id = all_water_holders.household_id AND p.is_archived = 0 AND (COALESCE(p.grid_integration_small, 0) > 0 OR COALESCE(p.grid_integration_large, 0) > 0) AND {$notYes('p')})
+                OR EXISTS(SELECT 1 FROM grid_public_structures p WHERE p.public_structure_id = all_water_holders.public_structure_id AND p.is_archived = 0 AND (COALESCE(p.grid_integration_small, 0) > 0 OR COALESCE(p.grid_integration_large, 0) > 0) AND {$notYes('p')})
+                OR EXISTS(SELECT 1 FROM water_network_users p WHERE p.is_archived = 0 AND (p.household_id = all_water_holders.household_id OR p.public_structure_id = all_water_holders.public_structure_id) AND {$notYes('p')})
+                OR EXISTS(SELECT 1 FROM h2o_shared_users s JOIN h2o_users p ON p.id = s.h2o_user_id WHERE s.household_id = all_water_holders.household_id AND s.is_archived = 0 AND p.is_archived = 0 AND COALESCE(p.number_of_h20, 0) > 0 AND {$notYes('p')})
+                OR EXISTS(SELECT 1 FROM grid_shared_users s JOIN grid_users p ON p.id = s.grid_user_id WHERE s.household_id = all_water_holders.household_id AND s.is_archived = 0 AND p.is_archived = 0 AND {$notYes('p')})
+                OR EXISTS(SELECT 1 FROM h2o_shared_public_structures s JOIN h2o_public_structures p ON p.id = s.h2o_public_structure_id WHERE s.public_structure_id = all_water_holders.public_structure_id AND s.is_archived = 0 AND p.is_archived = 0 AND {$notYes('p')})
+            )";
+        };
+
+        $query->addSelect(
+            DB::raw($pendingSql('is_delivery').' as delivery_pending'),
+            DB::raw($pendingSql('is_complete').' as complete_pending')
+        );
+
         if ($request->filled('region_filter')) {
             $query->where('communities.region_id', $request->region_filter);
         }
@@ -569,7 +591,9 @@ class AllWaterController extends Controller
                 'households.english_name as holder',
                 'communities.english_name as community_name',
                 DB::raw("NULL as holder_type"),
-                DB::raw("'Network' as systems")
+                DB::raw("'Network' as systems"),
+                DB::raw("(COALESCE(water_network_users.is_delivery, '') <> 'Yes') as delivery_pending"),
+                DB::raw("(COALESCE(water_network_users.is_complete, '') <> 'Yes') as complete_pending")
             );
 
         if ($request->filled('region_filter')) {
@@ -588,9 +612,22 @@ class AllWaterController extends Controller
                 'holder',
                 'community_name',
                 DB::raw("GROUP_CONCAT(DISTINCT NULLIF(holder_type, '') ORDER BY holder_type SEPARATOR ', ') as holder_type"),
-                DB::raw("GROUP_CONCAT(DISTINCT systems SEPARATOR ', ') as systems")
+                DB::raw("GROUP_CONCAT(DISTINCT systems SEPARATOR ', ') as systems"),
+                DB::raw("IF(MAX(delivery_pending) = 1, 'No', 'Yes') as delivered"),
+                DB::raw("IF(MAX(complete_pending) = 1, 'No', 'Yes') as completed")
             )
             ->groupBy('holder_key', 'holder', 'community_name');
+
+        // Wrap once more so the delivery / completion filters work on the grouped values
+        $query = DB::query()->fromSub($query, 'completed_holders');
+
+        if (in_array($request->input('delivery_filter'), ['Yes', 'No'], true)) {
+            $query->where('delivered', $request->input('delivery_filter'));
+        }
+
+        if (in_array($request->input('completion_filter'), ['Yes', 'No'], true)) {
+            $query->where('completed', $request->input('completion_filter'));
+        }
 
         return DataTables::of($query)
             ->filter(function ($query) use ($request) {
@@ -630,19 +667,194 @@ class AllWaterController extends Controller
                     ->map(fn ($system) => "<span class='badge bg-label-success me-1'>{$system}</span>")
                     ->implode(' ');
             })
+            ->editColumn('delivered', fn ($row) => $row->delivered === 'Yes'
+                ? "<span class='badge bg-label-success'>Yes</span>"
+                : "<span class='badge bg-label-warning'>No</span>")
+            ->editColumn('completed', fn ($row) => $row->completed === 'Yes'
+                ? "<span class='badge bg-label-success'>Yes</span>"
+                : "<span class='badge bg-label-warning'>No</span>")
             ->addColumn('action', function ($row) {
-                $viewButton = "<a type='button' class='viewCompletedWaterUser' data-id='{$row->id}' title='View'><i class='fa-solid fa-eye text-info'></i></a>";
+                // View/Edit need an all_water_holders record; network-only rows may not have one.
+                $viewButton = $row->id
+                    ? "<a type='button' class='viewCompletedWaterUser' data-id='{$row->id}' title='View'><i class='fa-solid fa-eye text-info'></i></a>"
+                    : '';
 
                 if (!in_array(Auth::guard('user')->user()->user_type_id, [1, 2, 5, 11])) {
                     return $viewButton;
                 }
 
-                $updateButton = "<a type='button' class='updateCompletedWaterUser ms-2' data-id='{$row->id}' title='Edit'><i class='fa-solid fa-pen-to-square text-success'></i></a>";
-                $deleteButton = "<a type='button' class='deleteCompletedWaterUser ms-2' data-id='{$row->id}' title='Delete'><i class='fa-solid fa-trash text-danger'></i></a>";
+                $updateButton = $row->id
+                    ? "<a type='button' class='updateCompletedWaterUser ms-2' data-id='{$row->id}' title='Edit'><i class='fa-solid fa-pen-to-square text-success'></i></a>"
+                    : '';
+                // holder_key (H-<household> / P-<public>) is always set, even for
+                // network-only rows that have no all_water_holders id.
+                $deleteButton = "<a type='button' class='deleteCompletedWaterUser ms-2' data-key='{$row->holder_key}' title='Delete'><i class='fa-solid fa-trash text-danger'></i></a>";
 
                 return $viewButton.' '.$updateButton.' '.$deleteButton;
             })
-            ->rawColumns(['holder_type', 'systems', 'action'])
+            ->rawColumns(['holder_type', 'systems', 'delivered', 'completed', 'action'])
+            ->make(true);
+    }
+
+    /**
+     * Delete (archive) a completed water holder and all of its water systems.
+     * The holder is identified by holder_key: "H-<household_id>" or "P-<public_structure_id>".
+     *
+     * @param  \Illuminate\Http\Request  $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function deleteCompletedHolder(Request $request)
+    {
+        $user = Auth::guard('user')->user();
+
+        if (!$user || !in_array($user->user_type_id, [1, 2, 5, 11])) {
+            return response()->json(['success' => 0, 'msg' => 'You are not allowed to delete water holders.'], 403);
+        }
+
+        if (!preg_match('/^(H|P)-(\d+)$/', (string) $request->input('holder_key'), $match)) {
+            return response()->json(['success' => 0, 'msg' => 'Invalid water holder.'], 422);
+        }
+
+        $column = $match[1] === 'H' ? 'household_id' : 'public_structure_id';
+        $holderId = (int) $match[2];
+
+        $tables = $column === 'household_id'
+            ? ['h2o_users', 'grid_users', 'water_network_users', 'h2o_shared_users', 'grid_shared_users']
+            : ['h2o_public_structures', 'grid_public_structures', 'water_network_users', 'h2o_shared_public_structures'];
+
+        $archived = DB::transaction(function () use ($tables, $column, $holderId) {
+            $count = 0;
+
+            foreach ($tables as $table) {
+                $count += DB::table($table)
+                    ->where($column, $holderId)
+                    ->where('is_archived', 0)
+                    ->update(['is_archived' => 1]);
+            }
+
+            $count += DB::table('all_water_holders')
+                ->where($column, $holderId)
+                ->where('is_archived', 0)
+                ->update(['is_archived' => 1]);
+
+            return $count;
+        });
+
+        if ($archived === 0) {
+            return response()->json(['success' => 0, 'msg' => 'Water holder not found or already deleted.'], 404);
+        }
+
+        return response()->json(['success' => 1, 'msg' => 'Water Holder Deleted successfully']);
+    }
+
+    /**
+     * All shared water holders in one list: shared H2O users,
+     * shared H2O public structures and shared grid holders.
+     *
+     * @param  \Illuminate\Http\Request  $request
+     * @return \Illuminate\Http\Response
+     */
+    public function sharedHolders(Request $request)
+    {
+        if (!Auth::guard('user')->user()) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        }
+
+        $applyFilters = function ($query) use ($request) {
+            if ($request->filled('region_filter')) {
+                $query->where('communities.region_id', $request->region_filter);
+            }
+            if ($request->filled('community_filter')) {
+                $query->where('communities.id', $request->community_filter);
+            }
+            return $query;
+        };
+
+        // Shared H2O households
+        $h2oShared = $applyFilters(DB::table('h2o_shared_users')
+            ->join('households', 'h2o_shared_users.household_id', 'households.id')
+            ->join('communities', 'households.community_id', 'communities.id')
+            ->where('h2o_shared_users.is_archived', 0)
+            ->select(
+                'h2o_shared_users.id as id',
+                DB::raw("'h2o' as shared_key"),
+                DB::raw("'Shared H2O User' as shared_type"),
+                'households.english_name as shared_holder',
+                'h2o_shared_users.user_english_name as main_holder',
+                'communities.english_name as community_name'
+            ));
+
+        // Shared H2O public structures
+        $publicShared = $applyFilters(DB::table('h2o_shared_public_structures')
+            ->join('h2o_public_structures', 'h2o_shared_public_structures.h2o_public_structure_id',
+                'h2o_public_structures.id')
+            ->join('public_structures', 'h2o_public_structures.public_structure_id', 'public_structures.id')
+            ->join('communities', 'h2o_public_structures.community_id', 'communities.id')
+            ->where('h2o_shared_public_structures.is_archived', 0)
+            ->select(
+                'h2o_shared_public_structures.id as id',
+                DB::raw("'public' as shared_key"),
+                DB::raw("'Shared H2O Public Structure' as shared_type"),
+                'h2o_shared_public_structures.public_structure_name as shared_holder',
+                'public_structures.english_name as main_holder',
+                'communities.english_name as community_name'
+            ));
+
+        // Shared grid households
+        $gridShared = $applyFilters(DB::table('grid_shared_users')
+            ->join('households', 'grid_shared_users.household_id', 'households.id')
+            ->join('communities', 'households.community_id', 'communities.id')
+            ->where('grid_shared_users.is_archived', 0)
+            ->select(
+                'grid_shared_users.id as id',
+                DB::raw("'grid' as shared_key"),
+                DB::raw("'Shared Grid Holder' as shared_type"),
+                'households.english_name as shared_holder',
+                'grid_shared_users.grid_user_english_name as main_holder',
+                'communities.english_name as community_name'
+            ));
+
+        $sources = ['h2o' => $h2oShared, 'public' => $publicShared, 'grid' => $gridShared];
+
+        if ($request->filled('shared_type_filter') && isset($sources[$request->shared_type_filter])) {
+            $union = $sources[$request->shared_type_filter];
+        } else {
+            $union = $h2oShared->unionAll($publicShared)->unionAll($gridShared);
+        }
+
+        $query = DB::query()->fromSub($union, 'shared_water_holders');
+
+        return DataTables::of($query)
+            ->filter(function ($query) use ($request) {
+                $search = data_get($request->input('search'), 'value', $request->input('search'));
+
+                if ($search) {
+                    $query->where(function ($subQuery) use ($search) {
+                        $subQuery->where('shared_holder', 'LIKE', "%{$search}%")
+                            ->orWhere('main_holder', 'LIKE', "%{$search}%")
+                            ->orWhere('community_name', 'LIKE', "%{$search}%")
+                            ->orWhere('shared_type', 'LIKE', "%{$search}%");
+                    });
+                }
+            })
+            ->editColumn('shared_type', function ($row) {
+                $classes = [
+                    'h2o' => 'bg-label-info',
+                    'public' => 'bg-label-warning',
+                    'grid' => 'bg-label-primary',
+                ];
+                $class = $classes[$row->shared_key] ?? 'bg-label-secondary';
+
+                return "<span class='badge {$class}'>{$row->shared_type}</span>";
+            })
+            ->addColumn('action', function ($row) {
+                if (!in_array(Auth::guard('user')->user()->user_type_id, [1, 2, 5, 11])) {
+                    return '';
+                }
+
+                return "<a type='button' class='deleteSharedWaterHolder' data-id='{$row->id}' data-type='{$row->shared_key}' title='Delete'><i class='fa-solid fa-trash text-danger'></i></a>";
+            })
+            ->rawColumns(['shared_type', 'action'])
             ->make(true);
     }
 
@@ -760,7 +972,8 @@ class AllWaterController extends Controller
             'new_donors.*' => ['integer', 'exists:donors,id'],
         ]);
 
-        DB::transaction(function () use ($request, $id) {
+        // Returns a summary of which confirmed requests were completed / kept
+        $completion = DB::transaction(function () use ($request, $id) {
             $waterHolder = AllWaterHolder::lockForUpdate()->findOrFail($id);
 
             if ($request->filled('community_id')) {
@@ -1028,19 +1241,38 @@ class AllWaterController extends Controller
             }
 
             /*
-             * Each changed Confirmed request is moved to Completed/Served.
-             * With multiple systems, only the request belonging to the
-             * system that was actually changed is completed.
+             * Saving the Edit page of a Confirmed holder moves its Confirmed
+             * requests to Completed/Served - whether or not a field changed -
+             * as long as the requested system has its details (otherwise the
+             * holder would disappear from both Confirmed and Completed).
              */
-            $completedRequests = collect([
-                'h2o' => $h2oRequest,
-                'grid' => $gridRequest,
-                'network' => $networkRequest,
-            ])->filter(function ($waterRequest, $system) use (
-                $requestedSystemChanged
-            ) {
-                return $waterRequest && $requestedSystemChanged[$system];
-            });
+            $systemHasDetails = [
+                'h2o' => $h2oModel && (float) $h2oModel->number_of_h20 > 0,
+                'grid' => $gridModel && ((float) $gridModel->grid_integration_small > 0
+                    || (float) $gridModel->grid_integration_large > 0),
+                'network' => (bool) $networkModel,
+            ];
+            $systemLabels = ['h2o' => 'H2O', 'grid' => 'Grid Integration', 'network' => 'Water Network'];
+
+            $completedRequests = collect();
+            $missingDetails = [];
+
+            foreach (['h2o' => $h2oRequest, 'grid' => $gridRequest, 'network' => $networkRequest] as $system => $waterRequest) {
+                if (!$waterRequest) continue;
+
+                if ($systemHasDetails[$system]) {
+                    $completedRequests->push($waterRequest);
+                } else {
+                    $missingDetails[] = $systemLabels[$system];
+                }
+            }
+
+            // Other request types (e.g. Community Supply Tanks) have no system
+            // section on this page, so they are completed on save.
+            $matchedIds = collect([$h2oRequest, $gridRequest, $networkRequest])->filter()->pluck('id');
+            $confirmedRequests
+                ->reject(fn ($waterRequest) => $matchedIds->contains($waterRequest->id))
+                ->each(fn ($waterRequest) => $completedRequests->push($waterRequest));
 
             foreach ($completedRequests as $waterRequest) {
                 $waterRequest->water_holder_status_id = 5;
@@ -1073,10 +1305,28 @@ class AllWaterController extends Controller
             if ($donorIds) {
                 $waterHolder->donors()->syncWithoutDetaching($donorIds);
             }
+
+            return [
+                'completed' => $completedRequests->count(),
+                'missing' => $missingDetails,
+            ];
         });
 
-        return redirect('/all-water')
-            ->with('message', 'User Updated Successfully!');
+        $redirect = redirect('/all-water');
+
+        if ($completion['completed'] > 0) {
+            $redirect->with('message', 'User Updated Successfully! The holder was moved to Completed.');
+        } else {
+            $redirect->with('message', 'User Updated Successfully!');
+        }
+
+        if (!empty($completion['missing'])) {
+            $redirect->with('warning', 'Still in Confirmed: please add the '
+                .implode(' / ', $completion['missing'])
+                .' system details (e.g. number of H2O units or grid integration) to move it to Completed.');
+        }
+
+        return $redirect;
     }
 
     /**

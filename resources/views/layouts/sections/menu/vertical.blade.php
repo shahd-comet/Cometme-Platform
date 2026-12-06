@@ -209,24 +209,6 @@
                             <div>{{ __("menu.all_holders") }}</div>
                         </a>
                     </li>
-                    <li class="menu-item" id="shared-h2o" data-route="shared-h2o">
-                        <a href="{{url('shared-h2o')}}" class="menu-link" >
-                            <i class=""></i>
-                            <div>{{ __("menu.shared_h2o_users") }}</div>
-                        </a>
-                    </li>
-                    <li class="menu-item" id="water-public" data-route="water-public">
-                        <a href="{{url('water-public')}}" class="menu-link" >
-                            <i class=""></i>
-                            <div>{{ __("menu.shared_h2o_public_structures") }}</div>
-                        </a>
-                    </li>
-                    <li class="menu-item" id="shared-grid" data-route="shared-grid">
-                        <a href="{{url('shared-grid')}}" class="menu-link" >
-                            <i class=""></i>
-                            <div>{{ __("menu.shared_grid_holders") }}</div>
-                        </a>
-                    </li>
                 </ul>
             </li>
             
@@ -745,9 +727,9 @@
 
         // Water Services
         "all-water":                { active: ["all-water"],        open: ["water-service", "services"] },
-        "shared-h2o":               { active: ["shared-h2o"],       open: ["water-service", "services"] },
-        "water-public":             { active: ["water-public"],     open: ["water-service", "services"] },
-        "shared-grid":              { active: ["shared-grid"],      open: ["water-service", "services"] },
+        "shared-h2o":               { active: ["all-water"],        open: ["water-service", "services"] },
+        "water-public":             { active: ["all-water"],        open: ["water-service", "services"] },
+        "shared-grid":              { active: ["all-water"],        open: ["water-service", "services"] },
 
         // Internet Services
         "internet-user":            { active: ["internet-user"],    open: ["internet-service", "services"] },
