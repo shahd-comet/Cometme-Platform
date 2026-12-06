@@ -260,63 +260,7 @@
                                             @foreach($communities as $community)
                                                 <option value="{{$community->id}}">{{$community->english_name}}</option>
                                             @endforeach
-                                        </select>
-                                    </fieldset>
-                                </div>
-                                <!-- Only for "Requested Water Holders" -->
-                                <div class="col-xl-3 col-lg-3 col-md-3 export-requested-only" style="display:none">
-                                    <fieldset class="form-group">
-                                        <label class='col-md-12 control-label'>Holder Status</label>
-                                        <select name="holder_status" class="selectpicker form-control">
-                                            <option value="" selected>All Statuses</option>
-                                            <option value="1">Requested</option>
-                                            <option value="2">Confirmed</option>
-                                            <option value="5">Completed</option>
-                                        </select>
-                                    </fieldset>
-                                </div>
-                            </div>
-                            <!-- Only for "All Water Holders" -->
-                            <div class="row export-all-only" style="margin-top:20px; display:none">
-                                <div class="col-xl-3 col-lg-3 col-md-3">
-                                    <fieldset class="form-group">
-                                        <label class='col-md-12 control-label'>System Type</label>
-                                        <select name="water_system_id" class="selectpicker form-control">
-                                            <option value="" selected>All Systems</option>
-                                            <option value="1">H2O</option>
-                                            <option value="2">Grid Integration</option>
-                                            <option value="4">Network</option>
-                                            <option value="3">Community Tank</option>
-                                        </select>
-                                    </fieldset>
-                                </div>
-                                <div class="col-xl-3 col-lg-3 col-md-3">
-                                    <fieldset class="form-group">
-                                        <label class='col-md-12 control-label'>Delivery</label>
-                                        <select name="delivery_status" class="selectpicker form-control">
-                                            <option value="" selected>All</option>
-                                            <option value="Yes">Delivered</option>
-                                            <option value="No">Not Delivered</option>
-                                        </select>
-                                    </fieldset>
-                                </div>
-                                <div class="col-xl-3 col-lg-3 col-md-3">
-                                    <fieldset class="form-group">
-                                        <label class='col-md-12 control-label'>Completion</label>
-                                        <select name="complete" class="selectpicker form-control">
-                                            <option value="" selected>All</option>
-                                            <option value="Yes">Completed</option>
-                                            <option value="No">Not Completed</option>
-                                        </select>
-                                    </fieldset>
-                                </div>
-                                <div class="col-xl-3 col-lg-3 col-md-3">
-                                    <fieldset class="form-group">
-                                        <label class='col-md-12 control-label'>Installation Date (From - To)</label>
-                                        <div class="d-flex gap-1">
-                                            <input type="date" name="h2o_installation_date_from" class="form-control">
-                                            <input type="date" name="h2o_installation_date" class="form-control">
-                                        </div>
+                                        </select> 
                                     </fieldset>
                                 </div>
                             </div>
@@ -345,14 +289,6 @@
     <div class="row">
         <div class="alert alert-success">
             {{ session()->get('message') }}
-        </div>
-    </div>
-@endif
-
-@if(session()->has('warning'))
-    <div class="row">
-        <div class="alert alert-warning">
-            {{ session()->get('warning') }}
         </div>
     </div>
 @endif
@@ -426,13 +362,6 @@
                         All Completed
                     </a>
                 </li>
-
-                <li class="nav-item">
-                    <a class="nav-link" data-bs-toggle="tab" href="#shared-water-holders" role="tab">
-                        <i class='fas fa-share-nodes me-2'></i>
-                        Shared Water Holders
-                    </a>
-                </li>
             </ul>
 
             <!-- Tab Content -->
@@ -489,24 +418,6 @@
 
                 <!-- All completed holders Tab -->
                 <div class="tab-pane fade" id="completed-water-holders" role="tabpanel" aria-labelledby="completed-tab">
-                    <div class="row mb-3">
-                        <div class="col-xl-3 col-lg-3 col-md-4">
-                            <label class="form-label">Delivery</label>
-                            <select class="form-select" id="filterByDelivery">
-                                <option value="">All</option>
-                                <option value="Yes">Delivered</option>
-                                <option value="No">Not Delivered</option>
-                            </select>
-                        </div>
-                        <div class="col-xl-3 col-lg-3 col-md-4">
-                            <label class="form-label">Completion</label>
-                            <select class="form-select" id="filterByCompletion">
-                                <option value="">All</option>
-                                <option value="Yes">Completed</option>
-                                <option value="No">Not Completed</option>
-                            </select>
-                        </div>
-                    </div>
                     <table id="completedHoldersTable" class="table table-striped my-2 data-table-completed-users">
                         <thead>
                             <tr>
@@ -514,33 +425,6 @@
                                 <th class="text-center">Community</th>
                                 <th class="text-center">Grid Holder Type</th>
                                 <th class="text-center">Installed Systems</th>
-                                <th class="text-center">Delivered</th>
-                                <th class="text-center">Completed</th>
-                                <th class="text-center">Options</th>
-                            </tr>
-                        </thead>
-                        <tbody></tbody>
-                    </table>
-                </div>
-
-                <!-- All shared water holders Tab -->
-                <div class="tab-pane fade" id="shared-water-holders" role="tabpanel" aria-labelledby="shared-tab">
-                    <div class="mb-3" style="max-width: 300px">
-                        <label class="form-label">Shared Type</label>
-                        <select class="form-select" id="filterBySharedType">
-                            <option value="">All Shared Holders</option>
-                            <option value="h2o">Shared H2O Users</option>
-                            <option value="public">Shared H2O Public Structures</option>
-                            <option value="grid">Shared Grid Holders</option>
-                        </select>
-                    </div>
-                    <table id="sharedHoldersTable" class="table table-striped my-2 data-table-shared-holders">
-                        <thead>
-                            <tr>
-                                <th class="text-center">Shared Holder</th>
-                                <th class="text-center">Main Holder</th>
-                                <th class="text-center">Community</th>
-                                <th class="text-center">Shared Type</th>
                                 <th class="text-center">Options</th>
                             </tr>
                         </thead>
@@ -684,27 +568,10 @@
 
 
     // Clear Filters for Export
-    // Show only the export filters that apply to the chosen file type
-    function toggleExportFilters() {
-        var type = $('#fileType').val();
-        $('.export-all-only').toggle(type === 'all')
-            .find('select, input').prop('disabled', type !== 'all');
-        $('.export-requested-only').toggle(type === 'requested')
-            .find('select, input').prop('disabled', type !== 'requested');
-        $('#exportFormWaterHolder .selectpicker').selectpicker('refresh');
-    }
-    $('#fileType').on('change', toggleExportFilters);
-    $(toggleExportFilters);
+    $('#clearAllWaterFiltersButton').on('click', function() {
 
-    // Clear only the export form (not the page/table filters)
-    $('#clearAllWaterFiltersButton').on('click', function(e) {
-
-        e.preventDefault();
-        var $form = $('#exportFormWaterHolder');
-        $form.find('select').prop('selectedIndex', 0);
-        $form.find('input[type="date"]').val('');
-        $('#file_type_error').empty();
-        toggleExportFilters();
+        $('.selectpicker').prop('selectedIndex', 0);
+        $('.selectpicker').selectpicker('refresh');
     });
 
     $(function () {
@@ -712,77 +579,10 @@
         // keep track of initialized tables
         var tables = {};
 
-        // ---- Remember page state (tab, filters, searches, paging) across edits ----
-        var PAGE_STATE_KEY = 'waterAllHoldersPageState';
-        var PAGE_FILTERS = ['#filterByRegion', '#filterByCommunity', '#filterBySharedType',
-            '#filterByDelivery', '#filterByCompletion',
-            '#waterRequestedDateFilter', '#filterByHolderStatus', '#FilterByInstallationYear'];
-
-        // Save the current state (called on every tab/filter/table change and before editing)
-        function saveWaterPageState() {
-            var state = {
-                tab: $('#inProgressTabs .nav-link.active').attr('href'),
-                filters: {},
-                tables: {}
-            };
-            PAGE_FILTERS.forEach(function (selector) {
-                if ($(selector).length) state.filters[selector] = $(selector).val();
-            });
-            $.each(tables, function (key, table) {
-                if (!table) return;
-                var info = table.page.info();
-                state.tables[key] = {
-                    search: table.search(),
-                    order: table.order(),
-                    length: info.length,
-                    start: info.start
-                };
-            });
-            sessionStorage.setItem(PAGE_STATE_KEY, JSON.stringify(state));
-        }
-
-        // Restore the saved state only when coming back from a water edit/details page
-        // (after "Save changes", the "Back" button or the browser back button).
-        // Opening the page from the menu starts clean.
-        var navEntry = (performance.getEntriesByType && performance.getEntriesByType('navigation')[0]) || {};
-        var cameFromWaterPage = navEntry.type === 'back_forward' ||
-            /\/(all-water|water-request)\/[^\/?#]+/.test(document.referrer || '');
-        var restoredState = null;
-        if (cameFromWaterPage) {
-            try {
-                restoredState = JSON.parse(sessionStorage.getItem(PAGE_STATE_KEY));
-            } catch (e) {
-                restoredState = null;
-            }
-        }
-
-        // Restore filters before any table loads its data
-        if (restoredState && restoredState.filters) {
-            $.each(restoredState.filters, function (selector, value) {
-                if (value !== null && value !== undefined && $(selector).length) {
-                    $(selector).val(value);
-                }
-            });
-            if ($('.selectpicker').length && typeof $('.selectpicker').selectpicker === 'function') {
-                $('.selectpicker').selectpicker('refresh');
-            }
-        }
-
-        // Merge a table's saved search/paging/ordering into its DataTable options
-        function withRestoredState(key, options) {
-            var saved = restoredState && restoredState.tables && restoredState.tables[key];
-            if (!saved) return options;
-            options.search = {search: saved.search || ''};
-            if (saved.order && saved.order.length) options.order = saved.order;
-            if (saved.length) options.pageLength = saved.length;
-            if (saved.start) options.displayStart = saved.start;
-            return options;
-        }
-
         function initRequestedTable() {
 
             if (tables.requested) return;
-            tables.requested = $('.data-table-water-request').DataTable(withRestoredState('requested', {
+            tables.requested = $('.data-table-water-request').DataTable({
                 processing: true,
                 serverSide: true,
                 ajax: {
@@ -814,13 +614,13 @@
                     },
                     {data: 'action'}
                 ]
-            }));
+            });
         }
 
         function initConfirmedTable() {
 
             if (tables.confirmed) return;
-            tables.confirmed = $('.data-table-confirmed-users').DataTable(withRestoredState('confirmed', {
+            tables.confirmed = $('.data-table-confirmed-users').DataTable({
                 processing: true,
                 serverSide: true,
                 ajax: {
@@ -838,7 +638,7 @@
                     {data: 'type', name: 'type'},
                     {data: 'action'}
                 ]
-            }));
+            });
         }
 
         function initH2oTable() {
@@ -921,7 +721,7 @@
         function initCompletedTable() {
 
             if (tables.completed) return;
-            tables.completed = $('.data-table-completed-users').DataTable(withRestoredState('completed', {
+            tables.completed = $('.data-table-completed-users').DataTable({
                 processing: true,
                 serverSide: true,
                 ajax: {
@@ -929,8 +729,6 @@
                     data: function (d) {
                         d.community_filter = $('#filterByCommunity').val();
                         d.region_filter = $('#filterByRegion').val();
-                        d.delivery_filter = $('#filterByDelivery').val();
-                        d.completion_filter = $('#filterByCompletion').val();
                     }
                 },
                 columns: [
@@ -938,84 +736,11 @@
                     {data: 'community_name', name: 'community_name'},
                     {data: 'holder_type', name: 'holder_type', orderable: false},
                     {data: 'systems', name: 'systems', orderable: false},
-                    {data: 'delivered', name: 'delivered', searchable: false},
-                    {data: 'completed', name: 'completed', searchable: false},
                     {data: 'action', name: 'action', orderable: false, searchable: false}
                 ],
                 order: [[1, 'asc'], [0, 'asc']]
-            }));
-        }
-
-        function initSharedTable() {
-
-            if (tables.shared) return;
-            tables.shared = $('.data-table-shared-holders').DataTable(withRestoredState('shared', {
-                processing: true,
-                serverSide: true,
-                ajax: {
-                    url: "{{ route('water-shared-holders.index') }}",
-                    data: function (d) {
-                        d.community_filter = $('#filterByCommunity').val();
-                        d.region_filter = $('#filterByRegion').val();
-                        d.shared_type_filter = $('#filterBySharedType').val();
-                    }
-                },
-                columns: [
-                    {data: 'shared_holder', name: 'shared_holder'},
-                    {data: 'main_holder', name: 'main_holder'},
-                    {data: 'community_name', name: 'community_name'},
-                    {data: 'shared_type', name: 'shared_type'},
-                    {data: 'action', name: 'action', orderable: false, searchable: false}
-                ],
-                order: [[2, 'asc'], [0, 'asc']]
-            }));
-        }
-
-        $('#filterBySharedType').on('change', function () {
-            if (tables.shared) tables.shared.ajax.reload();
-        });
-
-        $('#filterByDelivery, #filterByCompletion').on('change', function () {
-            if (tables.completed) tables.completed.ajax.reload();
-        });
-
-        // Delete a shared holder using the matching existing delete route
-        var sharedDeleteRoutes = {
-            h2o: "{{ route('deleteSharedWaterUser') }}",
-            public: "{{ route('deleteSharedPublic') }}",
-            grid: "{{ route('deleteSharedGridUser') }}"
-        };
-
-        $('#sharedHoldersTable').on('click', '.deleteSharedWaterHolder', function () {
-            var id = $(this).data('id');
-            var url = sharedDeleteRoutes[$(this).data('type')];
-            if (!url) return;
-
-            Swal.fire({
-                icon: 'warning',
-                title: 'Are you sure you want to delete this shared holder?',
-                showDenyButton: true,
-                confirmButtonText: 'Confirm'
-            }).then((result) => {
-                if (!result.isConfirmed) return;
-
-                $.ajax({
-                    url: url,
-                    type: 'get',
-                    data: {id: id},
-                    success: function (response) {
-                        Swal.fire({
-                            icon: response.success == 1 ? 'success' : 'error',
-                            title: response.msg,
-                            confirmButtonText: 'Okay!'
-                        });
-                        if (response.success == 1 && tables.shared) {
-                            tables.shared.ajax.reload(null, false);
-                        }
-                    }
-                });
             });
-        });
+        }
 
         initRequestedTable();
         updateCountValue();
@@ -1027,7 +752,6 @@
             if (target == '#confirmed-water-holders') initConfirmedTable();
             if (target == '#requested-water-holders') initRequestedTable();
             if (target == '#completed-water-holders') initCompletedTable();
-            if (target == '#shared-water-holders') initSharedTable();
 
             // Show the requested filters only when Requested tab is active
             if (target == '#requested-water-holders') {
@@ -1048,18 +772,6 @@
             }
         });
 
-        // Keep the saved state up to date on every change
-        $('a[data-bs-toggle="tab"]').on('shown.bs.tab', saveWaterPageState);
-        $(PAGE_FILTERS.join(', ')).on('change', saveWaterPageState);
-        $(document).on('draw.dt', '#waterUserTabContent table', saveWaterPageState);
-
-        // Coming back from an edit page: reopen the tab the user was on
-        // (Requested / Confirmed / All Completed / Shared Water Holders)
-        if (restoredState && restoredState.tab && restoredState.tab !== '#requested-water-holders') {
-            var savedTabLink = document.querySelector('#inProgressTabs a[href="' + restoredState.tab + '"]');
-            if (savedTabLink) savedTabLink.click();
-        }
-
 
         // Reload initialized tables when any filter changes
         function reloadInitializedTables() {
@@ -1079,7 +791,6 @@
             if (tables.requested) tables.requested.ajax.reload();
             if (tables.confirmed) tables.confirmed.ajax.reload();
             if (tables.completed) tables.completed.ajax.reload();
-            if (tables.shared) tables.shared.ajax.reload();
             updateCountValue();
         });
 
@@ -1092,9 +803,6 @@
             if (tables.requested) tables.requested.ajax.reload();
             if (tables.grid) tables.grid.ajax.reload();
             if (tables.network) tables.network.ajax.reload();
-            $('#filterBySharedType, #filterByDelivery, #filterByCompletion').val('');
-            if (tables.completed) tables.completed.ajax.reload();
-            if (tables.shared) tables.shared.ajax.reload();
             updateCountValue();
         });
 
@@ -1196,8 +904,50 @@
 
             var id = $(this).data('id');
             var url = "{{ url('water-request') }}/" + id + "/edit";
-            saveWaterPageState();
             window.location.href = url;
+        });
+
+        // Delete confirmed (back to requested list)
+        $('#condirmedHoldersTable').on('click', '.serveConfirmedWaterUser', function() {
+            var id = $(this).data('id');
+            var requestId = $(this).data('request-id');
+
+            Swal.fire({
+                icon: 'question',
+                title: 'Move this holder to Served/Completed?',
+                text: 'The requested system details must be entered first.',
+                showCancelButton: true,
+                confirmButtonText: 'Yes, move to Served',
+                cancelButtonText: 'Cancel'
+            }).then((result) => {
+                if (!result.isConfirmed) return;
+
+                $.ajax({
+                    url: "{{ route('serveConfirmedWaterUser') }}",
+                    type: 'POST',
+                    data: {
+                        _token: "{{ csrf_token() }}",
+                        id: id,
+                        request_id: requestId
+                    },
+                    success: function(response) {
+                        Swal.fire('Completed', response.msg, 'success').then(() => {
+                            $('#condirmedHoldersTable').DataTable().ajax.reload(null, false);
+                            if (tables.completed) {
+                                tables.completed.ajax.reload(null, false);
+                            }
+                            updateCountValue();
+                        });
+                    },
+                    error: function(xhr) {
+                        var message = xhr.responseJSON?.msg
+                            || xhr.responseJSON?.message
+                            || 'Unable to move this holder to Served.';
+
+                        Swal.fire('Cannot complete', message, 'error');
+                    }
+                });
+            });
         });
 
         // Delete confirmed (back to requested list)
@@ -1331,35 +1081,7 @@
         });
 
         $('#completedHoldersTable').on('click', '.deleteCompletedWaterUser', function () {
-            var holderKey = $(this).data('key');
-
-            Swal.fire({
-                icon: 'warning',
-                title: 'Are you sure you want to delete this water holder?',
-                text: 'All of this holder\'s water systems (H2O, Grid, Network) will be deleted.',
-                showDenyButton: true,
-                confirmButtonText: 'Confirm'
-            }).then((result) => {
-                if (!result.isConfirmed) {
-                    if (result.isDenied) Swal.fire('Changes are not saved', '', 'info');
-                    return;
-                }
-
-                $.ajax({
-                    url: "{{ route('water-completed-users.delete') }}",
-                    type: 'POST',
-                    data: {_token: "{{ csrf_token() }}", holder_key: holderKey},
-                    success: function (response) {
-                        Swal.fire({icon: 'success', title: response.msg, confirmButtonText: 'Okay!'});
-                        if (tables.completed) tables.completed.ajax.reload(null, false);
-                        if (tables.shared) tables.shared.ajax.reload(null, false);
-                        updateCountValue();
-                    },
-                    error: function (xhr) {
-                        Swal.fire('Cannot delete', (xhr.responseJSON && xhr.responseJSON.msg) || 'Unable to delete this water holder.', 'error');
-                    }
-                });
-            });
+            deleteWaterHolder($(this).data('id'), '#completedHoldersTable', 'all');
         });
 
 
@@ -1416,14 +1138,14 @@
 
         function updateFormWaterHolder(id) {
             
-            var url = "{{ url('all-water') }}/" + id + "/edit";
+            var url = window.location.href; 
+            url = url +'/'+ id +'/edit';
             // AJAX request
             $.ajax({
                 url: 'all-water/' + id + '/editpage',
                 type: 'get',
                 dataType: 'json',
                 success: function(response) {
-                    saveWaterPageState();
                     window.open(url, "_self");
                 }
             });

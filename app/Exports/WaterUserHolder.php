@@ -121,24 +121,19 @@ class WaterUserHolder implements FromCollection, WithHeadings, WithTitle, Should
             ])
             ->groupBy('all_water_holders.id'); 
 
-        // OR-groups are wrapped in closures so they don't cancel the other filters
         if($this->request->water_system_id) {
 
             if( $this->request->water_system_id == 1) {
 
-                $data->where(function ($q) {
-                    $q->where("h2o_users.is_archived", 0)
-                        ->orWhere("h2o_shared_users.is_archived", 0)
-                        ->orWhere("h2o_public_structures.is_archived", 0)
-                        ->orWhere("h2o_shared_public_structures.is_archived", 0);
-                });
+                $data->where("h2o_users.is_archived", 0)
+                    ->orWhere("h2o_shared_users.is_archived", 0)
+                    ->orWhere("h2o_public_structures.is_archived", 0)
+                    ->orWhere("h2o_shared_public_structures.is_archived", 0);
             } else if( $this->request->water_system_id == 2) {
-
-                $data->where(function ($q) {
-                    $q->where("grid_users.is_archived", 0)
-                        ->orWhere("grid_shared_users.is_archived", 0)
-                        ->orWhere("grid_public_structures.is_archived", 0);
-                });
+                
+                $data->where("grid_users.is_archived", 0)
+                    ->orWhere("grid_shared_users.is_archived", 0)
+                    ->orWhere("grid_public_structures.is_archived", 0);
             } else if( $this->request->water_system_id == 4) {
 
                 $data->where("water_network_users.is_archived", 0);
@@ -146,37 +141,17 @@ class WaterUserHolder implements FromCollection, WithHeadings, WithTitle, Should
 
                 $data->where("community_supply_tank_users.is_archived", 0);
             }
-        }
+        } 
 
-        // Delivery / completion: "Yes" = every system of the holder is marked Yes,
-        // "No" = at least one system is not marked Yes.
-        foreach (['delivery_status' => 'is_delivery', 'complete' => 'is_complete'] as $param => $column) {
-            $value = $this->request->{$param};
-            if ($value !== 'Yes' && $value !== 'No') continue;
-
-            // Same rule as the "All Completed" tab: only installed systems count
-            $notYes = "(
-                (h2o_users.id IS NOT NULL AND COALESCE(h2o_users.number_of_h20, 0) > 0 AND COALESCE(h2o_users.$column, '') <> 'Yes')
-                OR (h2o_public_structures.public_structure_id IS NOT NULL AND h2o_public_structures.is_archived = 0 AND COALESCE(h2o_public_structures.number_of_h20, 0) > 0 AND COALESCE(h2o_public_structures.$column, '') <> 'Yes')
-                OR (grid_users.id IS NOT NULL AND (COALESCE(grid_users.grid_integration_small, 0) > 0 OR COALESCE(grid_users.grid_integration_large, 0) > 0) AND COALESCE(grid_users.$column, '') <> 'Yes')
-                OR (grid_public_structures.public_structure_id IS NOT NULL AND grid_public_structures.is_archived = 0 AND (COALESCE(grid_public_structures.grid_integration_small, 0) > 0 OR COALESCE(grid_public_structures.grid_integration_large, 0) > 0) AND COALESCE(grid_public_structures.$column, '') <> 'Yes')
-                OR (water_network_users.id IS NOT NULL AND COALESCE(water_network_users.$column, '') <> 'Yes')
-            )";
-
-            $value === 'Yes'
-                ? $data->havingRaw("MAX($notYes) = 0")
-                : $data->havingRaw("MAX($notYes) = 1");
+        if($this->request->complete) {
+            
+            $data->where("grid_users.is_complete", $this->request->complete)
+                ->orWhere("grid_public_structures.is_complete", $this->request->complete);
         }
-
-        if($this->request->region_id) {
-            $data->where("communities.region_id", $this->request->region_id);
-        }
-        if($this->request->community_id) {
-            $data->where("communities.id", $this->request->community_id);
-        }
+         
         if($this->request->community) {
             $data->where("communities.english_name", $this->request->community);
-        }
+        } 
         if($this->request->h2o_installation_date_from) {
             $data->where("all_water_holders.installation_date", ">=", $this->request->h2o_installation_date_from);
         }

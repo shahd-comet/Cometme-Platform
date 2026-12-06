@@ -123,16 +123,6 @@ class WaterIncidentSummaryExport implements
             );
         }
 
-        $regionId = $this->request->region_id ?? null;
-
-
-        if ($regionId) {
-
-            $query->where('communities.region_id', $regionId);
-
-        }
-
-
         $incidentId = $this->request->incident_id ?? null;
 
         if ($incidentId) {

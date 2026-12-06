@@ -65,9 +65,6 @@
                     <button type="submit" class="btn btn-primary">
                         Save changes
                     </button>
-                    <a href="{{ url('all-water') }}" class="btn btn-outline-secondary ms-2">
-                        Back
-                    </a>
                 </div>
             </div>
         </form>
