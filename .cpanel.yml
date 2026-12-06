@@ -1,0 +1,18 @@
+---
+deployment:
+  tasks:
+    - >-
+      /bin/bash -o pipefail -c '
+      cd /home/cometme/repositories/Cometme-Platform &&
+      test "$(git branch --show-current)" = main &&
+      git ls-files -z --
+      app routes resources database config assets css js fonts lang
+      composer.json composer.lock package.json package-lock.json
+      ":(exclude,glob)**/error_log"
+      ":(exclude)database/seeders"
+      ":(exclude)resources/views/system/energy/edit1.blade.php"
+      ":(exclude)resources/views/vendor/edit1.blade.php"
+      | rsync -rc --itemize-changes --from0 --files-from=-
+      /home/cometme/repositories/Cometme-Platform/
+      /home/cometme/public_html/
+      '

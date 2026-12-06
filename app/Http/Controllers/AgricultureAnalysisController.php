@@ -10,6 +10,7 @@ use App\Exports\Agriculture\Analysis\WaterSamplingExport;
 use App\Services\AgricultureSurveyService;
 use App\Exports\Agriculture\Analysis\MonitoringSurveyExport;
 use App\Exports\Agriculture\Analysis\Tracker\AgricultureMonitoringTrackerExport;
+use App\Services\AgricultureTrackerSummaryService;
 
 use Illuminate\Http\Request;
 use DB;
@@ -20,6 +21,23 @@ class AgricultureAnalysisController extends Controller
 
     public function index(Request $request)
     {
+        $request->validate([
+            'summary_from'  => 'nullable|date_format:Y-m-d',
+            'summary_to'    => 'nullable|date_format:Y-m-d' . ($request->filled('summary_from') ? '|after_or_equal:summary_from' : ''),
+            'ph_min'        => 'nullable|numeric|min:0|max:14',
+            'ph_max'        => 'nullable|numeric|min:0|max:14' . ($request->filled('ph_min') ? '|gte:ph_min' : ''),
+            'ec_max'        => 'nullable|numeric|min:0',
+            'tds_max'       => 'nullable|numeric|min:0',
+            'colony_max'    => 'nullable|numeric|min:0',
+            'turbidity_max' => 'nullable|numeric|min:0',
+        ]);
+
+        $trackerSummary = app(AgricultureTrackerSummaryService::class)->build(
+            $request->input('summary_from'),
+            $request->input('summary_to'),
+            $request->only(AgricultureTrackerSummaryService::LIMIT_KEYS)
+        );
+            
         $holders = AgricultureHolder::where('is_archived', 0)
             ->with(['household', 'community'])->get()->sortBy(function ($holder) {
                 return $holder->household?->english_name ?? '';
@@ -200,12 +218,13 @@ class AgricultureAnalysisController extends Controller
                 });
             }
         );  
+
         $samplingAnalysis = app(AgricultureSamplingAnalysisController::class)
-    ->data($request);
+            ->data($request);
 
         return view('agriculture.user.analysis.index', compact('holders', 'communities', 'regions', 'subRegions', 
             'agricultureMonitoringSurveys', 'responsesByCommunity', 'submissionsOverTime',
-            'reasonsByQuestion','samplingAnalysis'
+            'reasonsByQuestion','samplingAnalysis', 'trackerSummary'
         ));
     }
 
