@@ -115,15 +115,14 @@ class WaterRequestSystemController extends Controller
                         $updateButton = "<a type='button' class='updateWaterRequest' data-id='".$row->id."' data-bs-toggle='modal' data-bs-target='#updateWaterUserModal' ><i class='fa-solid fa-pen-to-square text-success'></i></a>";
                         $deleteButton = "<a type='button' class='deleteWaterRequest' data-id='".$row->id."'><i class='fa-solid fa-trash text-danger'></i></a>";
     
-                        $showMoveButton = $row->water_history === "Doesn't have";
-
-                        if(Auth::guard('user')->user()->user_type_id == 1 || 
+                        // Holders who already have water can be moved to Confirmed like any other holder
+                        if(Auth::guard('user')->user()->user_type_id == 1 ||
                             Auth::guard('user')->user()->user_type_id == 2 ||
                             Auth::guard('user')->user()->user_type_id == 5 ||
-                            Auth::guard('user')->user()->user_type_id == 11) 
+                            Auth::guard('user')->user()->user_type_id == 11)
                         {
-                                
-                            return ($showMoveButton ? $moveButton . " " : "") . $viewButton . " " . $updateButton . " " . $deleteButton;
+
+                            return $moveButton . " " . $viewButton . " " . $updateButton . " " . $deleteButton;
                         } else return $viewButton;
        
                     })
@@ -402,6 +401,11 @@ class WaterRequestSystemController extends Controller
         $id = $request->id;
 
         $waterRequestSystem = WaterRequestSystem::find($id);
+
+        if (!$waterRequestSystem) {
+            return response()->json(['success' => 0, 'msg' => 'Invalid ID.']);
+        }
+
         $waterRequestSystem->water_holder_status_id = 2;
         $waterRequestSystem->save();
 
@@ -419,8 +423,17 @@ class WaterRequestSystemController extends Controller
 
         if($waterRequestSystem->household_id) {
 
-            $exist = AllWaterHolder::where("household_id", $waterRequestSystem->household_id)->first();
-            
+            $exist = AllWaterHolder::where("household_id", $waterRequestSystem->household_id)
+                ->orderBy('is_archived')
+                ->first();
+
+            if ($exist && $exist->is_archived) {
+
+                // Holder had water before but was deleted: bring the record back
+                $exist->is_archived = 0;
+                $exist->save();
+            }
+
             if(!$exist) {
 
                 $newHolder = new AllWaterHolder();
@@ -439,12 +452,27 @@ class WaterRequestSystemController extends Controller
         
         if($waterRequestSystem->public_structure_id) {
 
-            $newHolder = new AllWaterHolder();
-            $newHolder->public_structure_id = $waterRequestSystem->public_structure_id;
-            $newHolder->community_id = $waterRequestSystem->community_id;
-            $newHolder->is_main = "Yes";
-            $newHolder->request_date = $waterRequestSystem->date;
-            $newHolder->save();
+            // Reuse the existing holder (public structures that already have water)
+            // instead of creating a duplicate record.
+            $exist = AllWaterHolder::where("public_structure_id", $waterRequestSystem->public_structure_id)
+                ->orderBy('is_archived')
+                ->first();
+
+            if ($exist) {
+
+                if ($exist->is_archived) {
+                    $exist->is_archived = 0;
+                    $exist->save();
+                }
+            } else {
+
+                $newHolder = new AllWaterHolder();
+                $newHolder->public_structure_id = $waterRequestSystem->public_structure_id;
+                $newHolder->community_id = $waterRequestSystem->community_id;
+                $newHolder->is_main = "Yes";
+                $newHolder->request_date = $waterRequestSystem->date;
+                $newHolder->save();
+            }
         }
 
         $response['success'] = 1;
