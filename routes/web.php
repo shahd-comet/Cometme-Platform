@@ -1170,8 +1170,12 @@ Route::post('/greenhouses/{greenhouseId}/sampling', [
 Route::get('/water-completed-users', [AllWaterController::class, 'completedUsers'])
     ->name('water-completed-users.index');
 
-Route::post('/water-confirmed-user/serve', [WaterConfirmedSystemController::class, 'serveConfirmedWaterUser'])
-    ->name('serveConfirmedWaterUser');
+Route::get('/water-shared-holders', [AllWaterController::class, 'sharedHolders'])
+    ->name('water-shared-holders.index');
+
+Route::post('/water-completed-users/delete', [AllWaterController::class, 'deleteCompletedHolder'])
+    ->name('water-completed-users.delete');
+
 
 //Language Switcher Route
 Route::get('/language/{locale}', function ($locale) {
