@@ -1176,6 +1176,12 @@ Route::get('/water-shared-holders', [AllWaterController::class, 'sharedHolders']
 Route::post('/water-completed-users/delete', [AllWaterController::class, 'deleteCompletedHolder'])
     ->name('water-completed-users.delete');
 
+Route::post('/water-completed-users/ensure-holder', [AllWaterController::class, 'ensureCompletedHolder'])
+    ->name('water-completed-users.ensure-holder');
+
+Route::get('/water-summary', [AllWaterController::class, 'summary'])
+    ->name('water-summary.index');
+
 
 //Language Switcher Route
 Route::get('/language/{locale}', function ($locale) {
