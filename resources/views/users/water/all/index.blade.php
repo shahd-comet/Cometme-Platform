@@ -401,7 +401,14 @@
             <!-- Tabs Navigation -->
             <ul class="nav nav-tabs" role="tablist" id="inProgressTabs" style="padding-top:25px">
                 <li class="nav-item">
-                    <a class="nav-link active" data-bs-toggle="tab" href="#requested-water-holders" role="tab">
+                    <a class="nav-link active" data-bs-toggle="tab" href="#water-service-summary" role="tab">
+                        <i class='fas fa-list me-2'></i>
+                        Summary
+                    </a>
+                </li>
+
+                <li class="nav-item">
+                    <a class="nav-link" data-bs-toggle="tab" href="#requested-water-holders" role="tab">
                         <i class='fas fa-clock me-2'></i>
                         Requested
                         <span id="requestedWaterCount" class="badge ms-2" style="background-color: #d6f7fa; color: #00cfdd;">
@@ -437,8 +444,72 @@
 
             <!-- Tab Content -->
             <div class="tab-content mt-3" id="waterUserTabContent">
+                <!-- Summary Tab -->
+                <div class="tab-pane fade show active" id="water-service-summary" role="tabpanel" aria-labelledby="summary-tab">
+                    <h5 class="card-title">Summary of Water Service</h5>
+                    @php
+                        // [id, title, color, tab to open on click, completed-tab filter]
+                        $summaryCards = [
+                            ['completed_holders', 'Completed Holders', 'primary', '#completed-water-holders', null],
+                            ['people_served', 'People Served', 'success', null, null],
+                            ['communities_served', 'Communities Served', 'dark', null, null],
+                            ['requested', 'Requested', 'info', '#requested-water-holders', null],
+                            ['confirmed', 'Confirmed (In Progress)', 'secondary', '#confirmed-water-holders', null],
+                            ['h2o_holders', 'H2O Holders', 'info', null, null],
+                            ['grid_holders', 'Grid Integration Holders', 'primary', null, null],
+                            ['network_holders', 'Water Network Holders', 'success', null, null],
+                            ['shared_holders', 'Shared Holders', 'secondary', '#shared-water-holders', null],
+                            ['not_delivered', 'Not Delivered', 'warning', '#completed-water-holders', ['#filterByDelivery', 'No']],
+                            ['not_completed', 'Not Completed', 'danger', '#completed-water-holders', ['#filterByCompletion', 'No']],
+                            ['completion_rate', 'Fully Completed', 'success', null, null],
+                        ];
+                    @endphp
+                    <div class="row g-4">
+                        @foreach($summaryCards as [$key, $title, $color, $goto, $filter])
+                            <div class="col-sm-6 col-md-4 col-lg-3">
+                                <div class="card text-center shadow-sm h-100 border-0 {{ $goto ? 'water-summary-card' : '' }}"
+                                    @if($goto) role="button" title="Open list" data-goto="{{ $goto }}" @endif
+                                    @if($filter) data-filter="{{ $filter[0] }}" data-filter-value="{{ $filter[1] }}" @endif>
+                                    <div class="card-body">
+                                        <h5 class="card-title fw-bold">{{ $title }}</h5>
+                                        <p class="card-text display-4 text-{{ $color }} mb-1" id="summary-{{ $key }}">–</p>
+                                        <small class="text-muted" id="summary-{{ $key }}-sub">&nbsp;</small>
+                                    </div>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+
+                    <hr class="my-4">
+                    <h5 class="card-title">Water Service By Region</h5>
+                    <small class="text-muted">Click a region to see its communities.</small>
+                    <div class="table-responsive">
+                        <table id="waterSummaryTable" class="table table-bordered table-hover">
+                            <thead>
+                                <tr>
+                                    <th></th>
+                                    <th>Region</th>
+                                    <th>Communities Served</th>
+                                    <th>Completed Holders</th>
+                                    <th>People Served</th>
+                                    <th>Requested</th>
+                                    <th>Confirmed</th>
+                                    <th>H2O (Units)</th>
+                                    <th>Grid (Large / Small)</th>
+                                    <th>Network</th>
+                                    <th>Shared</th>
+                                    <th>Not Delivered</th>
+                                    <th>Not Completed</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                            <tfoot class="fw-bold"></tfoot>
+                        </table>
+                    </div>
+                </div>
+
                 <!-- All Requested Holders Tab -->
-                <div class="tab-pane fade show active" id="requested-water-holders" role="tabpanel" 
+                <div class="tab-pane fade" id="requested-water-holders" role="tabpanel"
                     aria-labelledby="requested-tab">
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <div class="d-flex gap-2">
@@ -1017,7 +1088,100 @@
             });
         });
 
-        initRequestedTable();
+        // ---- Summary tab ----
+        var summaryRegions = [];
+
+        function fmt(n) {
+            return Number(n || 0).toLocaleString('en-US');
+        }
+
+        function summaryCells(r) {
+            return '<td>' + fmt(r.completed_holders) + '</td>' +
+                '<td>' + fmt(r.people_served) + '</td>' +
+                '<td>' + fmt(r.requested) + '</td>' +
+                '<td>' + fmt(r.confirmed) + '</td>' +
+                '<td>' + fmt(r.h2o_holders) + ' <small class="text-muted">(' + fmt(r.h2o_units) + ')</small></td>' +
+                '<td>' + fmt(r.grid_holders) + ' <small class="text-muted">(' + fmt(r.grid_large) + ' / ' + fmt(r.grid_small) + ')</small></td>' +
+                '<td>' + fmt(r.network_holders) + '</td>' +
+                '<td>' + fmt(r.shared_holders) + '</td>' +
+                '<td class="text-warning">' + fmt(r.not_delivered) + '</td>' +
+                '<td class="text-danger">' + fmt(r.not_completed) + '</td>';
+        }
+
+        function escapeHtml(text) {
+            return $('<div>').text(text == null ? '' : text).html();
+        }
+
+        function loadWaterSummary() {
+            $.ajax({
+                url: "{{ route('water-summary.index') }}",
+                type: 'GET',
+                data: {
+                    region_filter: $('#filterByRegion').val(),
+                    community_filter: $('#filterByCommunity').val()
+                },
+                success: function (response) {
+                    var t = response.totals;
+                    var rate = t.completed_holders
+                        ? Math.round((t.completed_holders - t.not_completed) / t.completed_holders * 100) : 0;
+
+                    $.each(t, function (key, value) { $('#summary-' + key).text(fmt(value)); });
+                    $('#summary-completion_rate').text(rate + '%');
+                    $('#summary-completion_rate-sub').text('of completed holders have all systems completed');
+                    $('#summary-completed_holders-sub').text(fmt(t.households_served) + ' households · ' + fmt(t.publics_served) + ' public structures');
+                    $('#summary-h2o_holders-sub').text(fmt(t.h2o_units) + ' H2O units · ' + fmt(t.bsf_units) + ' BSF');
+                    $('#summary-grid_holders-sub').text('Large ' + fmt(t.grid_large) + ' · Small ' + fmt(t.grid_small));
+                    $('#summary-people_served-sub').text('in completed households');
+
+                    summaryRegions = response.regions;
+                    var rows = '';
+                    summaryRegions.forEach(function (r, index) {
+                        rows += '<tr class="summary-region-row" data-index="' + index + '" role="button">' +
+                            '<td><i class="fa-solid fa-plus text-primary"></i></td>' +
+                            '<td>' + escapeHtml(r.region) + '</td>' +
+                            '<td>' + fmt(r.communities_served) + '</td>' + summaryCells(r) + '</tr>';
+                    });
+                    $('#waterSummaryTable tbody').html(rows ||
+                        '<tr><td colspan="13" class="text-center text-muted">No data</td></tr>');
+                    $('#waterSummaryTable tfoot').html(summaryRegions.length
+                        ? '<tr><td></td><td>Total</td><td>' + fmt(t.communities_served) + '</td>' + summaryCells(t) + '</tr>' : '');
+                }
+            });
+        }
+
+        // Expand a region to see its communities
+        $('#waterSummaryTable').on('click', '.summary-region-row', function () {
+            var $row = $(this);
+            var $next = $row.next('.summary-community-row');
+            $row.find('i').toggleClass('fa-plus fa-minus');
+
+            if ($next.length) return $next.remove();
+
+            var region = summaryRegions[$row.data('index')];
+            var inner = '<table class="table table-sm mb-0"><thead><tr><th>Community</th>' +
+                '<th>Completed</th><th>People</th><th>Requested</th><th>Confirmed</th><th>H2O (Units)</th>' +
+                '<th>Grid (L / S)</th><th>Network</th><th>Shared</th><th>Not Delivered</th><th>Not Completed</th></tr></thead><tbody>';
+            region.communities.forEach(function (c) {
+                inner += '<tr><td>' + escapeHtml(c.community) + '</td>' + summaryCells(c) + '</tr>';
+            });
+            inner += '</tbody></table>';
+
+            $row.after('<tr class="summary-community-row"><td></td><td colspan="12" class="bg-lighter">' + inner + '</td></tr>');
+        });
+
+        // Clicking a card opens the matching list (with a filter when needed)
+        $('.water-summary-card').on('click', function () {
+            var filter = $(this).data('filter');
+            if (filter) {
+                $('#filterByDelivery, #filterByCompletion').val('');
+                $(filter).val($(this).data('filter-value'));
+                if (tables.completed) tables.completed.ajax.reload();
+            }
+            var link = document.querySelector('#inProgressTabs a[href="' + $(this).data('goto') + '"]');
+            if (link) link.click();
+        });
+
+        loadWaterSummary();
         updateCountValue();
 
         // On tab shown, lazy-init the target table
@@ -1055,7 +1219,7 @@
 
         // Coming back from an edit page: reopen the tab the user was on
         // (Requested / Confirmed / All Completed / Shared Water Holders)
-        if (restoredState && restoredState.tab && restoredState.tab !== '#requested-water-holders') {
+        if (restoredState && restoredState.tab && restoredState.tab !== '#water-service-summary') {
             var savedTabLink = document.querySelector('#inProgressTabs a[href="' + restoredState.tab + '"]');
             if (savedTabLink) savedTabLink.click();
         }
@@ -1080,6 +1244,7 @@
             if (tables.confirmed) tables.confirmed.ajax.reload();
             if (tables.completed) tables.completed.ajax.reload();
             if (tables.shared) tables.shared.ajax.reload();
+            loadWaterSummary();
             updateCountValue();
         });
 
@@ -1095,6 +1260,8 @@
             $('#filterBySharedType, #filterByDelivery, #filterByCompletion').val('');
             if (tables.completed) tables.completed.ajax.reload();
             if (tables.shared) tables.shared.ajax.reload();
+            if (tables.confirmed) tables.confirmed.ajax.reload();
+            loadWaterSummary();
             updateCountValue();
         });
 
@@ -1322,12 +1489,42 @@
             viewConfirmedRequestedHolder(id);
         }); 
 
+        // Some rows (e.g. Network subscribers) have no holder record yet:
+        // create it from the holder key first, then open View / Edit.
+        function withCompletedHolderId($button, callback, onError) {
+            var id = $button.data('id');
+            if (id) return callback(id);
+
+            $.ajax({
+                url: "{{ route('water-completed-users.ensure-holder') }}",
+                type: 'POST',
+                data: {_token: "{{ csrf_token() }}", holder_key: $button.data('key')},
+                success: function (response) {
+                    $button.data('id', response.id);
+                    callback(response.id);
+                },
+                error: function (xhr) {
+                    if (onError) onError();
+                    Swal.fire('Cannot open', (xhr.responseJSON && xhr.responseJSON.msg) || 'Unable to open this water holder.', 'error');
+                }
+            });
+        }
+
         $('#completedHoldersTable').on('click', '.viewCompletedWaterUser', function () {
-            viewWaterHolder($(this).data('id'));
+            if ($(this).data('id')) return viewWaterHolder($(this).data('id'));
+
+            // Open the tab during the click (browsers block pop-ups opened later)
+            var viewWindow = window.open('', '_blank');
+            withCompletedHolderId($(this), function (id) {
+                var url = "{{ url('all-water') }}/" + id;
+                if (viewWindow) viewWindow.location = url; else window.open(url);
+            }, function () {
+                if (viewWindow) viewWindow.close();
+            });
         });
 
         $('#completedHoldersTable').on('click', '.updateCompletedWaterUser', function () {
-            updateFormWaterHolder($(this).data('id'));
+            withCompletedHolderId($(this), updateFormWaterHolder);
         });
 
         $('#completedHoldersTable').on('click', '.deleteCompletedWaterUser', function () {
@@ -1353,6 +1550,7 @@
                         Swal.fire({icon: 'success', title: response.msg, confirmButtonText: 'Okay!'});
                         if (tables.completed) tables.completed.ajax.reload(null, false);
                         if (tables.shared) tables.shared.ajax.reload(null, false);
+                        loadWaterSummary();
                         updateCountValue();
                     },
                     error: function (xhr) {
@@ -1408,10 +1606,7 @@
 
         function viewWaterHolder(id) {
             
-            var url = window.location.href; 
-            
-            url = url +'/'+ id ;
-            window.open(url); 
+            window.open("{{ url('all-water') }}/" + id);
         }
 
         function updateFormWaterHolder(id) {

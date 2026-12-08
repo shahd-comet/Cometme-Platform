@@ -416,6 +416,16 @@ class AllWaterController extends Controller
             return response()->json(['message' => 'Unauthenticated.'], 401);
         }
 
+        return $this->completedHoldersDataTable($request, $this->completedHoldersQuery($request));
+    }
+
+    /**
+     * One row per completed water holder (also used by the Summary tab).
+     * Columns: id, holder_key, holder, community_id, community_name,
+     * holder_type, systems, delivered, completed.
+     */
+    private function completedHoldersQuery(Request $request)
+    {
         $query = DB::table('all_water_holders')
             ->join('communities', 'all_water_holders.community_id', '=', 'communities.id')
             ->leftJoin('households', 'all_water_holders.household_id', '=', 'households.id')
@@ -495,6 +505,7 @@ class AllWaterController extends Controller
                     ELSE CONCAT('P-', all_water_holders.public_structure_id)
                 END as holder_key"),
                 DB::raw('COALESCE(households.english_name, public_structures.english_name) as holder'),
+                'communities.id as community_id',
                 'communities.english_name as community_name',
                 DB::raw("CONCAT_WS(', ',
                     IF(
@@ -589,6 +600,7 @@ class AllWaterController extends Controller
                 'all_water_holders.id',
                 DB::raw("CONCAT('H-', water_network_users.household_id) as holder_key"),
                 'households.english_name as holder',
+                'communities.id as community_id',
                 'communities.english_name as community_name',
                 DB::raw("NULL as holder_type"),
                 DB::raw("'Network' as systems"),
@@ -610,13 +622,14 @@ class AllWaterController extends Controller
                 DB::raw('MAX(id) as id'),
                 'holder_key',
                 'holder',
+                'community_id',
                 'community_name',
                 DB::raw("GROUP_CONCAT(DISTINCT NULLIF(holder_type, '') ORDER BY holder_type SEPARATOR ', ') as holder_type"),
                 DB::raw("GROUP_CONCAT(DISTINCT systems SEPARATOR ', ') as systems"),
                 DB::raw("IF(MAX(delivery_pending) = 1, 'No', 'Yes') as delivered"),
                 DB::raw("IF(MAX(complete_pending) = 1, 'No', 'Yes') as completed")
             )
-            ->groupBy('holder_key', 'holder', 'community_name');
+            ->groupBy('holder_key', 'holder', 'community_id', 'community_name');
 
         // Wrap once more so the delivery / completion filters work on the grouped values
         $query = DB::query()->fromSub($query, 'completed_holders');
@@ -629,6 +642,14 @@ class AllWaterController extends Controller
             $query->where('completed', $request->input('completion_filter'));
         }
 
+        return $query;
+    }
+
+    /**
+     * DataTables response for the All Completed tab.
+     */
+    private function completedHoldersDataTable(Request $request, $query)
+    {
         return DataTables::of($query)
             ->filter(function ($query) use ($request) {
                 $search = data_get($request->input('search'), 'value', $request->input('search'));
@@ -674,18 +695,15 @@ class AllWaterController extends Controller
                 ? "<span class='badge bg-label-success'>Yes</span>"
                 : "<span class='badge bg-label-warning'>No</span>")
             ->addColumn('action', function ($row) {
-                // View/Edit need an all_water_holders record; network-only rows may not have one.
-                $viewButton = $row->id
-                    ? "<a type='button' class='viewCompletedWaterUser' data-id='{$row->id}' title='View'><i class='fa-solid fa-eye text-info'></i></a>"
-                    : '';
+                // Network-only rows may have no all_water_holders record yet (empty id);
+                // the page then creates it from holder_key before opening View/Edit.
+                $viewButton = "<a type='button' class='viewCompletedWaterUser' data-id='{$row->id}' data-key='{$row->holder_key}' title='View'><i class='fa-solid fa-eye text-info'></i></a>";
 
                 if (!in_array(Auth::guard('user')->user()->user_type_id, [1, 2, 5, 11])) {
                     return $viewButton;
                 }
 
-                $updateButton = $row->id
-                    ? "<a type='button' class='updateCompletedWaterUser ms-2' data-id='{$row->id}' title='Edit'><i class='fa-solid fa-pen-to-square text-success'></i></a>"
-                    : '';
+                $updateButton = "<a type='button' class='updateCompletedWaterUser ms-2' data-id='{$row->id}' data-key='{$row->holder_key}' title='Edit'><i class='fa-solid fa-pen-to-square text-success'></i></a>";
                 // holder_key (H-<household> / P-<public>) is always set, even for
                 // network-only rows that have no all_water_holders id.
                 $deleteButton = "<a type='button' class='deleteCompletedWaterUser ms-2' data-key='{$row->holder_key}' title='Delete'><i class='fa-solid fa-trash text-danger'></i></a>";
@@ -694,6 +712,233 @@ class AllWaterController extends Controller
             })
             ->rawColumns(['holder_type', 'systems', 'delivered', 'completed', 'action'])
             ->make(true);
+    }
+
+    /**
+     * Return the all_water_holders id for a completed holder, creating the record
+     * when it is missing (e.g. Network subscribers added without a holder record),
+     * so View / Edit work for every row of the All Completed tab.
+     *
+     * @param  \Illuminate\Http\Request  $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function ensureCompletedHolder(Request $request)
+    {
+        if (!Auth::guard('user')->user()) {
+            return response()->json(['success' => 0, 'msg' => 'Unauthenticated.'], 401);
+        }
+
+        if (!preg_match('/^(H|P)-(\d+)$/', (string) $request->input('holder_key'), $match)) {
+            return response()->json(['success' => 0, 'msg' => 'Invalid water holder.'], 422);
+        }
+
+        $column = $match[1] === 'H' ? 'household_id' : 'public_structure_id';
+        $holderId = (int) $match[2];
+
+        $holder = DB::transaction(function () use ($column, $holderId) {
+            $holder = AllWaterHolder::where($column, $holderId)
+                ->orderBy('is_archived')
+                ->lockForUpdate()
+                ->first();
+
+            if ($holder && !$holder->is_archived) {
+                return $holder;
+            }
+
+            // Only for holders that really have an active water system
+            $system = collect($column === 'household_id'
+                ? ['water_network_users', 'h2o_users', 'grid_users']
+                : ['water_network_users', 'h2o_public_structures', 'grid_public_structures'])
+                ->map(fn ($table) => DB::table($table)->where($column, $holderId)->where('is_archived', 0)->first())
+                ->filter()
+                ->first();
+
+            if (!$system) {
+                return null;
+            }
+
+            if ($holder) {
+                $holder->is_archived = 0;
+                $holder->save();
+
+                return $holder;
+            }
+
+            $holder = new AllWaterHolder();
+            $holder->{$column} = $holderId;
+            $holder->community_id = $system->community_id;
+            $holder->is_main = 'Yes';
+            $holder->save();
+
+            return $holder;
+        });
+
+        if (!$holder) {
+            return response()->json(['success' => 0, 'msg' => 'This holder has no active water system.'], 404);
+        }
+
+        return response()->json(['success' => 1, 'id' => $holder->id]);
+    }
+
+    /**
+     * Water service summary (cards + by region / community), using the same
+     * Region / Community filters as the rest of the page.
+     *
+     * @param  \Illuminate\Http\Request  $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function summary(Request $request)
+    {
+        if (!Auth::guard('user')->user()) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        }
+
+        // Communities in scope (null = all)
+        $communityIds = null;
+        if ($request->filled('region_filter') || $request->filled('community_filter')) {
+            $communityIds = Community::query()
+                ->when($request->filled('region_filter'), fn ($q) => $q->where('region_id', $request->region_filter))
+                ->when($request->filled('community_filter'), fn ($q) => $q->where('id', $request->community_filter))
+                ->pluck('id')
+                ->all();
+        }
+
+        $scoped = fn ($query, $column) => $communityIds === null ? $query : $query->whereIn($column, $communityIds);
+
+        // Each metric is collected per community: [community_id => [metric => value]]
+        $metrics = [];
+        $collect = function ($rows, array $fields) use (&$metrics) {
+            foreach ($rows as $row) {
+                foreach ($fields as $field) {
+                    $metrics[$row->community_id][$field] = ($metrics[$row->community_id][$field] ?? 0) + (float) $row->{$field};
+                }
+            }
+        };
+
+        // Requested / Confirmed requests
+        $collect($scoped(DB::table('water_request_systems'), 'community_id')
+            ->where('is_archived', 0)
+            ->whereIn('water_holder_status_id', [1, 2])
+            ->groupBy('community_id')
+            ->select('community_id',
+                DB::raw('SUM(water_holder_status_id = 1) as requested'),
+                DB::raw('SUM(water_holder_status_id = 2) as confirmed'))
+            ->get(), ['requested', 'confirmed']);
+
+        // H2O (households + public structures)
+        foreach (['h2o_users', 'h2o_public_structures'] as $table) {
+            $collect($scoped(DB::table($table), 'community_id')
+                ->where('is_archived', 0)
+                ->where('number_of_h20', '>', 0)
+                ->groupBy('community_id')
+                ->select('community_id',
+                    DB::raw('COUNT(*) as h2o_holders'),
+                    DB::raw('SUM(number_of_h20) as h2o_units'),
+                    DB::raw('SUM(COALESCE(number_of_bsf, 0)) as bsf_units'))
+                ->get(), ['h2o_holders', 'h2o_units', 'bsf_units']);
+        }
+
+        // Grid integration (households + public structures)
+        foreach (['grid_users', 'grid_public_structures'] as $table) {
+            $collect($scoped(DB::table($table), 'community_id')
+                ->where('is_archived', 0)
+                ->where(fn ($q) => $q->where('grid_integration_small', '>', 0)->orWhere('grid_integration_large', '>', 0))
+                ->groupBy('community_id')
+                ->select('community_id',
+                    DB::raw('COUNT(*) as grid_holders'),
+                    DB::raw('SUM(COALESCE(grid_integration_large, 0)) as grid_large'),
+                    DB::raw('SUM(COALESCE(grid_integration_small, 0)) as grid_small'))
+                ->get(), ['grid_holders', 'grid_large', 'grid_small']);
+        }
+
+        // Water network
+        $collect($scoped(DB::table('water_network_users'), 'community_id')
+            ->where('is_archived', 0)
+            ->groupBy('community_id')
+            ->select('community_id', DB::raw('COUNT(*) as network_holders'))
+            ->get(), ['network_holders']);
+
+        // Shared holders
+        $collect($scoped(DB::table('h2o_shared_users')
+            ->join('households', 'h2o_shared_users.household_id', 'households.id'), 'households.community_id')
+            ->where('h2o_shared_users.is_archived', 0)
+            ->groupBy('households.community_id')
+            ->select('households.community_id', DB::raw('COUNT(*) as shared_holders'))
+            ->get(), ['shared_holders']);
+        $collect($scoped(DB::table('grid_shared_users')
+            ->join('households', 'grid_shared_users.household_id', 'households.id'), 'households.community_id')
+            ->where('grid_shared_users.is_archived', 0)
+            ->groupBy('households.community_id')
+            ->select('households.community_id', DB::raw('COUNT(*) as shared_holders'))
+            ->get(), ['shared_holders']);
+        $collect($scoped(DB::table('h2o_shared_public_structures')
+            ->join('h2o_public_structures', 'h2o_shared_public_structures.h2o_public_structure_id', 'h2o_public_structures.id'), 'h2o_public_structures.community_id')
+            ->where('h2o_shared_public_structures.is_archived', 0)
+            ->groupBy('h2o_public_structures.community_id')
+            ->select('h2o_public_structures.community_id', DB::raw('COUNT(*) as shared_holders'))
+            ->get(), ['shared_holders']);
+
+        // Completed holders: same list as the All Completed tab
+        $completedRequest = new Request($request->only('region_filter', 'community_filter'));
+        $collect(DB::query()
+            ->fromSub($this->completedHoldersQuery($completedRequest), 'c')
+            ->leftJoin('households', function ($join) {
+                $join->whereRaw("c.holder_key LIKE 'H-%'")
+                    ->whereRaw('households.id = CAST(SUBSTRING(c.holder_key, 3) AS UNSIGNED)');
+            })
+            ->groupBy('c.community_id')
+            ->select('c.community_id',
+                DB::raw('COUNT(*) as completed_holders'),
+                DB::raw("SUM(c.holder_key LIKE 'H-%') as households_served"),
+                DB::raw("SUM(c.holder_key LIKE 'P-%') as publics_served"),
+                DB::raw('SUM(COALESCE(households.number_of_people, 0)) as people_served'),
+                DB::raw("SUM(c.delivered = 'No') as not_delivered"),
+                DB::raw("SUM(c.completed = 'No') as not_completed"))
+            ->get(), ['completed_holders', 'households_served', 'publics_served', 'people_served', 'not_delivered', 'not_completed']);
+
+        $fields = ['completed_holders', 'households_served', 'publics_served', 'people_served',
+            'requested', 'confirmed', 'h2o_holders', 'h2o_units', 'bsf_units', 'grid_holders',
+            'grid_large', 'grid_small', 'network_holders', 'shared_holders', 'not_delivered', 'not_completed'];
+        $empty = array_fill_keys($fields, 0);
+
+        $communities = DB::table('communities')
+            ->leftJoin('regions', 'communities.region_id', 'regions.id')
+            ->whereIn('communities.id', array_keys($metrics))
+            ->select('communities.id', 'communities.english_name as community',
+                'communities.region_id', 'regions.english_name as region')
+            ->orderBy('communities.english_name')
+            ->get();
+
+        $totals = $empty + ['communities_served' => 0];
+        $regions = [];
+
+        foreach ($communities as $community) {
+            $row = array_merge($empty, array_map('intval', $metrics[$community->id] ?? []));
+            $regionKey = $community->region_id ?? 0;
+
+            $regions[$regionKey] ??= $empty + [
+                'region_id' => $community->region_id,
+                'region' => $community->region ?? 'No Region',
+                'communities_served' => 0,
+                'communities' => [],
+            ];
+
+            foreach ($fields as $field) {
+                $regions[$regionKey][$field] += $row[$field];
+                $totals[$field] += $row[$field];
+            }
+
+            if ($row['completed_holders'] > 0) {
+                $regions[$regionKey]['communities_served']++;
+                $totals['communities_served']++;
+            }
+
+            $regions[$regionKey]['communities'][] = ['community' => $community->community] + $row;
+        }
+
+        $regions = collect($regions)->sortBy('region')->values();
+
+        return response()->json(['totals' => $totals, 'regions' => $regions]);
     }
 
     /**
