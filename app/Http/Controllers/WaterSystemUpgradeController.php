@@ -71,7 +71,9 @@ class WaterSystemUpgradeController extends Controller
             $this->saveItems($upgrade->id, $data['items']);
         });
 
-        return redirect(route('water-system.show'))->with('message', 'Upgrade added successfully!');
+        return redirect()->route('water-system.show', [
+            'water_system' => $waterSystem->id
+        ])->with('message', 'Upgrade added successfully!');
     }
 
     /**
@@ -134,7 +136,9 @@ class WaterSystemUpgradeController extends Controller
             $this->saveItems($upgrade->id, $data['items']);
         });
 
-        return redirect(route('water-system'))->with('message', 'Upgrade updated successfully!');
+        return redirect()->route('water-system.show', [
+            'water_system' => $waterSystem->id
+        ])->with('message', 'Upgrade updated successfully!');
     }
 
     /**
