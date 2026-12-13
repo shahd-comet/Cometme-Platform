@@ -79,7 +79,7 @@ class EnergySharingActivityLogger
         $activity->setConnection($link->getConnectionName());
         $activity->fill([
             'user_id' => $user ? $user->id : null,
-            'employee_name' => $user ? mb_substr($user->fname ?: $user->email, 0, 255) : null,
+            'employee_name' => $user ? mb_substr($user->name ?: ($user->fname ?: $user->email), 0, 255) : null,
             'action' => $action,
             'section' => 'energy',
             'description' => mb_substr($description, 0, 255),
@@ -88,10 +88,11 @@ class EnergySharingActivityLogger
             'subject_name' => mb_substr('Sharing: ' . $sharedName . ' — ' . $mainLabel, 0, 255),
             'old_values' => $oldValues ?: null,
             'new_values' => $newValues ?: null,
-            'source' => $source,
+            // Automatic syncs are stored as System activities.
+            'source' => $source === 'automatic' ? 'system' : $source,
             'created_at' => now(),
         ]);
-        $activity->save();
+        \App\Support\ActivityRecorder::save($activity);
 
         return $activity;
     }

@@ -3,6 +3,7 @@
 namespace App\Models\Concerns;
 
 use App\Services\EmployeeActivityLogger;
+use App\Support\ActivityChanges;
 
 trait TracksAgricultureActivity
 {
@@ -13,7 +14,7 @@ trait TracksAgricultureActivity
                 $holder,
                 'create',
                 [],
-                $holder->activityValues($holder->getAttributes())
+                ActivityChanges::withoutEmpty($holder->activityValues($holder->getAttributes()))
             );
         });
 
@@ -28,6 +29,12 @@ trait TracksAgricultureActivity
             $old = [];
             foreach ($new as $field => $value) {
                 $old[$field] = $holder->getRawOriginal($field);
+            }
+
+            // Skip values that were only rewritten in another form (null -> '', 1.50 -> 1.5).
+            [$old, $new] = ActivityChanges::onlyReal($old, $new);
+            if ($new === []) {
+                return;
             }
 
             $action = 'update';

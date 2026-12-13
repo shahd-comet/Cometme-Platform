@@ -1104,9 +1104,19 @@ public function update(Request $request, $id)
             'reason_id' => $validated['reason_id'] ?? null,
         ]);
 
+        // Employee Activities: log the returned items change as one line.
+        $itemsTracker = \App\Services\RelatedChangeTracker::start($ret, 'Returned items', function () use ($ret) {
+            return InternetSystemReturnItem::where('internet_system_return_id', $ret->id)->get()
+                ->map(function ($item) {
+                    $type = \Illuminate\Support\Str::headline(\Illuminate\Support\Str::singular((string) $item->component_type));
+                    return trim($type . ' #' . $item->component_id) . ' × ' . (int) $item->quantity;
+                })->all();
+        }, [InternetSystemReturnItem::class]);
+
         InternetSystemReturnItem::where('internet_system_return_id', $ret->id)->delete();
 
         $this->saveReturnItems($ret, $itemsInput);
+        $itemsTracker->finish();
 
         DB::commit();
 

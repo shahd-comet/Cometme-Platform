@@ -95,7 +95,7 @@ class WaterLinkActivityLogger
         $activity->setConnection($connection);
         $activity->fill([
             'user_id' => $user ? $user->id : null,
-            'employee_name' => $user ? mb_substr($user->fname ?: $user->email, 0, 255) : null,
+            'employee_name' => $user ? mb_substr($user->name ?: ($user->fname ?: $user->email), 0, 255) : null,
             'action' => $action,
             'section' => 'water',
             'description' => mb_substr($description, 0, 255),
@@ -104,10 +104,11 @@ class WaterLinkActivityLogger
             'subject_name' => mb_substr($label . ' — ' . $holderName, 0, 255),
             'old_values' => $oldValues ?: null,
             'new_values' => $newValues ?: null,
-            'source' => $source,
+            // Automatic syncs are stored as System activities.
+            'source' => $source === 'automatic' ? 'system' : $source,
             'created_at' => now(),
         ]);
-        $activity->save();
+        \App\Support\ActivityRecorder::save($activity);
         return $activity;
     }
 

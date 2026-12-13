@@ -62,7 +62,7 @@ class EnergyActivityLogger
         $activity->setConnection($meter->getConnectionName());
         $activity->fill([
             'user_id' => $user ? $user->id : null,
-            'employee_name' => $user ? mb_substr($user->fname ?: $user->email, 0, 255) : null,
+            'employee_name' => $user ? mb_substr($user->name ?: ($user->fname ?: $user->email), 0, 255) : null,
             'action' => $action,
             'section' => 'energy',
             'description' => $source === 'automatic'
@@ -73,10 +73,11 @@ class EnergyActivityLogger
             'subject_name' => mb_substr($name, 0, 255),
             'old_values' => $oldValues ?: null,
             'new_values' => $newValues ?: null,
-            'source' => $source,
+            // Automatic syncs are stored as System activities.
+            'source' => $source === 'automatic' ? 'system' : $source,
             'created_at' => now(),
         ]);
-        $activity->save();
+        \App\Support\ActivityRecorder::save($activity);
 
         return $activity;
     }

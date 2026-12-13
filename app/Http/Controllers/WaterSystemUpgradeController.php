@@ -12,6 +12,7 @@ use App\Models\WaterSystemUpgrade;
 use App\Models\WaterTank;
 use App\Models\WaterTap;
 use App\Models\WaterValve;
+use App\Services\RelatedChangeTracker;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -68,7 +69,9 @@ class WaterSystemUpgradeController extends Controller
             $this->fillUpgrade($upgrade, $data);
             $upgrade->save();
 
+            $itemsTracker = $this->trackItems($upgrade);
             $this->saveItems($upgrade->id, $data['items']);
+            $itemsTracker->finish();
         });
 
         return redirect(route('water-system.show'))->with('message', 'Upgrade added successfully!');
@@ -127,11 +130,14 @@ class WaterSystemUpgradeController extends Controller
             $this->fillUpgrade($upgrade, $data);
             $upgrade->save();
 
+            $itemsTracker = $this->trackItems($upgrade);
+
             DB::table('water_system_upgrade_items')
                 ->where('water_system_upgrade_id', $upgrade->id)
                 ->delete();
 
             $this->saveItems($upgrade->id, $data['items']);
+            $itemsTracker->finish();
         });
 
         return redirect(route('water-system'))->with('message', 'Upgrade updated successfully!');
@@ -230,6 +236,28 @@ class WaterSystemUpgradeController extends Controller
     /**
      * Insert one row per component. Only the matching foreign key column is filled
      */
+    /**
+     * Employee Activities: log the upgrade's item list change as one line,
+     * e.g. "Items: Tank 2000L × 2 (cost 500) → Tank 2000L × 3 (cost 750)".
+     */
+    private function trackItems(WaterSystemUpgrade $upgrade): RelatedChangeTracker
+    {
+        return RelatedChangeTracker::start($upgrade, 'Items', function () use ($upgrade) {
+            $list = [];
+            $rows = DB::table('water_system_upgrade_items')->where('water_system_upgrade_id', $upgrade->id)->get();
+            foreach ($rows as $row) {
+                foreach (self::COMPONENTS as $c) {
+                    if (!empty($row->{$c['fk']})) {
+                        $model = $c['model']::find($row->{$c['fk']});
+                        $list[] = $c['label'] . ' ' . ($model->model ?? '#' . $row->{$c['fk']})
+                            . ' × ' . (float) $row->unit . ' (cost ' . (float) $row->cost . ')';
+                    }
+                }
+            }
+            return $list;
+        });
+    }
+
     private function saveItems($upgradeId, array $items): void
     {
         foreach ($items as $item) {

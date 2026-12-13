@@ -17,6 +17,7 @@ use App\Models\ServiceType;
 use App\Models\Region;
 use App\Models\Town;
 use App\Exports\VendingPointAndHistoryExport;
+use App\Services\RelatedChangeTracker;
 use Carbon\Carbon;
 use Auth;
 use DB;
@@ -200,6 +201,7 @@ class VendingPointController extends Controller
         else if($request->community_town == "town") $vendor->town_id = $request->community_town_id;
         $vendor->save();
 
+        $linkTrackers = $this->trackVendorLinks($vendor);
 
         // Handle Services + Vendor Usernames
         if ($request->has('service_type_id')) {
@@ -264,6 +266,10 @@ class VendingPointController extends Controller
                     }
                 }
             }
+        }
+
+        foreach ($linkTrackers as $tracker) {
+            $tracker->finish();
         }
 
         return redirect('/vending-summary')
@@ -403,6 +409,8 @@ class VendingPointController extends Controller
 
         $vendor->save();
 
+        $linkTrackers = $this->trackVendorLinks($vendor);
+
         DB::table('vendor_services')->where('vendor_id', $vendor->id)->delete();
         DB::table('community_vendors')->where('vendor_id', $vendor->id)->delete();
 
@@ -492,8 +500,33 @@ class VendingPointController extends Controller
             }
         }
 
+        foreach ($linkTrackers as $tracker) {
+            $tracker->finish();
+        }
+
         return redirect('/vending-summary')
             ->with('message', 'Vendor updated successfully!');
+    }
+
+    /**
+     * Employee Activities: log changes to a vending point's services and served
+     * communities / towns as one readable line each (the rows are replaced with DB::table).
+     *
+     * @return RelatedChangeTracker[]
+     */
+    private function trackVendorLinks(Vendor $vendor): array
+    {
+        return [
+            RelatedChangeTracker::start($vendor, 'Services', function () use ($vendor) {
+                return RelatedChangeTracker::names('vendor_services', 'vendor_id', $vendor->id, 'service_type_id', 'service_types', 'service_name');
+            }, [VendorService::class]),
+            RelatedChangeTracker::start($vendor, 'Served communities and towns', function () use ($vendor) {
+                return array_merge(
+                    RelatedChangeTracker::names('community_vendors', 'vendor_id', $vendor->id, 'community_id', 'communities', 'english_name'),
+                    RelatedChangeTracker::names('community_vendors', 'vendor_id', $vendor->id, 'town_id', 'towns', 'english_name')
+                );
+            }, [CommunityVendor::class]),
+        ];
     }
 
     /**

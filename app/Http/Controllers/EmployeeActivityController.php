@@ -4,14 +4,26 @@ namespace App\Http\Controllers;
 
 use App\Http\Middleware\Check2FA;
 use App\Models\EmployeeActivity;
+use App\Support\ActivityArchive;
+use App\Support\ActivityPresenter;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 
 class EmployeeActivityController extends Controller
 {
+    // Stored sources that are not an employee's own action; shown together as "System".
+    public const SYSTEM_SOURCES = ['system', 'automatic', 'console'];
+
+    // Action filter value that matches both archive and delete (used by the "Archived or deleted" card).
+    public const REMOVALS = 'archive_delete';
+
+    private const DISPLAY_TIMEZONE = 'Asia/Hebron';
+
     public function __construct()
     {
         $this->middleware('auth:user');
@@ -25,96 +37,231 @@ class EmployeeActivityController extends Controller
 
     public function index(Request $request)
     {
-        $displayTimezone = 'Asia/Hebron';
         // Must match the timezone in which existing created_at values are stored.
         // Override employee_activities.storage_timezone if activity storage differs from app.timezone.
         $storageTimezone = config('employee_activities.storage_timezone', config('app.timezone', 'UTC'));
-        $today = Carbon::now($displayTimezone);
-        $actionLabels = [
-            'login' => 'Login', 'logout' => 'Logout', 'create' => 'Created',
-            'update' => 'Updated', 'archive' => 'Archived',
-            'restore' => 'Unarchived', 'delete' => 'Permanently deleted',
-        ];
-        $sectionLabels = ['authentication' => 'Sign in / out', 'households' => 'Households'];
-        $sourceLabels = ['web' => 'Platform', 'import' => 'Import', 'api' => 'API', 'console' => 'System / command'];
+        $today = Carbon::now(self::DISPLAY_TIMEZONE);
+        $todayDate = $today->toDateString();
+
         $filters = Validator::make([
+            'tab' => $request->query('tab', 'changes'),
             'from' => $request->query('from') ?: $today->copy()->subDays(6)->toDateString(),
-            'to' => $request->query('to') ?: $today->toDateString(),
+            'to' => $request->query('to') ?: $todayDate,
             'employee' => $request->query('employee'),
             'section' => $request->query('section'),
             'action' => $request->query('action'),
             'source' => $request->query('source'),
-            'per_page' => $request->query('per_page', 25),
+            'show_system' => $request->query('show_system', '0'),
+            'archive' => $request->query('archive', '0'),
             'page' => $request->query('page', 1),
-            'employee_page' => $request->query('employee_page', 1),
         ], [
+            'tab' => ['required', Rule::in(['changes', 'logins'])],
             'from' => ['required', 'date_format:Y-m-d', 'before_or_equal:to'],
             'to' => ['required', 'date_format:Y-m-d'],
             'employee' => ['nullable', 'regex:/^(system|[1-9][0-9]*)$/'],
             'section' => ['nullable', 'string', 'max:100'],
             'action' => ['nullable', 'string', 'max:50'],
             'source' => ['nullable', 'string', 'max:50'],
-            'per_page' => ['required', 'integer', Rule::in([10, 25, 50, 100])],
+            'show_system' => ['required', Rule::in(['0', '1'])],
+            'archive' => ['required', Rule::in(['0', '1'])],
             'page' => ['required', 'integer', 'min:1'],
-            'employee_page' => ['required', 'integer', 'min:1'],
+        ], [
+            'from.before_or_equal' => 'The "From" date must be before the "To" date.',
         ])->validate();
 
-        // Convert Palestine calendar-day boundaries to the stored timezone.
-        // Add the day before converting, so DST days are handled correctly.
-        $start = Carbon::createFromFormat('!Y-m-d', $filters['from'], $displayTimezone)
-            ->setTimezone($storageTimezone)->format('Y-m-d H:i:s');
-        $endExclusive = Carbon::createFromFormat('!Y-m-d', $filters['to'], $displayTimezone)
-            ->addDay()->setTimezone($storageTimezone)->format('Y-m-d H:i:s');
-        $query = EmployeeActivity::query()->where('created_at', '>=', $start)
-            ->where('created_at', '<', $endExclusive);
-        $selectedEmployee = ($filters['employee'] ?? '') !== '' && $filters['employee'] !== null;
-        if (($filters['employee'] ?? '') === 'system') {
-            $query->whereNull('user_id');
-        } elseif ($selectedEmployee) {
-            $query->where('user_id', $filters['employee']);
+        [$start, $end] = $this->range($filters['from'], $filters['to'], $storageTimezone);
+        $archiveExists = ActivityArchive::exists();
+        $inArchive = $filters['archive'] === '1' && $archiveExists;
+        $query = $this->newQuery($inArchive)
+            ->where('created_at', '>=', $start)
+            ->where('created_at', '<', $end);
+        $this->applyFilters($query, $filters);
+
+        $activities = $query->orderByDesc('created_at')->orderByDesc('id')
+            ->simplePaginate((int) config('employee_activities.per_page', 25))
+            ->withQueryString();
+        $items = (new ActivityPresenter(self::DISPLAY_TIMEZONE, $storageTimezone))->present($activities->items());
+
+        // "Load more" asks for the next page only.
+        if ($request->ajax()) {
+            return response()->json([
+                'html' => view('employee-activities._items', ['items' => $items])->render(),
+                'next' => $activities->nextPageUrl(),
+            ]);
         }
-        foreach (['section', 'action', 'source'] as $column) {
-            if (($filters[$column] ?? '') !== '' && $filters[$column] !== null) {
-                $query->where($column, $filters[$column]);
+
+        return view('employee-activities.index', [
+            'filters' => $filters,
+            'items' => $items,
+            'nextPageUrl' => $activities->nextPageUrl(),
+            'cards' => Cache::remember(
+                'employee-activities:cards:' . $todayDate,
+                (int) config('employee_activities.cards_cache_seconds', 60),
+                function () use ($todayDate, $storageTimezone) {
+                    return $this->todayCards($todayDate, $storageTimezone);
+                }
+            ),
+            'inArchive' => $inArchive,
+            'archiveNotice' => !$inArchive && $archiveExists && $this->reachesArchive($filters['from'], $storageTimezone),
+            'archiveMonths' => (int) config('employee_activities.archive_after_months', 6),
+            'todayDate' => $todayDate,
+            'employees' => $this->employees(),
+            'sections' => config('employee_activities.sections'),
+            'actions' => $filters['tab'] === 'logins'
+                ? array_intersect_key($this->actionLabels(), array_flip(['login', 'logout']))
+                : array_diff_key($this->actionLabels(), array_flip(['login', 'logout'])),
+            'sources' => ['web' => 'Platform'] + ActivityPresenter::SOURCES,
+            'moreFiltersOpen' => ($filters['action'] ?? '') !== ''
+                || ($filters['source'] ?? '') !== ''
+                || $filters['show_system'] === '1',
+        ]);
+    }
+
+    /**
+     * The "Show details" table of one activity, loaded when it is opened.
+     */
+    public function details(Request $request, $activity)
+    {
+        $inArchive = $request->query('archive') === '1' && ActivityArchive::exists();
+        $record = $this->newQuery($inArchive)->findOrFail($activity);
+        $storageTimezone = config('employee_activities.storage_timezone', config('app.timezone', 'UTC'));
+        $item = (new ActivityPresenter(self::DISPLAY_TIMEZONE, $storageTimezone))->present([$record])[0];
+
+        return view('employee-activities._details', ['item' => $item]);
+    }
+
+    /**
+     * Activities, or archived activities (older than the archive limit).
+     */
+    private function newQuery(bool $inArchive): Builder
+    {
+        $model = new EmployeeActivity();
+        if ($inArchive) {
+            $model->setTable(ActivityArchive::table());
+        }
+
+        return $model->newQuery();
+    }
+
+    /**
+     * Does the chosen "From" date go back far enough that some activities may be archived?
+     */
+    private function reachesArchive(string $from, string $storageTimezone): bool
+    {
+        $months = (int) config('employee_activities.archive_after_months', 6);
+        if ($months <= 0) {
+            return false;
+        }
+        [$start] = $this->range($from, $from, $storageTimezone);
+
+        return $start < ActivityArchive::cutoff($months)->format('Y-m-d H:i:s');
+    }
+
+    private function applyFilters(Builder $query, array $filters): void
+    {
+        // Sign-ins live on their own tab.
+        if ($filters['tab'] === 'logins') {
+            $query->where('section', 'authentication');
+        } else {
+            $query->where('section', '!=', 'authentication');
+            if (($filters['section'] ?? '') !== '') {
+                $query->where('section', $filters['section']);
             }
         }
-        $actionCounts = (clone $query)->select('action')->selectRaw('COUNT(*) AS total')
-            ->groupBy('action')->pluck('total', 'action');
-        $totalActivities = (int) $actionCounts->sum();
-        $activeEmployees = (clone $query)->whereNotNull('user_id')->distinct()->count('user_id');
+
+        if (($filters['employee'] ?? '') === 'system') {
+            $query->whereNull('user_id');
+        } elseif (($filters['employee'] ?? '') !== '') {
+            $query->where('user_id', $filters['employee']);
+        }
+
+        if (($filters['action'] ?? '') === self::REMOVALS) {
+            $query->whereIn('action', ['archive', 'delete']);
+        } elseif (($filters['action'] ?? '') !== '') {
+            $query->where('action', $filters['action']);
+        }
+
+        $source = $filters['source'] ?? '';
+        if ($source === 'system') {
+            $query->whereIn('source', self::SYSTEM_SOURCES);
+        } elseif ($source !== '') {
+            $query->where('source', $source);
+        } elseif ($filters['show_system'] !== '1' && ($filters['employee'] ?? '') !== 'system') {
+            // System activities (automatic syncs, commands) are hidden unless asked for.
+            $this->withoutSystem($query);
+        }
+    }
+
+    private function withoutSystem(Builder $query): Builder
+    {
+        return $query->where(function ($q) {
+            $q->whereNull('source')->orWhereNotIn('source', self::SYSTEM_SOURCES);
+        });
+    }
+
+    /**
+     * The three "today" cards. System activities are not counted.
+     */
+    private function todayCards(string $todayDate, string $storageTimezone): array
+    {
+        [$start, $end] = $this->range($todayDate, $todayDate, $storageTimezone);
+        $today = $this->withoutSystem(EmployeeActivity::query()
+            ->where('created_at', '>=', $start)
+            ->where('created_at', '<', $end));
+
+        $activeRows = (clone $today)->whereNotNull('user_id')
+            ->select('user_id', 'employee_name')->distinct()->get()
+            ->unique('user_id');
+        $names = ActivityPresenter::employeeNames($activeRows->pluck('user_id')->all());
+        $activeNames = $activeRows->map(function ($row) use ($names) {
+            return $names[$row->user_id] ?? ($row->employee_name ?: 'Unnamed employee');
+        })->sort(SORT_NATURAL | SORT_FLAG_CASE)->values();
+
+        return [
+            'active' => $activeNames->count(),
+            'active_names' => $activeNames->take(4)->all(),
+            'active_more' => max(0, $activeNames->count() - 4),
+            'changes' => (clone $today)->where('section', '!=', 'authentication')->count(),
+            'removals' => (clone $today)->whereIn('action', ['archive', 'delete'])->count(),
+        ];
+    }
+
+    private function employees()
+    {
+        // Everyone with recorded activity, by their current name (latest stored name as fallback).
         $employees = EmployeeActivity::query()->whereNotNull('user_id')
             ->whereIn('id', function ($subquery) {
                 $subquery->from('employee_activities')->selectRaw('MAX(id)')
                     ->whereNotNull('user_id')->groupBy('user_id');
-            })->orderBy('employee_name')->get(['user_id', 'employee_name']);
-        $employeeNames = $employees->pluck('employee_name', 'user_id');
-        $sections = EmployeeActivity::query()->whereNotNull('section')->distinct()->orderBy('section')->pluck('section');
-        $actions = EmployeeActivity::query()->whereNotNull('action')->distinct()->orderBy('action')->pluck('action');
-        $sources = EmployeeActivity::query()->whereNotNull('source')->distinct()->orderBy('source')->pluck('source');
-        $employeeSummaryQuery = (clone $query)->select('user_id')
-            ->selectRaw('COUNT(*) AS total, MAX(created_at) AS latest_activity_at');
-        foreach (array_keys($actionLabels) as $action) {
-            $employeeSummaryQuery->selectRaw(
-                "SUM(CASE WHEN action = ? THEN 1 ELSE 0 END) AS {$action}_count", [$action]
-            );
-        }
-        $employeeSummary = $employeeSummaryQuery->groupBy('user_id')
-            ->orderByDesc('latest_activity_at')->orderBy('user_id')
-            ->paginate(10, ['*'], 'employee_page')->withQueryString();
-        // Never paginate a mixed history and then group its current page by employee.
-        $activities = $selectedEmployee
-            ? (clone $query)->orderByDesc('created_at')->orderByDesc('id')
-                ->paginate((int) $filters['per_page'])->withQueryString()
-            : null;
-        $selectedEmployeeName = !$selectedEmployee ? null : (
-            $filters['employee'] === 'system' ? 'System / unattributed'
-                : ($employeeNames[$filters['employee']] ?? 'Unnamed employee')
-        );
-        return view('employee-activities.index', compact(
-            'filters', 'actionLabels', 'sectionLabels', 'sourceLabels',
-            'actionCounts', 'totalActivities', 'activeEmployees', 'employees',
-            'employeeNames', 'sections', 'actions', 'sources', 'employeeSummary', 'activities',
-            'displayTimezone', 'storageTimezone', 'selectedEmployee', 'selectedEmployeeName'
-        ));
+            })->get(['user_id', 'employee_name']);
+        $names = ActivityPresenter::employeeNames($employees->pluck('user_id')->all());
+
+        return $employees->each(function ($employee) use ($names) {
+            $employee->employee_name = $names[$employee->user_id] ?? $employee->employee_name;
+        })->sortBy('employee_name', SORT_NATURAL | SORT_FLAG_CASE)->values();
+    }
+
+    private function actionLabels(): array
+    {
+        $labels = array_map(function ($action) {
+            return $action['label'];
+        }, ActivityPresenter::ACTIONS);
+        $labels[self::REMOVALS] = 'Archived or deleted';
+
+        return $labels;
+    }
+
+    /**
+     * Convert Palestine calendar days to [start, end) in the stored timezone.
+     * The day is added before converting, so DST days are handled correctly.
+     */
+    private function range(string $from, string $to, string $storageTimezone): array
+    {
+        return [
+            Carbon::createFromFormat('!Y-m-d', $from, self::DISPLAY_TIMEZONE)
+                ->setTimezone($storageTimezone)->format('Y-m-d H:i:s'),
+            Carbon::createFromFormat('!Y-m-d', $to, self::DISPLAY_TIMEZONE)
+                ->addDay()->setTimezone($storageTimezone)->format('Y-m-d H:i:s'),
+        ];
     }
 }

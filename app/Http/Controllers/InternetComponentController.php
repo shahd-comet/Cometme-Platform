@@ -302,6 +302,11 @@ class InternetComponentController extends Controller
     {
         $internetSystem = InternetSystem::findOrFail($internetSystemId);
 
+        // Employee Activities: log the linked cabinets change as one line.
+        $cabinetsTracker = \App\Services\RelatedChangeTracker::start($internetSystem, 'Network cabinets', function () use ($internetSystemId) {
+            return \App\Services\RelatedChangeTracker::names('network_cabinet_internet_systems', 'internet_system_id', $internetSystemId, 'network_cabinet_id', 'network_cabinets', 'model');
+        });
+
         if($request->new_cabinets) {
 
             foreach ($request->new_cabinets as $cabinetData) {
@@ -322,6 +327,8 @@ class InternetComponentController extends Controller
                     ]);
                 }
             }
+
+            $cabinetsTracker->finish();
 
             return response()->json([
                 'success' => 1,
