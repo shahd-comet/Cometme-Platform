@@ -4,6 +4,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\RelatedChangeTracker;
+
 
 use App\Models\GreenHouse;
 use App\Models\AzollaType;
@@ -408,6 +410,8 @@ public function index(Request $request)
 
                     $archivedCol = $archivedCol ?? 'is_archived';
 
+                    $componentsTracker = $this->trackSystemComponents($system, $systemCol, $modelCol, $quantityCol, $archivedCol);
+
 
 
                     foreach ($componentsData as $c) {
@@ -443,6 +447,8 @@ public function index(Request $request)
                         \DB::table('agriculture_system_components')->insert($row);
 
                     }
+
+                    $componentsTracker->finish();
 
                 }
 
@@ -961,6 +967,22 @@ public function index(Request $request)
 
 
     /**
+     * Employee Activities: log a change to a system's component list as one line
+     * (the rows are written with DB::table, which is not logged automatically).
+     */
+    private function trackSystemComponents($system, string $systemCol, string $modelCol, string $quantityCol, string $archivedCol): RelatedChangeTracker
+    {
+        return RelatedChangeTracker::start($system, 'Components', function () use ($system, $systemCol, $modelCol, $quantityCol, $archivedCol) {
+            $rows = \DB::table('agriculture_system_components')->where($systemCol, $system->id)->where($archivedCol, 0)->get();
+            $models = \DB::table('agriculture_component_models')->whereIn('id', $rows->pluck($modelCol)->filter()->all())->pluck('model', 'id');
+            return $rows->map(function ($row) use ($models, $modelCol, $quantityCol) {
+                $modelId = $row->{$modelCol} ?? null;
+                return ($models[$modelId] ?? 'Component #' . ($modelId ?? '?')) . ' × ' . (float) ($row->{$quantityCol} ?? 0);
+            })->all();
+        });
+    }
+
+    /**
 
      * Update the specified resource in storage.
 
@@ -1096,6 +1118,8 @@ public function index(Request $request)
 
                     $archivedCol = $archivedCol ?? 'is_archived';
 
+                    $componentsTracker = $this->trackSystemComponents($system, $systemCol, $modelCol, $quantityCol, $archivedCol);
+
 
 
                     // archive existing rows for this system
@@ -1157,6 +1181,8 @@ public function index(Request $request)
                         }
 
                     }
+
+                    $componentsTracker->finish();
 
                 }
 

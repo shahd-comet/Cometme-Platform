@@ -5,6 +5,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Repository;
+use App\Services\RelatedChangeTracker;
 
 use App\Models\Town;
 
@@ -461,6 +462,11 @@ $cameraCommunities = CameraCommunity::with([
 
         // تحديث المتبرعين
 
+        // Employee Activities: log the donor list change as one line.
+        $donorsTracker = RelatedChangeTracker::start($addition, 'Donors', function () use ($addition) {
+            return RelatedChangeTracker::names('camera_community_addition_donors', 'camera_community_addition_id', $addition->id, 'donor_id', 'donors', 'donor_name');
+        }, [\App\Models\CameraCommunityAdditionDonor::class]);
+
         $addition->donors()->delete(); // حذف المتبرعين الحاليين
 
         if ($request->has('donor_ids') && is_array($request->donor_ids)) {
@@ -472,6 +478,8 @@ $cameraCommunities = CameraCommunity::with([
             }
 
         }
+
+        $donorsTracker->finish();
 
         
 

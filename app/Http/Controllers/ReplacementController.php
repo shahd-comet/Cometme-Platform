@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\Replacement;
+use App\Services\RelatedChangeTracker;
 use Yajra\DataTables\DataTables;
 use App\Models\SubRegion;
 use App\Models\Community;
@@ -392,13 +393,18 @@ public function edit($id)
         $replacement->update($validated);
         
         // تحديث المتبرعين
+        // Employee Activities: log the donor list change as one line.
+        $donorsTracker = RelatedChangeTracker::start($replacement, 'Donors', function () use ($replacement) {
+            return RelatedChangeTracker::names('camera_community_replacement_donors', 'camera_community_replacement_id', $replacement->id, 'donor_id', 'donors', 'donor_name');
+        }, [\App\Models\CameraCommunityReplacementDonor::class]);
         $replacement->donors()->delete(); // حذف المتبرعين الحاليين
         if ($request->has('donor_ids') && is_array($request->donor_ids)) {
             foreach ($request->donor_ids as $donorId) {
                 $replacement->donors()->create(['donor_id' => $donorId]);
             }
         }
-        
+        $donorsTracker->finish();
+
         return redirect()->route('camera.all')->with('message', 'Replacement updated successfully.');
     }
 

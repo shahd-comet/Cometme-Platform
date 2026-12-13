@@ -35,6 +35,7 @@ use App\Models\AgricultureHolderDonor;
 use App\Models\Donor;
 use App\Models\Region;
 use App\Helpers\AzollaSystemCalculator;
+use App\Services\RelatedChangeTracker;
 
 use Illuminate\Support\Facades\DB;
 
@@ -1832,6 +1833,17 @@ class AgricultureUserController extends Controller
 
 
     /**
+     * Employee Activities: log a change to the systems assigned to a holder as one line
+     * (the links are deleted and re-created on every save).
+     */
+    private function trackHolderSystems(AgricultureHolder $holder): RelatedChangeTracker
+    {
+        return RelatedChangeTracker::start($holder, 'Systems', function () use ($holder) {
+            return RelatedChangeTracker::names('agriculture_holder_systems', 'agriculture_holder_id', $holder->id, 'agriculture_system_id', 'agriculture_systems', 'name');
+        }, [AgricultureHolderSystem::class, AgricultureSystemComponentHolder::class]);
+    }
+
+    /**
 
      * Assign specific existing agriculture systems (by id) to a holder and copy components.
 
@@ -2514,6 +2526,7 @@ public function update(Request $request, $id)
         /*
          * Update systems assigned to the main holder.
          */
+        $systemsTracker = $this->trackHolderSystems($holder);
         $selectedSystemIds = $request->input(
             'selected_system_ids',
             []
@@ -2613,6 +2626,7 @@ public function update(Request $request, $id)
                 $holder->save();
             }
         }
+        $systemsTracker->finish();
 
         /*
          * Update shared holders.
@@ -2736,6 +2750,7 @@ public function update(Request $request, $id)
         $sharedContributionAmount =
             $sharedContributionAmounts[$index] ?? null;
 
+$sharedSystemsTracker = $this->trackHolderSystems($sharedAgricultureHolder);
 AgricultureHolderSystem::where(
     'agriculture_holder_id',
     $sharedAgricultureHolder->id
@@ -2773,6 +2788,7 @@ if (!empty($sharedSystemId)) {
                 $sharedContributionAmount,
         ]);
 }
+$sharedSystemsTracker->finish();
             }
         } else {
             $sharedHoldersToArchive = AgricultureHolder::where('main_holder_id', $holder->id)
@@ -2790,6 +2806,9 @@ if (!empty($sharedSystemId)) {
         /*
          * Replace donors.
          */
+        $donorsTracker = RelatedChangeTracker::start($holder, 'Donors', function () use ($holder) {
+            return RelatedChangeTracker::names('agriculture_holder_donors', 'agriculture_holder_id', $holder->id, 'donor_id', 'donors', 'donor_name');
+        }, [AgricultureHolderDonor::class]);
         AgricultureHolderDonor::where(
             'agriculture_holder_id',
             $holder->id
@@ -2814,6 +2833,7 @@ if (!empty($sharedSystemId)) {
                 ]);
             }
         }
+        $donorsTracker->finish();
 
         DB::commit();
 

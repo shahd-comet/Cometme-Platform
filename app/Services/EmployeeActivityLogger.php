@@ -19,7 +19,7 @@ class EmployeeActivityLogger
 
         return EmployeeActivity::create([
             'user_id' => $user->id,
-            'employee_name' => $user->fname ?: $user->email,
+            'employee_name' => $user->name ?: ($user->fname ?: $user->email),
             'action' => $action,
             'section' => 'authentication',
             'description' => $action === 'login'
@@ -75,7 +75,7 @@ class EmployeeActivityLogger
         $activity->fill([
             'user_id' => $user ? $user->id : null,
             'employee_name' => $user
-                ? mb_substr($user->fname ?: $user->email, 0, 255)
+                ? mb_substr($user->name ?: ($user->fname ?: $user->email), 0, 255)
                 : null,
             'action' => $action,
             'section' => 'households',
@@ -92,7 +92,7 @@ class EmployeeActivityLogger
             'source' => $source,
             'created_at' => now(),
         ]);
-        $activity->save();
+        \App\Support\ActivityRecorder::save($activity);
 
         return $activity;
     }
@@ -147,7 +147,7 @@ class EmployeeActivityLogger
         $activity->fill([
             'user_id' => $user ? $user->id : null,
             'employee_name' => $user
-                ? mb_substr($user->fname ?: $user->email, 0, 255)
+                ? mb_substr($user->name ?: ($user->fname ?: $user->email), 0, 255)
                 : null,
             'action' => $action,
             'section' => 'agriculture',
@@ -164,7 +164,7 @@ class EmployeeActivityLogger
             'source' => $source,
             'created_at' => now(),
         ]);
-        $activity->save();
+        \App\Support\ActivityRecorder::save($activity);
 
         return $activity;
     }

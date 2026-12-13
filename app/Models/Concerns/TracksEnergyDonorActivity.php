@@ -3,6 +3,7 @@
 namespace App\Models\Concerns;
 
 use App\Services\EnergyDonorActivityLogger;
+use App\Support\ActivityChanges;
 
 trait TracksEnergyDonorActivity
 {
@@ -13,7 +14,7 @@ trait TracksEnergyDonorActivity
                 $meter,
                 'create',
                 [],
-                $meter->donorActivityValues($meter->getAttributes())
+                ActivityChanges::withoutEmpty($meter->donorActivityValues($meter->getAttributes()))
             );
         });
 
@@ -28,6 +29,12 @@ trait TracksEnergyDonorActivity
             $old = [];
             foreach ($new as $field => $value) {
                 $old[$field] = $meter->getRawOriginal($field);
+            }
+
+            // Skip values that were only rewritten in another form (null -> '', 1.50 -> 1.5).
+            [$old, $new] = ActivityChanges::onlyReal($old, $new);
+            if ($new === []) {
+                return;
             }
 
             $action = 'update';

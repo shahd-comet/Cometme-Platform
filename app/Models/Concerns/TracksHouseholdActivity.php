@@ -3,6 +3,7 @@
 namespace App\Models\Concerns;
 
 use App\Services\EmployeeActivityLogger;
+use App\Support\ActivityChanges;
 
 trait TracksHouseholdActivity
 {
@@ -13,7 +14,7 @@ trait TracksHouseholdActivity
                 $household,
                 'create',
                 [],
-                $household->activityValues($household->getAttributes())
+                ActivityChanges::withoutEmpty($household->activityValues($household->getAttributes()))
             );
         });
 
@@ -28,6 +29,12 @@ trait TracksHouseholdActivity
             $old = [];
             foreach ($new as $field => $value) {
                 $old[$field] = $household->getRawOriginal($field);
+            }
+
+            // Skip values that were only rewritten in another form (null -> '', 1.50 -> 1.5).
+            [$old, $new] = ActivityChanges::onlyReal($old, $new);
+            if ($new === []) {
+                return;
             }
 
             $action = 'update';

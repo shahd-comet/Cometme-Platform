@@ -3,6 +3,7 @@
 namespace App\Models\Concerns;
 
 use App\Services\WaterActivityLogger;
+use App\Support\ActivityChanges;
 
 trait TracksWaterActivity
 {
@@ -13,7 +14,7 @@ trait TracksWaterActivity
                 $record,
                 'create',
                 [],
-                $record->waterActivityValues($record->getAttributes())
+                ActivityChanges::withoutEmpty($record->waterActivityValues($record->getAttributes()))
             );
         });
 
@@ -28,6 +29,12 @@ trait TracksWaterActivity
             $old = [];
             foreach ($new as $field => $value) {
                 $old[$field] = $record->getRawOriginal($field);
+            }
+
+            // Skip values that were only rewritten in another form (null -> '', 1.50 -> 1.5).
+            [$old, $new] = ActivityChanges::onlyReal($old, $new);
+            if ($new === []) {
+                return;
             }
 
             $action = 'update';
