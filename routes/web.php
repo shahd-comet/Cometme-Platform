@@ -1247,6 +1247,30 @@ Route::get('export-water-systems', [App\Http\Controllers\WaterSystemController::
 
 Route::get('water-system/{id}/export-components', [App\Http\Controllers\WaterSystemController::class, 'exportSystemComponents'])
     ->name('water-system.export-components');
+
+// Energy system upgrades + per-system export (same flow as water)
+Route::middleware('auth:user')->group(function () {
+    Route::get('energy-system/{systemId}/upgrade', [App\Http\Controllers\EnergySystemUpgradeController::class, 'create'])
+        ->whereNumber('systemId')->name('energy-system-upgrade.create');
+    Route::post('energy-system/{systemId}/upgrade', [App\Http\Controllers\EnergySystemUpgradeController::class, 'store'])
+        ->whereNumber('systemId')->name('energy-system-upgrade.store');
+    Route::get('energy-system/{systemId}/upgrade/{upgradeId}/edit', [App\Http\Controllers\EnergySystemUpgradeController::class, 'edit'])
+        ->whereNumber(['systemId', 'upgradeId'])->name('energy-system-upgrade.edit');
+    Route::put('energy-system/{systemId}/upgrade/{upgradeId}', [App\Http\Controllers\EnergySystemUpgradeController::class, 'update'])
+        ->whereNumber(['systemId', 'upgradeId'])->name('energy-system-upgrade.update');
+    Route::delete('energy-system/{systemId}/upgrade/{upgradeId}', [App\Http\Controllers\EnergySystemUpgradeController::class, 'destroy'])
+        ->whereNumber(['systemId', 'upgradeId'])->name('energy-system-upgrade.destroy');
+
+    Route::patch('energy-system/{systemId}/upgrade/{upgradeId}/item/{itemId}', [App\Http\Controllers\EnergySystemUpgradeItemController::class, 'update'])
+        ->whereNumber(['systemId', 'upgradeId', 'itemId'])->name('energy-system-upgrade-item.update');
+    Route::delete('energy-system/{systemId}/upgrade/{upgradeId}/item/{itemId}', [App\Http\Controllers\EnergySystemUpgradeItemController::class, 'destroy'])
+        ->whereNumber(['systemId', 'upgradeId', 'itemId'])->name('energy-system-upgrade-item.destroy');
+
+    Route::get('export-energy-systems', [App\Http\Controllers\EnergySystemController::class, 'exportAllSystemComponents'])
+        ->name('energy-systems.export');
+    Route::get('energy-system/{id}/export-components', [App\Http\Controllers\EnergySystemController::class, 'exportSystemComponents'])
+        ->whereNumber('id')->name('energy-system.export-components');
+});
     
     
     

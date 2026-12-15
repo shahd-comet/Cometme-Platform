@@ -92,21 +92,22 @@ class EnergySystemController extends Controller
 {
 
     // This method for generating the action buttons
-    private function generateActionButtons($row)
+    private function generateActionButtons($row, bool $canManage)
     {
-        $viewButton = "<a type='button' class='viewEnergySystem' data-id='".$row->id."' data-bs-toggle='modal' data-bs-target='#viewEnergySystemModal' ><i class='fa-solid fa-eye text-info'></i></a>";
-        $updateButton = "<a type='button' class='updateEnergySystem' data-id='".$row->id."' ><i class='fa-solid fa-pen-to-square text-success'></i></a>";
-        $copyButton = "<a type='button' title='Copy' class='copyEnergySystem' data-id='".$row->id."' ><i class='fa-solid fa-copy text-warning'></i></a>";
-        $deleteButton = "<a type='button' class='deleteEnergySystem' data-id='".$row->id."'><i class='fa-solid fa-trash text-danger'></i></a>";
-        
-        if(Auth::guard('user')->user()->user_type_id == 1 || 
-            Auth::guard('user')->user()->user_type_id == 2 ||
-            Auth::guard('user')->user()->user_type_id == 3 ||
-            Auth::guard('user')->user()->user_type_id == 4) 
-        {
-                
-            return $viewButton." ". $updateButton." ". $copyButton. " ". $deleteButton;
-        } else return $viewButton;
+        $id = (int) $row->id;
+
+        $view = "<a href='" . url('/energy-system/' . $id) . "' target='_blank' class='es-act view' title='View details'><i class='bx bx-show'></i></a>";
+        $export = "<a href='" . route('energy-system.export-components', $id) . "' class='es-act export' title='Export to Excel'><i class='bx bx-download'></i></a>";
+
+        if (!$canManage) {
+            return $view . $export;
+        }
+
+        $edit = "<a href='" . url('/energy-system/' . $id . '/edit') . "' target='_blank' class='es-act edit' title='Edit system'><i class='bx bx-edit'></i></a>";
+        $upgrade = "<a href='" . route('energy-system-upgrade.create', $id) . "' target='_blank' class='es-act upgrade' title='Add upgrade'><i class='bx bx-trending-up'></i></a>";
+        $delete = "<a href='#' class='es-act delete deleteEnergySystem' data-id='" . $id . "' title='Delete system'><i class='bx bx-trash'></i></a>";
+
+        return $view . $edit . $upgrade . $export . $delete;
     }
 
     /**
@@ -176,21 +177,34 @@ class EnergySystemController extends Controller
 
             if ($request->ajax()) {
 
+                $canManage = EnergySystemUpgradeController::canManage();
+
+                $upgradesCountSql = '(SELECT COUNT(*) FROM energy_system_upgrades
+                    WHERE energy_system_upgrades.energy_system_id = energy_systems.id)';
+                $lastUpgradeSql = '(SELECT MAX(energy_system_upgrades.year) FROM energy_system_upgrades
+                    WHERE energy_system_upgrades.energy_system_id = energy_systems.id)';
+
                 $data = DB::table('energy_systems')
-                    ->join('energy_system_types', 'energy_systems.energy_system_type_id', 
+                    ->join('energy_system_types', 'energy_systems.energy_system_type_id',
                         'energy_system_types.id')
+                    ->leftJoin('communities', 'energy_systems.community_id', 'communities.id')
                     ->where('energy_systems.is_archived', 0);
 
                 $data->when($communityFilter, fn($q) => $q->where('energy_systems.community_id', $communityFilter))
                     ->when($typeFilter, fn($q) => $q->where('energy_system_types.id', $typeFilter))
-                    ->when($yearFilter, fn($q) => $q->where('energy_systems.installation_year', '>=', $yearFilter));
+                    ->when($yearFilter, fn($q) => $q->where('energy_systems.installation_year', '>=', $yearFilter))
+                    ->when($request->input('upgraded') == 1, fn($q) => $q->whereRaw($upgradesCountSql . ' > 0'));
 
-                if (!empty($search)) {
+                // DataTables sends the search box as search[value]
+                $search = $request->input('search.value');
+
+                if (!empty($search) && is_string($search)) {
                     $data->where(function ($w) use ($search) {
                         $w->where('energy_systems.name', 'LIKE', "%$search%")
                         ->orWhere('energy_systems.installation_year', 'LIKE', "%$search%")
                         ->orWhere('energy_systems.upgrade_year1', 'LIKE', "%$search%")
-                        ->orWhere('energy_system_types.name', 'LIKE', "%$search%");
+                        ->orWhere('energy_system_types.name', 'LIKE', "%$search%")
+                        ->orWhere('communities.english_name', 'LIKE', "%$search%");
                     });
                 }
 
@@ -207,12 +221,35 @@ class EnergySystemController extends Controller
                         'energy_systems.id as id', 'energy_systems.created_at',
                         'energy_systems.updated_at', 'energy_systems.name',
                         'energy_systems.installation_year', 'energy_systems.upgrade_year1',
+                        'energy_system_types.id as type_id',
                         'energy_system_types.name as type',
+                        'communities.english_name as community',
                         'energy_systems.total_rated_power',
+                        DB::raw($upgradesCountSql . ' as upgrades_count'),
+                        DB::raw($lastUpgradeSql . ' as last_upgrade_year'),
                         DB::raw("'action' AS action")
                     )
-                    ->distinct()
-                    ->latest('energy_systems.id')
+                    ->distinct();
+
+                // column sorting (falls back to newest first)
+                $sortable = [
+                    'name' => 'energy_systems.name',
+                    'type' => 'energy_system_types.name',
+                    'installation_year' => 'energy_systems.installation_year',
+                    'total_rated_power' => 'energy_systems.total_rated_power',
+                    'upgrades' => 'upgrades_count',
+                ];
+                $orderIndex = $request->input('order.0.column');
+                $orderColumn = $request->input("columns.$orderIndex.data");
+                $orderDir = $request->input('order.0.dir') === 'desc' ? 'desc' : 'asc';
+
+                if ($orderColumn && isset($sortable[$orderColumn])) {
+                    $data->orderBy(DB::raw($sortable[$orderColumn]), $orderDir);
+                } else {
+                    $data->latest('energy_systems.id');
+                }
+
+                $data = $data
                     ->skip($request->start)
                     ->take($request->length)
                     ->get();
@@ -220,7 +257,11 @@ class EnergySystemController extends Controller
 
                 foreach ($data as $row) {
 
-                    $row->action = $this->generateActionButtons($row); // Add the action buttons
+                    $row->action = $this->generateActionButtons($row, $canManage); // Add the action buttons
+                    $row->upgrades = $row->upgrades_count > 0
+                        ? "<span class='badge rounded-pill bg-label-warning' title='Last upgrade: " . e($row->last_upgrade_year) . "'>"
+                            . "<i class='bx bx-trending-up'></i> " . (int) $row->upgrades_count . "</span>"
+                        : "<span class='text-muted'>-</span>";
                 }
 
                 return response()->json([
@@ -1896,7 +1937,11 @@ $energySystem->pfc_unit =
                 ->orderBy('name')
                 ->get();
 
-        return view('system.energy.show', array_merge($this->inlineViewData($energySystem), compact('energySystem', 'battarySystems', 'pvSystems', 
+        // Upgrades (newest first) with their components
+        $energySystemUpgrades = \App\Support\EnergySystemUpgrades::forSystem($energySystem->id);
+        $upgradeModelOptions = $this->upgradeModelOptions($energySystemUpgrades);
+
+        return view('system.energy.show', array_merge($this->inlineViewData($energySystem), compact('energySystemUpgrades', 'upgradeModelOptions'), compact('energySystem', 'battarySystems', 'pvSystems',
             'controllerSystems', 'inverterSystems', 'relayDriverSystems', 'loadRelaySystems', 
             'bspSystems', 'rccSystems', 'loggerSystems', 'generatorSystems', 'turbineSystems', 
             'pvMcbSystems', 'controllerMcbSystems', 'inventerMcbSystems', 'airConditionerSystems',
@@ -2124,8 +2169,56 @@ $energySystem->pfc_unit =
     }
     
     
-    // Inline Editable Function 
-    
+    /**
+     * For the in-place model change on the Upgrades tab: the active models of
+     * every catalog type used by this system's upgrades (id => "model — brand").
+     */
+    private function upgradeModelOptions($upgrades): array
+    {
+        $types = $upgrades->flatMap(fn ($u) => $u->items)->where('has_catalog', true)->pluck('type')->unique();
+        $options = [];
+
+        foreach ($types as $type) {
+            $c = \App\Support\EnergySystemComponents::get($type);
+            $options[$type] = DB::table($c['table'])
+                ->where(fn ($q) => $q->where('is_archived', 0)->orWhereNull('is_archived'))
+                ->orderBy($c['model'])
+                ->get(['id', $c['model'] . ' as model', $c['brand'] . ' as brand'])
+                ->mapWithKeys(fn ($m) => [$m->id => trim($m->model . ($m->brand ? ' — ' . $m->brand : ''))])
+                ->all();
+        }
+
+        return $options;
+    }
+
+    /**
+     * Download ONE energy system (Summary + Installation + Upgrades) as Excel.
+     */
+    public function exportSystemComponents($id)
+    {
+        $energySystem = EnergySystem::findOrFail($id);
+
+        $fileName = 'energy_system_' . \Illuminate\Support\Str::slug($energySystem->name ?: $energySystem->id, '_')
+            . '_' . now()->format('Y-m-d') . '.xlsx';
+
+        return Excel::download(new \App\Exports\Energy\System\EnergySystemCostExport(['system_id' => $energySystem->id]), $fileName);
+    }
+
+    /**
+     * Download ALL active energy systems (Summary + Installation + Upgrades) in one Excel file.
+     * Optional filters: community_id, energy_type_id, year_from.
+     */
+    public function exportAllSystemComponents(Request $request)
+    {
+        $filters = $request->only(['community_id', 'energy_type_id', 'year_from']);
+        $fileName = 'energy_systems_' . now()->format('Y-m-d') . '.xlsx';
+
+        return Excel::download(new \App\Exports\Energy\System\EnergySystemCostExport($filters), $fileName);
+    }
+
+
+    // Inline Editable Function
+
     private function inlineComponentDefinitions(): array
     {
         // Model, quantity column, catalogue model, foreign key, model and brand columns.

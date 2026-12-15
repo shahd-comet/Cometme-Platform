@@ -190,8 +190,7 @@ class WaterSystemExportData
                 'sys'         => $system->order,
                 'upgrade_id'  => $u->id,
                 'year'        => $u->year,
-                // change upgrade_date if your column has another name
-                'date'        => !empty($u->upgrade_date) ? Carbon::parse($u->upgrade_date)->format('Y-m-d') : '',
+                'date'        => !empty($u->date) ? Carbon::parse($u->date)->format('Y-m-d') : '',
                 'description' => $u->description ?? '',
                 'notes'       => $u->notes ?? '',
             ];

@@ -91,11 +91,8 @@ class EnergySystem implements FromCollection, WithHeadings, WithTitle, ShouldAut
 
 
 
-            $query->LeftJoin('communities', 'energy_systems.community_id', '=', 
-
-                'communities.id')
-
-                ->where("energy_systems.community_id", $this->request->community_id);
+            // communities is already joined above (joining it again breaks the query)
+            $query->where("energy_systems.community_id", $this->request->community_id);
 
         }
 
