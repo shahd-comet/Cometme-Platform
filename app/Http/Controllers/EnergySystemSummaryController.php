@@ -222,9 +222,23 @@ class EnergySystemSummaryController extends Controller
                     ->count('repository_id'),
             ];
 
+            // Installed systems tab: upgrade cards
+            $upgradeStats = [
+                'systems'  => EnergySystem::where('is_archived', 0)->count(),
+                'upgraded' => DB::table('energy_system_upgrades')
+                    ->join('energy_systems', 'energy_system_upgrades.energy_system_id', 'energy_systems.id')
+                    ->where('energy_systems.is_archived', 0)
+                    ->distinct()->count('energy_system_upgrades.energy_system_id'),
+                'upgrades' => DB::table('energy_system_upgrades')
+                    ->join('energy_systems', 'energy_system_upgrades.energy_system_id', 'energy_systems.id')
+                    ->where('energy_systems.is_archived', 0)
+                    ->count(),
+            ];
+
             return view('system.energy.index', compact('communities', 'donors', 'services',
                 'energyTypes', 'energyCycles', 'systems', 'systemColors', 'returnedSystems',
-                'summary', 'extinguishers', 'users', 'locations', 'summaryFire', 'energyStatuses'))
+                'summary', 'extinguishers', 'users', 'locations', 'summaryFire', 'energyStatuses',
+                'upgradeStats'))
             ->with(
                 'energySystemData', json_encode($arrayEnergySystem)
             );
@@ -448,12 +462,21 @@ class EnergySystemSummaryController extends Controller
     public function export(Request $request) 
     {
         $request->validate([
-            'file_type' => 'required|in:energy,returned,fire'
+            'file_type' => 'required|in:energy,costs,returned,fire'
         ]);
 
         if ($request->file_type == "energy") {
             return Excel::download(new EnergySystemExport($request), 'All Energy Systems.xlsx');
-        } 
+        }
+
+        else if ($request->file_type == "costs") {
+
+            // Summary + Installation + Upgrades workbook, with the same filters
+            return Excel::download(
+                new \App\Exports\Energy\System\EnergySystemCostExport(
+                    $request->only(['community_id', 'energy_type_id', 'year_from'])),
+                'Energy Systems Costs and Upgrades.xlsx');
+        }
 
         else if ($request->file_type == "returned") {
 

@@ -30,152 +30,141 @@
         margin-left: 5px;
         font-size: 15px;
     }
+
+    /* ---- Installed energy systems tab ---- */
+    .es-head-icon { width: 44px; height: 44px; border-radius: 10px; display: inline-flex; align-items: center;
+        justify-content: center; font-size: 1.4rem; flex-shrink: 0; }
+    .es-info-label { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: #8592a3; }
+    .es-stat { border: 0; box-shadow: 0 2px 8px rgba(40, 44, 80, .08); height: 100%; }
+    .es-stat .amount { font-size: 1.6rem; font-weight: 700; line-height: 1.2; }
+    .es-list { border: 0; box-shadow: 0 2px 8px rgba(40, 44, 80, .08); }
+    .es-toolbar { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; padding: 1rem 1.25rem;
+        border-bottom: 1px solid #eceef1; }
+    .es-search { position: relative; flex: 1 1 260px; max-width: 380px; }
+    .es-search i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #8592a3; }
+    .es-search input { padding-left: 36px; }
+    /* this page styles every label / input as a block with a top margin: undo that here */
+    .es-list label { display: inline-block; margin-top: 0; }
+    .es-list .form-check-input { display: inline-block; }
+    .es-list .dataTables_wrapper .dataTables_length,
+    .es-list .dataTables_wrapper .dataTables_info,
+    .es-list .dataTables_wrapper .dataTables_paginate { padding: .75rem 1.25rem; }
+    .es-list .dataTables_length label { display: inline-flex; align-items: center; gap: .4rem; }
+    .es-list .dataTables_length select { display: inline-block; width: auto; }
+
+    #energySystemTable { margin-top: 0 !important; }
+    #energySystemTable thead th { font-size: .72rem; text-transform: uppercase; letter-spacing: .04em;
+        color: #8592a3; background: #fafbfd; border-bottom: 0; white-space: nowrap; }
+    #energySystemTable td { vertical-align: middle; }
+    #energySystemTable tbody tr:hover { background: #f8f9fc; }
+
+    .es-act { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center;
+        border-radius: 8px; font-size: 1.1rem; margin-left: 4px; transition: filter .15s; cursor: pointer; }
+    .es-act:hover { filter: brightness(.93); text-decoration: none; }
+    .es-act.view    { color: #03c3ec; background: #e8fafd; }
+    .es-act.edit    { color: #71dd37; background: #eafbe3; }
+    .es-act.upgrade { color: #ffab00; background: #fff4de; }
+    .es-act.copy    { color: #8592a3; background: #f0f2f4; }
+    .es-act.export  { color: #696cff; background: #ececff; }
+    .es-act.delete  { color: #ff3e1d; background: #ffe5e0; }
 </style>
 
-<p>
-    <button class="btn btn-primary" type="button" data-toggle="collapse" 
-        data-target="#collapseEnergySystemExport" aria-expanded="false" 
-        aria-controls="collapseEnergySystemExport">
-        <i class="menu-icon tf-icons bx bx-export"></i>
-        Export Data
-    </button>
-</p> 
+@php
+    $canManageEnergy = in_array(Auth::guard('user')->user()->user_type_id, [1, 2, 3, 4]);
+@endphp
+
+{{-- Page header (same layout as the water systems page) --}}
+<div class="d-flex flex-wrap justify-content-between align-items-center py-3 mb-2 gap-2">
+    <h4 class="breadcrumb-wrapper mb-0">
+        <span class="text-muted fw-light">All </span> Energy Systems
+    </h4>
+
+    <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-outline-secondary" id="toggleVisual">
+            <i class="bx bx-bar-chart-alt-2 me-1"></i> Visualize
+        </button>
+
+        <a href="{{ route('energy-systems.export') }}" class="btn btn-outline-success" id="exportAllEnergySystems"
+           title="Summary, installation and upgrades of every system that matches the filters">
+            <i class="bx bx-download me-1"></i> Export all (Excel)
+        </a>
+
+        @if($canManageEnergy)
+            <a class="btn btn-success" href="{{ url('energy-system', 'create') }}">
+                <i class="bx bx-plus me-1"></i> New energy system
+            </a>
+        @endif
+    </div>
+</div>
  
 
-<div class="collapse multi-collapse mb-4" id="collapseEnergySystemVisualData">
-    <div class="container mb-4">
-        <div class="row">
-            <div class="col-md-6">
-                <div class="card"> 
-                    <div class="card-header">
-                        <h5>System By Type</h5>
-                    </div>
-                    <div class="card-body">
-                        <div id="energySystemTypeChart"></div>
-                    </div>
+{{-- Chart (opens with the Visualize button) --}}
+<div class="card mb-4 d-none" id="visualPanel">
+    <div class="card-header">
+        <h5 class="mb-0">System by type</h5>
+    </div>
+    <div class="card-body">
+        <div id="energySystemTypeChart"></div>
+    </div>
+</div>
+
+{{-- Used by the export buttons on the Returned / Fire Extinguishers tabs --}}
+<form method="POST" action="{{ route('energy-system-summary.export') }}" id="tabExportForm" class="d-none">
+    @csrf
+    <input type="hidden" name="file_type">
+    <input type="hidden" name="community_id">
+    <input type="hidden" name="energy_type_id">
+    <input type="hidden" name="year_from">
+</form>
+
+
+
+@if(session()->has('message'))
+    <div class="alert alert-success d-flex align-items-center gap-2">
+        <i class="bx bx-check-circle fs-4"></i>
+        {{ session()->get('message') }}
+    </div>
+@endif
+
+{{-- Summary cards --}}
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="card es-stat">
+            <div class="card-body d-flex align-items-center gap-3">
+                <span class="es-head-icon bg-label-primary"><i class="bx bx-bolt-circle"></i></span>
+                <div>
+                    <div class="es-info-label">Energy systems</div>
+                    <div class="amount">{{ number_format($upgradeStats['systems']) }}</div>
                 </div>
             </div>
-        </div> 
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card es-stat">
+            <div class="card-body d-flex align-items-center gap-3">
+                <span class="es-head-icon bg-label-warning"><i class="bx bx-trending-up"></i></span>
+                <div>
+                    <div class="es-info-label">Systems upgraded</div>
+                    <div class="amount">{{ number_format($upgradeStats['upgraded']) }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card es-stat">
+            <div class="card-body d-flex align-items-center gap-3">
+                <span class="es-head-icon bg-label-success"><i class="bx bx-wrench"></i></span>
+                <div>
+                    <div class="es-info-label">Upgrades recorded</div>
+                    <div class="amount">{{ number_format($upgradeStats['upgrades']) }}</div>
+                </div>
+            </div>
+        </div>
     </div>
 </div>
 
 
-<div class="collapse multi-collapse mb-4" id="collapseEnergySystemExport">
-    <div class="container mb-4">
-        <div class="row">
-            <div class="col-md-12">
-                <div class="card">
-                    <div class="card-header">
-                        <div class="row">
-                            <div class="col-xl-10 col-lg-10 col-md-10">
-                                <h5>
-                                Export Energy System Report
-                                    <i class='fa-solid fa-file-excel text-info'></i>
-                                </h5>
-                            </div>
-                            <div class="col-xl-2 col-lg-2 col-md-2">
-                                <fieldset class="form-group">
-                                    <button class="" id="clearEnergySystemFiltersButton">
-                                    <i class='fa-solid fa-eraser'></i>
-                                        Clear Filters
-                                    </button>
-                                </fieldset>
-                            </div>
-                        </div>
-                    </div>
-                    <form method="POST" enctype='multipart/form-data' id="exportFromEnergySystem"
-                        action="{{ route('energy-system-summary.export') }}">
-                        @csrf
-                        <div class="card-body"> 
-                            <div class="row">
-                                <div class="col-xl-3 col-lg-3 col-md-3">
-                                    <fieldset class="form-group">
-                                        <label class='col-md-12 control-label'>File Type</label>
-                                        <select name="file_type" required id="fileType"
-                                            class="selectpicker form-control" data-live-search="true" >
-                                            <option disabled selected>Select File Type</option>
-                                            <option value="energy">All Energy Systems</option>
-                                            <option value="returned">Returned Energy Systems</option>
-                                            <option value="fire">Fire Extinguishers Installation</option>
-                                        </select> 
-                                        <div id="file_type_error" style="color: red;"></div>
-                                    </fieldset>
-                                </div>
-                                <div class="col-xl-3 col-lg-3 col-md-3">
-                                    <fieldset class="form-group">
-                                        <label class='col-md-12 control-label'>Community</label>
-                                        <select name="community_id"
-                                            class="selectpicker form-control" data-live-search="true">
-                                            <option disabled selected>Search Community</option>
-                                            @foreach($communities as $community)
-                                                <option value="{{$community->id}}">
-                                                    {{$community->english_name}}
-                                                </option>
-                                            @endforeach
-                                        </select>  
-                                    </fieldset> 
-                                </div>
-                                <div class="col-xl-3 col-lg-3 col-md-3">
-                                    <fieldset class="form-group">
-                                        <label class='col-md-12 control-label'>System Type</label>
-                                        <select name="energy_type_id"
-                                            class="selectpicker form-control" data-live-search="true">
-                                            <option disabled selected>Search System Type</option>
-                                            @foreach($energyTypes as $energyType)
-                                                <option value="{{$energyType->id}}">
-                                                    {{$energyType->name}}
-                                                </option>
-                                            @endforeach
-                                        </select> 
-                                    </fieldset>
-                                </div>
-                                <div class="col-xl-3 col-lg-3 col-md-3">
-                                    <fieldset class="form-group">
-                                        <label class='col-md-12 control-label'>Installation Year</label>
-                                        <select name="year_from" class="selectpicker form-control" 
-                                            data-live-search="true">
-                                            <option disabled selected>Filter by Year</option>
-                                            @php
-                                                $startYear = 2010; // C
-                                                $currentYear = date("Y");
-                                            @endphp
-                                            @for ($year = $currentYear; $year >= $startYear; $year--)
-                                                <option value="{{ $year }}">{{ $year }}</option>
-                                            @endfor
-                                        </select> 
-                                    </fieldset>
-                                </div>
-                                <div class="col-xl-3 col-lg-3 col-md-3">
-                                    <label class='col-md-12 control-label'>Download Excel</label>
-                                    <button class="btn btn-info" type="submit">
-                                        <i class='fa-solid fa-file-excel'></i>
-                                        Export Excel
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    </form>
-                </div>  
-            </div>
-        </div> 
-    </div> 
-</div> 
-
-
-<h4 class="py-3 breadcrumb-wrapper mb-4">
-    <span class="text-muted fw-light">All Installed </span> AND Returned Energy Systems
-</h4>
-
-@if(session()->has('message'))
-    <div class="row">
-        <div class="alert alert-success">
-            {{ session()->get('message') }}
-        </div>
-    </div>
-@endif
-
-
-<div class="container">
+<div class="container-fluid px-0">
     <div class="card my-2">
         <div class="card-body">
             <div class="row">
@@ -480,49 +469,62 @@
                 <!-- Installed Systems Tab -->
                 <div class="tab-pane fade" id="energy-system" role="tabpanel"
                     aria-labelledby="energySystem-tab">
-                    @if(Auth::guard('user')->user()->user_type_id == 1 ||
-                        Auth::guard('user')->user()->user_type_id == 2 ||
-                        Auth::guard('user')->user()->user_type_id == 3 ||
-                        Auth::guard('user')->user()->user_type_id == 4 )
-                        <div>
-                            <a type="button" class="btn btn-success" 
-                                href="{{url('energy-system', 'create')}}">
-                                Create New Energy System	
-                            </a> 
-                            <a type="button" class="btn btn-success" 
-                                href="{{url('energy-component', 'create')}}">
-                                Create New Energy Components	
-                            </a>
+
+                    {{-- Systems list (same layout as the water systems list) --}}
+                    <div class="card es-list mb-2">
+                        <div class="es-toolbar">
+                            <div class="es-search">
+                                <i class="bx bx-search"></i>
+                                <input type="text" id="systemSearch" class="form-control"
+                                    placeholder="Search name, type, community, year...">
+                            </div>
+
+                            <select id="esTypeFilter" class="form-select" style="max-width: 220px">
+                                <option value="">All types</option>
+                                @foreach($energyTypes as $energyType)
+                                    <option value="{{ $energyType->id }}">{{ $energyType->name }}</option>
+                                @endforeach
+                            </select>
+
+                            <div class="form-check form-switch mb-0">
+                                <input class="form-check-input" type="checkbox" id="upgradedFilter">
+                                <label class="form-check-label" for="upgradedFilter">Upgraded only</label>
+                            </div>
+
                         </div>
-                    @endif
-                    <table id="energySystemTable" class="table table-striped data-table-energy-system my-2">
-                        <thead>
-                            <tr>
-                                <th class="text-center">System Name</th>
-                                <th class="text-center">Type</th>
-                                <th class="text-center">Installtion Year</th>
-                                <th class="text-center">Rated Solar Power (kW)</th>
-                                <th class="text-center">Options</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                        </tbody>
-                    </table>
+
+                        <div class="table-responsive">
+                            <table id="energySystemTable" class="table data-table-energy-system mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>System</th>
+                                        <th>Type</th>
+                                        <th>Community</th>
+                                        <th>Year</th>
+                                        <th class="text-end">Rated power (kW)</th>
+                                        <th class="text-center">Upgrades</th>
+                                        <th class="text-end">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- All Returned Systems Tab -->
                 <div class="tab-pane fade" id="returned-system" role="tabpanel" aria-labelledby="returnedSystem-tab">
-                    @if(Auth::guard('user')->user()->user_type_id == 1 ||
-                        Auth::guard('user')->user()->user_type_id == 2 ||
-                        Auth::guard('user')->user()->user_type_id == 3 ||
-                        Auth::guard('user')->user()->user_type_id == 4 )
-                        <div>
+                    <div class="d-flex flex-wrap gap-2">
+                        @if($canManageEnergy)
                             <a type="button" class="btn btn-success" target="_blank"
                                 href="{{url('energy-system-returned', 'create')}}" >
                                 Create New Returned System
                             </a>
-                        </div>
-                    @endif
+                        @endif
+                        <button type="button" class="btn btn-outline-success js-tab-export" data-file-type="returned">
+                            <i class="bx bx-download me-1"></i> Export returned systems (Excel)
+                        </button>
+                    </div>
                     <table id="returnedSystemTable" class="table table-striped data-table-energy-system-returned my-2">
                         <thead>
                             <tr>
@@ -540,6 +542,12 @@
 
                 <!-- All Fire Extinguishers Tab -->
                 <div class="tab-pane fade" id="fire-extinguisher" role="tabpanel" aria-labelledby="fireExtinguisherSystem-tab">
+
+                    <div class="d-flex justify-content-end mb-3">
+                        <button type="button" class="btn btn-outline-success js-tab-export" data-file-type="fire">
+                            <i class="bx bx-download me-1"></i> Export fire extinguishers (Excel)
+                        </button>
+                    </div>
 
                     <div class="row mb-4">
                         @if(in_array(Auth::guard('user')->user()->user_type_id,[1,2,3,4]))
@@ -677,19 +685,34 @@
 
     $(function () {
 
-        var analytics = <?php echo $energySystemData; ?>;
+        // Export buttons on the Returned / Fire Extinguishers tabs: post the file type + current filters
+        $('.js-tab-export').on('click', function () {
+            var form = $('#tabExportForm');
+            form.find('[name=file_type]').val($(this).data('file-type'));
+            form.find('[name=community_id]').val($('#filterByCommunity').val() || '');
+            form.find('[name=energy_type_id]').val($('#filterByType').val() || '');
+            form.find('[name=year_from]').val($('#filterByYear').val() || '');
+            form[0].submit();
+        });
 
-        google.charts.load('current', {'packages':['bar']});
-        google.charts.setOnLoadCallback(drawChart);
+        // Chart: drawn the first time the Visualize panel is opened (like the water page)
+        var chartDrawn = false;
+        $('#toggleVisual').on('click', function () {
+            $('#visualPanel').toggleClass('d-none');
 
-        function drawChart() {
+            if (!chartDrawn && !$('#visualPanel').hasClass('d-none')) {
+                chartDrawn = true;
 
-            var data = google.visualization.arrayToDataTable(analytics);
-            var chart = new google.charts.Bar(document.getElementById('energySystemTypeChart'));
-            chart.draw(
-                data
-            );
-        }
+                var analytics = <?php echo $energySystemData; ?>;
+
+                google.charts.load('current', {'packages': ['bar']});
+                google.charts.setOnLoadCallback(function () {
+                    var data = google.visualization.arrayToDataTable(analytics);
+                    var chart = new google.charts.Bar(document.getElementById('energySystemTypeChart'));
+                    chart.draw(data);
+                });
+            }
+        });
     });
 
     $('#exportVendingHistoryButton').on('submit', function (event) {
@@ -772,26 +795,73 @@
         function initEnergySystemTable() {
 
             if (tables.energySystem) return;
+            var esc = function (v) { return $('<div>').text(v == null ? '' : v).html(); };
+            var typeColors = ['primary', 'info', 'success', 'warning', 'secondary', 'danger'];
+
             tables.energySystem = $('.data-table-energy-system').DataTable({
                 processing: true,
                 serverSide: true,
-                ajax: { 
+                pageLength: 10,
+                order: [],
+                // no built-in search box: the toolbar search above the table is used
+                dom: 'rt<"d-flex flex-wrap justify-content-between align-items-center"lip>',
+                language: {
+                    emptyTable: 'No energy systems found.',
+                    zeroRecords: 'No energy systems match your filters.'
+                },
+                ajax: {
                     url: "{{ route('energy-system.index') }}",
                     data: function (d) {
                         d.community_filter = $('#filterByCommunity').val();
-                        d.type_filter = $('#filterByType').val();
+                        // the toolbar type wins over the type filter above the tabs
+                        d.type_filter = $('#esTypeFilter').val() || $('#filterByType').val();
                         d.year_filter = $('#filterByYear').val();
+                        d.upgraded = $('#upgradedFilter').is(':checked') ? 1 : 0;
                     }
                 },
                 columns: [
-                    {data: 'name', name: 'name'},
-                    {data: 'type', name: 'type'},
-                    {data: 'installation_year', name: 'installation_year'},
-                    {data: 'total_rated_power', name: 'total_rated_power'},
-                    {data: 'action'},
+                    {data: 'name', name: 'name', render: function (v, t, row) {
+                        return "<a href='/energy-system/" + row.id + "' target='_blank' class='text-info fw-semibold'>" + esc(v) + "</a>";
+                    }},
+                    {data: 'type', name: 'type', render: function (v, t, row) {
+                        return v ? "<span class='badge bg-label-" + typeColors[(row.type_id || 0) % typeColors.length] + "'>" + esc(v) + "</span>" : '-';
+                    }},
+                    {data: 'community', name: 'community', orderable: false, render: function (v) { return v ? esc(v) : '-'; }},
+                    {data: 'installation_year', name: 'installation_year', render: function (v) { return v ? esc(v) : '-'; }},
+                    {data: 'total_rated_power', name: 'total_rated_power', className: 'text-end',
+                        render: function (v) { return v === null || v === '' ? '-' : esc(v); }},
+                    {data: 'upgrades', name: 'upgrades', className: 'text-center'},
+                    {data: 'action', orderable: false, searchable: false, className: 'text-end text-nowrap'},
                 ]
             });
         }
+
+        // Toolbar of the Installed systems list: search, type, upgraded only, clear
+        var searchTimer;
+        $('#systemSearch').on('input', function () {
+            var value = this.value;
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(function () {
+                if (tables.energySystem) tables.energySystem.search(value).draw();
+            }, 300);
+        });
+
+        $('#esTypeFilter, #upgradedFilter').on('change', function () {
+            if (tables.energySystem) tables.energySystem.draw();
+        });
+
+        // "Export all (Excel)" downloads the systems that match the current filters
+        $('#exportAllEnergySystems').on('click', function () {
+            var params = {
+                community_id: $('#filterByCommunity').val() || '',
+                energy_type_id: $('#esTypeFilter').val() || $('#filterByType').val() || '',
+                year_from: $('#filterByYear').val() || ''
+            };
+            this.href = "{{ route('energy-systems.export') }}?" + $.param(params);
+        });
+
+        // action links that are handled in JS (copy / delete) must not follow href="#"
+        $('#energySystemTable').on('click', 'a.es-act[href="#"]', function (e) { e.preventDefault(); });
 
         function initReturnedSystemTable() {
 
@@ -957,131 +1027,6 @@
                     Swal.fire('Changes are not saved', '', 'info')
                 }
             });
-        });
-
-
-        // Copy record
-        $('#energySystemTable').on('click', '.copyEnergySystem', function () {
-
-            var id = $(this).data('id');
-
-            $.ajax({
-                url: "energy-system/copy/" + id, 
-                type: 'GET',
-                success: function (data) {
-
-                    let systemOptions = '<option value="">-- Select a System --</option>';
-                    data.systems.forEach(function (system) {
-
-                        systemOptions += `<option value="${system.id}">${system.name}</option>`;
-                    });
-                    let componentOptions = `
-                        <div class="form-check mb-2">
-                            <input class="form-check-input" type="checkbox" id="selectAllComponents">
-                            <label class="form-check-label fw-bold" for="selectAllComponents">Select All Components</label>
-                        </div>
-                    `;
-                    data.components.forEach(function (component, index) {
-
-                        const uniqueId = `component-${component.id}-${index}`;
-                        componentOptions += `
-                            <div class="form-check">
-                                <input class="form-check-input component-checkbox" type="checkbox" name="components[]" value="${component.id}" id="${uniqueId}">
-                                <label class="form-check-label" for="${uniqueId}">${component.name}</label>
-                            </div>`;
-                    });
-                    Swal.fire({
-                        title: 'Copy from Another System',
-                        width: '60%',
-                        html: `
-                            <form id="copySystemForm">
-                                <div style="text-align: left;">
-                                    <div class="form-group mb-3">
-                                        <label for="systemSelect"><strong>Select Source System:</strong></label>
-                                        <select id="systemSelect" name="system_id" class="swal2-select selectpicker" data-live-search="true" style="width: 100%;">
-                                            ${systemOptions}
-                                        </select>
-                                    </div>
-                                    <div class="form-group mt-4">
-                                        <label><strong>Select Components to Copy:</strong></label>
-                                        <div class="component-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-top: 10px;">
-                                            ${componentOptions}
-                                        </div>
-                                    </div>
-                                </div>
-                            </form>
-                        `,
-                        focusConfirm: false,
-                        showCancelButton: true,
-                        confirmButtonText: 'Copy',
-                        preConfirm: () => {
-                            const systemId = $('#systemSelect').val();
-                            const selectedComponents = [];
-                            $('input[name="components[]"]:checked').each(function () {
-                                selectedComponents.push($(this).val());
-                            });
-
-                            if (!systemId || selectedComponents.length === 0) {
-                                Swal.showValidationMessage(`Please select a system and at least one component.`);
-                                return false;
-                            }
-                            return {
-
-                                system_id: systemId,
-                                components: selectedComponents
-                            };
-                        }
-
-                    }).then((result) => {
-
-                        if (result.isConfirmed) {
-
-                            const formData = result.value;
-                            $.ajax({
-                                url: "/energy-system/copy/components/" + formData.system_id + "/" + formData.components + "/" + id, 
-                                type: 'get',
-                                data: {
-                                    system_id: formData.system_id,
-                                    components: formData.components,
-                                },
-                                success: function (response) {
-
-                                    Swal.fire('Success', 'Components copied successfully!', 'success');
-                                    table.ajax.reload();
-                                },
-                                error: function (xhr) {
-                                    Swal.fire('Error', 'Failed to copy components.', 'error');
-                                }
-                            });
-                        }
-                    });
-
-                    // Re-initialize selectpicker
-                    setTimeout(() => {
-
-                        $('#systemSelect').selectpicker('render');
-                    }, 100);
-                    setTimeout(() => {
-
-                        $('#systemSelect').selectpicker('render');
-                        // Select All toggle
-                        $('#selectAllComponents').on('change', function () {
-
-                            const isChecked = $(this).is(':checked');
-                            $('.component-checkbox').prop('checked', isChecked);
-                        });
-
-                        // Optional: If all checkboxes are manually checked/unchecked, sync the "Select All" checkbox
-                        $('.component-checkbox').on('change', function () {
-
-                            const total = $('.component-checkbox').length;
-                            const checked = $('.component-checkbox:checked').length;
-                            $('#selectAllComponents').prop('checked', total === checked);
-                        });
-                    }, 100);
-                }
-            });
-
         });
 
 
@@ -1354,4 +1299,4 @@
         });
     });
 </script>
-@endsection
+@endsection
