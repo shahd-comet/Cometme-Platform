@@ -50,8 +50,8 @@ class EnergySystemCost
     public static function listen(): void
     {
         foreach (self::COMPONENTS as $class) {
-            Event::listen(["eloquent.saved: {$class}", "eloquent.deleted: {$class}"], function (string $event, array $payload) {
-                $component = $payload[0];
+            // Named (non-wildcard) Eloquent events pass the model itself to the listener
+            Event::listen(["eloquent.saved: {$class}", "eloquent.deleted: {$class}"], function ($component) {
                 $ids = [$component->energy_system_id, $component->getOriginal('energy_system_id')];
 
                 foreach (array_unique(array_filter($ids)) as $systemId) {
