@@ -215,7 +215,14 @@ class UserController extends Controller
             $extra_name  = uniqid().'_'.time().'_'.uniqid().'.'.$photo->extension();
             $encoded_base64_image = substr($photo, strpos($photo, ',') + 1);
             $resized_image = Image::make($photo->getRealPath());
-            $resized_image->save('./users/profile/'.$extra_name);
+            // Profile photos are only shown as small avatars: cap them at 600px
+            // and re-encode, so a phone photo doesn't end up as a multi-MB file.
+            if (function_exists('exif_read_data')) $resized_image->orientate();
+            $resized_image->resize(600, 600, function ($constraint) {
+                $constraint->aspectRatio();
+                $constraint->upsize();
+            });
+            $resized_image->save('./users/profile/'.$extra_name, 80);
 
 			$user->image = $extra_name;
 			$user->save();
