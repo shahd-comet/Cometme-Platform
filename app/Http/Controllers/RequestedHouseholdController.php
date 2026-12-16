@@ -622,65 +622,7 @@ class RequestedHouseholdController extends Controller
 
         
 
-        $data = DB::table('households')
-
-            ->where('households.is_archived', 0)
-
-            ->join('communities', 'communities.id', '=', 'households.community_id')
-
-            ->select(
-
-                'households.community_id AS id',
-
-                DB::raw("count(households.community_id) AS total_household"))
-
-            ->groupBy('households.community_id')
-
-            ->get();
-
-       
-
-        
-
-        foreach($data as $d) {
-
-            $community = Community::findOrFail($d->id);
-
-            $community->number_of_household = $d->total_household;
-
-            $community->save();
-
-        }
-
-
-
-        $peopleHouseholds = DB::table('households')
-
-            ->where('households.is_archived', 0)
-
-            ->join('communities', 'communities.id', '=', 'households.community_id')
-
-            ->select(
-
-                'households.community_id AS id',
-
-                DB::raw("sum(households.number_of_male + households.number_of_female) AS total_people"))
-
-            ->groupBy('households.community_id')
-
-            ->get();
-
-
-
-        foreach($peopleHouseholds as $peopleHousehold) {
-
-            $community = Community::findOrFail($peopleHousehold->id);
-
-            $community->number_of_people = $peopleHousehold->total_people;
-
-            $community->save();
-
-        }
+        // The community household / people counts are updated when the household is saved (App\Support\CommunityCounts).
 
 
 
