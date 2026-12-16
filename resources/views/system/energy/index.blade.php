@@ -40,7 +40,8 @@
     .es-list { border: 0; box-shadow: 0 2px 8px rgba(40, 44, 80, .08); }
     .es-toolbar { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; padding: 1rem 1.25rem;
         border-bottom: 1px solid #eceef1; }
-    .es-search { position: relative; flex: 1 1 260px; max-width: 380px; }
+    .es-toolbar-filters { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; flex: 1 1 auto; }
+    .es-search { position: relative; flex: 0 1 320px; min-width: 220px; }
     .es-search i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #8592a3; }
     .es-search input { padding-left: 36px; }
     /* this page styles every label / input as a block with a top margin: undo that here */
@@ -89,11 +90,7 @@
             <i class="bx bx-download me-1"></i> Export all (Excel)
         </a>
 
-        @if($canManageEnergy)
-            <a class="btn btn-success" href="{{ url('energy-system', 'create') }}">
-                <i class="bx bx-plus me-1"></i> New energy system
-            </a>
-        @endif
+
     </div>
 </div>
  
@@ -473,24 +470,33 @@
                     {{-- Systems list (same layout as the water systems list) --}}
                     <div class="card es-list mb-2">
                         <div class="es-toolbar">
-                            <div class="es-search">
-                                <i class="bx bx-search"></i>
-                                <input type="text" id="systemSearch" class="form-control"
-                                    placeholder="Search name, type, community, year...">
+                            {{-- Filters on the left --}}
+                            <div class="es-toolbar-filters">
+                                <div class="es-search">
+                                    <i class="bx bx-search"></i>
+                                    <input type="text" id="systemSearch" class="form-control"
+                                        placeholder="Search name, type, community, year...">
+                                </div>
+
+                                <select id="esTypeFilter" class="form-select" style="width: 200px">
+                                    <option value="">All types</option>
+                                    @foreach($energyTypes as $energyType)
+                                        <option value="{{ $energyType->id }}">{{ $energyType->name }}</option>
+                                    @endforeach
+                                </select>
+
+                                <div class="form-check form-switch mb-0">
+                                    <input class="form-check-input" type="checkbox" id="upgradedFilter">
+                                    <label class="form-check-label" for="upgradedFilter">Upgraded only</label>
+                                </div>
                             </div>
 
-                            <select id="esTypeFilter" class="form-select" style="max-width: 220px">
-                                <option value="">All types</option>
-                                @foreach($energyTypes as $energyType)
-                                    <option value="{{ $energyType->id }}">{{ $energyType->name }}</option>
-                                @endforeach
-                            </select>
-
-                            <div class="form-check form-switch mb-0">
-                                <input class="form-check-input" type="checkbox" id="upgradedFilter">
-                                <label class="form-check-label" for="upgradedFilter">Upgraded only</label>
-                            </div>
-
+                            {{-- New system on the right --}}
+                            @if($canManageEnergy)
+                                <a class="btn btn-success ms-auto" href="{{ url('energy-system', 'create') }}">
+                                    <i class="bx bx-plus me-1"></i> New energy system
+                                </a>
+                            @endif
                         </div>
 
                         <div class="table-responsive">
@@ -1299,4 +1305,4 @@
         });
     });
 </script>
-@endsection
+@endsection

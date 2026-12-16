@@ -16,6 +16,9 @@ class AppServiceProvider extends ServiceProvider
     {
         Paginator::useBootstrap();
 
+        // Keep energy_systems.total_costs in step with the component costs
+        \App\Support\EnergySystemCost::listen();
+
         $this->app->bind('path.public', function () {
 
             if ($this->app->environment('local')) {

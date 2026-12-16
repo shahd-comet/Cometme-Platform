@@ -111,56 +111,6 @@ class EnergySystemController extends Controller
     }
 
     /**
-     * This functin for calculating the total cost for all systems
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function totalCost() {
-
-        $energySystems = EnergySystem::where("is_archived", 0)->get();
-
-        foreach($energySystems as $energySystem) {
-
-            $totalCost = 0;
-            $energySys = EnergySystem::findOrFail($energySystem->id);
-
-            // Sum costs from related models
-            $totalCost += EnergySystemBattery::where('energy_system_id', $energySystem->id)->sum('cost');
-            $totalCost += EnergySystemBatteryMount::where('energy_system_id', $energySystem->id)->sum('cost');
-            $totalCost += EnergySystemPv::where('energy_system_id', $energySystem->id)->sum('cost');
-            $totalCost += EnergySystemPvMount::where('energy_system_id', $energySystem->id)->sum('cost');
-            $totalCost += EnergySystemChargeController::where('energy_system_id', $energySystem->id)->sum('cost');
-            $totalCost += EnergySystemInverter::where('energy_system_id', $energySystem->id)->sum('cost');
-            $totalCost += EnergySystemRelayDriver::where('energy_system_id', $energySystem->id)->sum('cost');
-            $totalCost += EnergySystemLoadRelay::where('energy_system_id', $energySystem->id)->sum('cost');
-            $totalCost += EnergySystemBatteryStatusProcessor::where('energy_system_id', $energySystem->id)->sum('cost');
-            $totalCost += EnergySystemMonitoring::where('energy_system_id', $energySystem->id)->sum('cost');
-            $totalCost += EnergySystemBatteryTemperatureSensor::where('energy_system_id', $energySystem->id)->sum('cost');
-            $totalCost += EnergySystemRemoteControlCenter::where('energy_system_id', $energySystem->id)->sum('cost');
-            $totalCost += EnergySystemGenerator::where('energy_system_id', $energySystem->id)->sum('cost');
-            $totalCost += EnergySystemWindTurbine::where('energy_system_id', $energySystem->id)->sum('cost');
-            $totalCost += EnergySystemMcbPv::where('energy_system_id', $energySystem->id)->sum('cost');
-            $totalCost += EnergySystemMcbChargeController::where('energy_system_id', $energySystem->id)->sum('cost');
-            $totalCost += EnergySystemMcbInverter::where('energy_system_id', $energySystem->id)->sum('cost');
-            $totalCost += EnergySystemAirConditioner::where('energy_system_id', $energySystem->id)->sum('cost');
-            $totalCost += EnergySystemWiringHouse::where('energy_system_id', $energySystem->id)->sum('cost');
-            $totalCost += EnergySystemElectricityRoom::where('energy_system_id', $energySystem->id)->sum('cost');
-            $totalCost += EnergySystemElectricityBosRoom::where('energy_system_id', $energySystem->id)->sum('cost');
-            $totalCost += EnergySystemGrid::where('energy_system_id', $energySystem->id)->sum('cost');
-            $totalCost += EnergySystemRefrigeratorCost::where('energy_system_id', $energySystem->id)->sum('cost');
-            $totalCost += EnergySystemFbsCabinet::where('energy_system_id', $energySystem->id)->sum('cost');
-            $totalCost += EnergySystemFbsFan::where('energy_system_id', $energySystem->id)->sum('cost');
-            $totalCost += EnergySystemFbsLock::where('energy_system_id', $energySystem->id)->sum('cost');
-            $totalCost += EnergySystemFbsWiring::where('energy_system_id', $energySystem->id)->sum('cost');
-            $totalCost += EnergySystemCable::where('energy_system_id', $energySystem->id)->sum('cost');
-
-            // Assign total cost to the energy system and save again
-            $energySys->total_costs = $totalCost;
-            $energySys->save();
-        }
-    }
-
-    /**
      * Display a listing of the resource.
      *
      * @return \Illuminate\Http\Response
@@ -169,8 +119,6 @@ class EnergySystemController extends Controller
     {	  
         if (Auth::guard('user')->user() != null) {
 
-            $this->totalCost();
-            
             $communityFilter = $request->input('community_filter');
             $typeFilter = $request->input('type_filter');
             $yearFilter = $request->input('year_filter');
