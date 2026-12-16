@@ -11,6 +11,36 @@ class EnergySystem extends Model
 
     protected $fillable = ['name', 'energy_system_type_id', 'installation_year','serial_number'];
 
+    /**
+     * Store a recalculated total cost (the sum of the component costs).
+     *
+     * The list pages recalculate every system on each visit. Saving through the model
+     * logged each recalculation in Employee Activities as an edit by whoever opened the
+     * page, and the total_costs column keeps fewer digits than PHP computes, so the same
+     * systems were "changed" again on every visit (87329.6 -> 87329.649597168).
+     * A derived value is not a user edit: write it with a query (not logged) and only
+     * when it really differs from what is stored.
+     */
+    public static function storeTotalCost(self $system, $totalCost): void
+    {
+        $new = round((float) $totalCost, 2);
+        $old = $system->total_costs;
+
+        if ($old !== null && $old !== '') {
+            $old = (float) $old;
+            // tolerance covers the column's limited precision on large totals
+            if (abs($old - $new) <= max(0.01, abs($new) * 1e-5)) {
+                return;
+            }
+        } elseif ($new == 0) {
+            // empty -> 0 is not a change worth writing
+            return;
+        }
+
+        static::whereKey($system->getKey())->update(['total_costs' => $new]);
+        $system->setRawAttributes(array_merge($system->getAttributes(), ['total_costs' => $new]), true);
+    }
+
 
     public function Community()
     {
