@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\EnergyActivityContext;
+
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use App\Http\Controllers\Controller;
@@ -191,58 +193,59 @@ class AllIncidentController extends Controller
     }
 
     // Main function to handle incident statuses
+    // The ticket's actions are read in order and the last one that maps to a status wins.
+    // The status is saved once, and only when it differs: saving after every action flipped
+    // it back and forth (Repaired -> Replaced -> Repaired) and logged each flip.
     private function handleIncidentStatuses($ticket)
     {
-        if (!empty($ticket['resolution'])) {
+        if (empty($ticket['resolution']) || empty($ticket["ticket_comet_id"])) {
+            return;
+        }
 
-            $uniqueActions = array_unique($ticket['resolution']);
+        $incidentRecord = AllIncident::where("is_archived", 0)
+            ->where("comet_id", $ticket["ticket_comet_id"])
+            ->first();
+        if (!$incidentRecord) {
+            return;
+        }
 
-            foreach ($uniqueActions as $actionId) {
-                $status = $this->checkResolutionStatus($actionId);
+        // Unknown incidents use the statuses of incident 2.
+        $targetIncidentId = in_array($incidentRecord->incident_id, [1, 2, 3, 5]) ? $incidentRecord->incident_id : 2;
 
-                // Skip only if status is unknown
-                if ($status === 'unknown') {
-                    continue;
-                }
+        $finalStatusId = null;
+        $hasKnownAction = false;
+        foreach (array_unique($ticket['resolution']) as $actionId) {
+            $status = $this->checkResolutionStatus($actionId);
+            if ($status === 'unknown') {
+                continue;
+            }
+            $hasKnownAction = true;
 
-                if (!empty($ticket["ticket_comet_id"])) {
+            $newStatus = AllIncidentStatus::where("incident_id", $targetIncidentId)
+                ->where("status", $status)
+                ->first();
+            if ($newStatus) {
+                $finalStatusId = $newStatus->id;
+            }
+        }
 
-                    $incidentRecord = AllIncident::where("is_archived", 0)
-                        ->where("comet_id", $ticket["ticket_comet_id"])
-                        ->first();
-                        
-                    if ($incidentRecord) {
-                        $incidentOccurredStatus = AllIncidentOccurredStatus::where("all_incident_id", $incidentRecord->id)
-                            ->first();
+        if (!$hasKnownAction) {
+            return;
+        }
 
-                        if ($incidentOccurredStatus) {
-                            // Determine the target incident_id
-                            $targetIncidentId = $incidentRecord->incident_id;
+        $incidentOccurredStatus = AllIncidentOccurredStatus::where("all_incident_id", $incidentRecord->id)->first();
+        if ($incidentOccurredStatus && $finalStatusId !== null
+                && (int) $incidentOccurredStatus->all_incident_status_id !== (int) $finalStatusId) {
+            $incidentOccurredStatus->all_incident_status_id = $finalStatusId;
+            $incidentOccurredStatus->save();
+        }
 
-                            // Default case for unknown incidents
-                            if (!in_array($targetIncidentId, [1, 2, 3, 5])) {
-                                $targetIncidentId = 2;
-                            }
-
-                            // Always update to the new status
-                            $newStatus = AllIncidentStatus::where("incident_id", $targetIncidentId)
-                                ->where("status", $status)
-                                ->first();
-
-                            if ($newStatus) {
-                                $incidentOccurredStatus->all_incident_status_id = $newStatus->id;
-                                $incidentOccurredStatus->save();
-                            }
-                        }
-
-                        // Update response time if provided
-                        if (!empty($ticket['response_time'])) {
-                            $responseTime = Carbon::parse($ticket['response_time'])->toDateString();
-                            $incidentRecord->response_date = $responseTime;
-                            $incidentRecord->save();
-                        }
-                    }
-                }
+        // Update response time if provided (saved only when it changes)
+        if (!empty($ticket['response_time'])) {
+            $responseTime = Carbon::parse($ticket['response_time'])->toDateString();
+            if ((string) $incidentRecord->response_date !== $responseTime) {
+                $incidentRecord->response_date = $responseTime;
+                $incidentRecord->save();
             }
         }
     }
@@ -323,8 +326,12 @@ class AllIncidentController extends Controller
 
         if (Auth::guard('user')->user() != null) {
 
-            $this->getTickets();
-            $this->deleteNewInProgressTickets();
+            // Syncing statuses from the tickets API is automatic work, not an edit by whoever
+            // opened the page: it is logged as a System activity.
+            EnergyActivityContext::run('automatic', function () {
+                $this->getTickets();
+                $this->deleteNewInProgressTickets();
+            });
 
             if ($request->ajax()) {   
 
