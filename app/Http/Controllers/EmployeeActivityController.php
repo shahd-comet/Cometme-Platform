@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\EmployeeActivities\EmployeeActivityReport;
 use App\Http\Middleware\Check2FA;
 use App\Models\EmployeeActivity;
 use App\Support\ActivityArchive;
@@ -13,6 +14,8 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Maatwebsite\Excel\Facades\Excel;
 
 class EmployeeActivityController extends Controller
 {
@@ -23,6 +26,9 @@ class EmployeeActivityController extends Controller
     public const REMOVALS = 'archive_delete';
 
     private const DISPLAY_TIMEZONE = 'Asia/Hebron';
+
+    // Longest period one report can cover, in days.
+    private const EXPORT_MAX_DAYS = 366;
 
     public function __construct()
     {
@@ -128,6 +134,76 @@ class EmployeeActivityController extends Controller
         $item = (new ActivityPresenter(self::DISPLAY_TIMEZONE, $storageTimezone))->present([$record])[0];
 
         return view('employee-activities._details', ['item' => $item]);
+    }
+
+    /**
+     * Excel report of everything one employee did in a period: changes in every section and sign-ins,
+     * from recent and archived activities. The section and action filters on the page are not applied.
+     */
+    public function export(Request $request)
+    {
+        $storageTimezone = config('employee_activities.storage_timezone', config('app.timezone', 'UTC'));
+        $today = Carbon::now(self::DISPLAY_TIMEZONE);
+
+        $filters = Validator::make([
+            'employee' => $request->query('employee'),
+            'from' => $request->query('from') ?: $today->copy()->subDays(29)->toDateString(),
+            'to' => $request->query('to') ?: $today->toDateString(),
+        ], [
+            'employee' => ['required', 'regex:/^[1-9][0-9]*$/'],
+            'from' => ['required', 'date_format:Y-m-d', 'before_or_equal:to'],
+            'to' => ['required', 'date_format:Y-m-d'],
+        ], [
+            'employee.required' => 'Choose an employee to export their report.',
+            'employee.regex' => 'Choose an employee to export their report.',
+            'from.before_or_equal' => 'The "From" date must be before the "To" date.',
+        ])->validate();
+
+        $days = Carbon::parse($filters['from'])->diffInDays(Carbon::parse($filters['to'])) + 1;
+        if ($days > self::EXPORT_MAX_DAYS) {
+            throw ValidationException::withMessages([
+                'from' => 'A report can cover at most one year. Choose a shorter period.',
+            ]);
+        }
+
+        [$start, $end] = $this->range($filters['from'], $filters['to'], $storageTimezone);
+        $userId = (int) $filters['employee'];
+
+        // Recent activities, plus archived ones when the period reaches back that far.
+        $activities = collect();
+        $tables = ActivityArchive::exists() && $this->reachesArchive($filters['from'], $storageTimezone) ? [false, true] : [false];
+        foreach ($tables as $inArchive) {
+            $activities = $activities->concat($this->newQuery($inArchive)
+                ->where('user_id', $userId)
+                ->where('created_at', '>=', $start)
+                ->where('created_at', '<', $end)
+                ->get());
+        }
+        $activities = $activities->sort(function ($a, $b) {
+            return [$a->getRawOriginal('created_at'), $a->id] <=> [$b->getRawOriginal('created_at'), $b->id];
+        })->values();
+
+        $name = ActivityPresenter::employeeNames([$userId])[$userId]
+            ?? optional($activities->last())->employee_name
+            ?? EmployeeActivity::query()->where('user_id', $userId)->latest('id')->value('employee_name')
+            ?? 'Employee ' . $userId;
+
+        $presenter = new ActivityPresenter(self::DISPLAY_TIMEZONE, $storageTimezone);
+        [$logins, $changes] = $activities->partition(function ($activity) {
+            return $activity->section === 'authentication';
+        });
+
+        $report = new EmployeeActivityReport(
+            $name,
+            $filters['from'],
+            $filters['to'],
+            $today->format('Y-m-d H:i'),
+            $presenter->present($changes->values()),
+            $presenter->present($logins->values())
+        );
+        $safeName = trim(preg_replace('#[\\\\/:*?"<>|]+#u', '', $name)) ?: 'Employee ' . $userId;
+
+        return Excel::download($report, "Activities - {$safeName} - {$filters['from']} to {$filters['to']}.xlsx");
     }
 
     /**

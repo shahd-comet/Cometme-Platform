@@ -1196,6 +1196,8 @@ Route::get('/language/{locale}', function ($locale) {
 
 Route::get('/employee-activities', [App\Http\Controllers\EmployeeActivityController::class, 'index'])
     ->name('employee-activities.index');
+Route::get('/employee-activities/export', [App\Http\Controllers\EmployeeActivityController::class, 'export'])
+    ->name('employee-activities.export');
 Route::get('/employee-activities/{activity}/details', [App\Http\Controllers\EmployeeActivityController::class, 'details'])
     ->whereNumber('activity')
     ->name('employee-activities.details');
