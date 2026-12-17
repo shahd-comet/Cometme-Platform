@@ -30,6 +30,11 @@ return [
     'archive_after_months' => (int) env('EMPLOYEE_ACTIVITY_ARCHIVE_MONTHS', 6),
     'archive_table' => 'employee_activities_archive',
 
+    // php artisan employee-activities:clean moves activities that are not employee work
+    // (automatic recalculations, saves with no change) to this table. Nothing is deleted;
+    // --restore moves them back.
+    'removed_table' => 'employee_activities_removed',
+
     // Section names shown in filters and badges.
     'sections' => [
         'communities' => 'Communities',

@@ -75,9 +75,18 @@
 </style>
 
 <div class="act-page">
-    <div class="mb-4">
-        <h4 class="mb-1">Employee Activities</h4>
-        <p class="text-muted mb-0">What employees added, changed, archived or deleted on the platform. Times are Palestine time.</p>
+    <div class="mb-4 d-flex justify-content-between align-items-start flex-wrap gap-3">
+        <div>
+            <h4 class="mb-1">Employee Activities</h4>
+            <p class="text-muted mb-0">What employees added, changed, archived or deleted on the platform. Times are Palestine time.</p>
+        </div>
+        {{-- Sends the employee and dates chosen below; the report covers every section and the sign-ins. --}}
+        <div class="text-end">
+            <button type="submit" form="act-filters" formaction="{{ route('employee-activities.export') }}" class="btn btn-success">
+                <i class="bx bx-download me-1"></i> Export employee report
+            </button>
+            <div class="small text-muted mt-1">Choose an employee and dates below. Excel, up to one year.</div>
+        </div>
     </div>
 
     @if($errors->any())
@@ -160,7 +169,7 @@
     <div class="card mb-4" style="border-top-left-radius: 0;">
         {{-- Filters --}}
         <div class="card-body border-bottom">
-            <form method="GET" action="{{ route($route) }}">
+            <form id="act-filters" method="GET" action="{{ route($route) }}">
                 <input type="hidden" name="tab" value="{{ $filters['tab'] }}">
                 @if($inArchive)<input type="hidden" name="archive" value="1">@endif
                 <div class="row g-3 align-items-end">

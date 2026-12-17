@@ -69,6 +69,26 @@ class ActivityArchive
     }
 
     /**
+     * Move the given rows (by id) from one activity table to another, in chunks.
+     *
+     * @param  int[]  $ids
+     * @return array{0: int, 1: int} [moved, skipped]
+     */
+    public static function moveIds(string $from, string $to, array $ids): array
+    {
+        $moved = 0;
+        $skipped = 0;
+        $columns = self::sharedColumns($from, $to);
+        foreach (array_chunk(array_values(array_unique($ids)), self::CHUNK) as $chunk) {
+            [$m, $s] = self::moveChunk($from, $to, $columns, $chunk);
+            $moved += $m;
+            $skipped += $s;
+        }
+
+        return [$moved, $skipped];
+    }
+
+    /**
      * Rows whose id already exists in the destination are left where they are and counted as skipped.
      *
      * @return array{0: int, 1: int}
@@ -76,8 +96,7 @@ class ActivityArchive
     private static function move(string $from, string $to, ?string $before): array
     {
         $db = self::connection();
-        $schema = $db->getSchemaBuilder();
-        $columns = array_values(array_intersect($schema->getColumnListing($from), $schema->getColumnListing($to)));
+        $columns = self::sharedColumns($from, $to);
         $moved = 0;
         $skipped = 0;
         $lastId = 0;
@@ -98,20 +117,41 @@ class ActivityArchive
             }
             $lastId = max($ids);
 
-            $db->transaction(function () use ($db, $from, $to, $columns, $ids, &$moved, &$skipped) {
-                $taken = $db->table($to)->whereIn('id', $ids)->pluck('id')->all();
-                $free = array_values(array_diff($ids, $taken));
-                $skipped += count($taken);
-
-                if ($free) {
-                    $db->table($to)->insertUsing($columns, $db->table($from)->select($columns)->whereIn('id', $free));
-                    // The model refuses deletes on purpose; this is a move, so the query builder is used.
-                    $db->table($from)->whereIn('id', $free)->delete();
-                    $moved += count($free);
-                }
-            });
+            [$m, $s] = self::moveChunk($from, $to, $columns, $ids);
+            $moved += $m;
+            $skipped += $s;
         }
 
         return [$moved, $skipped];
+    }
+
+    private static function sharedColumns(string $from, string $to): array
+    {
+        $schema = self::connection()->getSchemaBuilder();
+
+        return array_values(array_intersect($schema->getColumnListing($from), $schema->getColumnListing($to)));
+    }
+
+    /**
+     * Copy, then remove, inside one transaction. Ids already in the destination stay where they are.
+     *
+     * @return array{0: int, 1: int} [moved, skipped]
+     */
+    private static function moveChunk(string $from, string $to, array $columns, array $ids): array
+    {
+        $db = self::connection();
+
+        return $db->transaction(function () use ($db, $from, $to, $columns, $ids) {
+            $taken = $db->table($to)->whereIn('id', $ids)->pluck('id')->all();
+            $free = array_values(array_diff($ids, $taken));
+
+            if ($free) {
+                $db->table($to)->insertUsing($columns, $db->table($from)->select($columns)->whereIn('id', $free));
+                // The model refuses deletes on purpose; this is a move, so the query builder is used.
+                $db->table($from)->whereIn('id', $free)->delete();
+            }
+
+            return [count($free), count($taken)];
+        });
     }
 }
