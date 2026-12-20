@@ -317,8 +317,9 @@ $currentMeter = \App\Models\AllEnergyMeter::with([
     ->where('meter_number', $meter_number)
     ->where('is_archived', 0)
     ->orderByDesc('id')
-    ->first();        
-    $communityName = null;
+    ->first();
+        $currentHolder = null;
+        $communityName = null;
         $meterStatus = null;
         $currentReasonId = null;
         $currentReason = null;
