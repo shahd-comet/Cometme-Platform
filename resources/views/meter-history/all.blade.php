@@ -257,7 +257,7 @@
 
                                             <button type="button"
                                                     class="action-icon edit-icon js-edit-history-btn"
-                                                    data-edit-url="{{ url('meter-history/' . $history->id . '/edit') }}"
+                                                    data-edit-url="{{ $meterNumber ? route('meter-history.show', ['meter_number' => $meterNumber, 'edit' => $history->id]) : '' }}"
                                                     title="Edit"
                                                     aria-label="Edit">
                                                 <i class="fas fa-edit"></i>
