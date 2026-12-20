@@ -262,6 +262,21 @@ class DisplacedHouseholdInsights
         return $parts ? implode(', ', $parts) : 'none (all displaced households)';
     }
 
+    /** 1 => "1st", 2 => "2nd", 3 => "3rd", 4 => "4th", 11 => "11th", 21 => "21st" ... */
+    public static function ordinal(int $n): string
+    {
+        if ($n % 100 >= 11 && $n % 100 <= 13) {
+            return $n . 'th';
+        }
+
+        return $n . match ($n % 10) {
+            1       => 'st',
+            2       => 'nd',
+            3       => 'rd',
+            default => 'th',
+        };
+    }
+
     // ------------------------------------------------------------------
     // Data
     // ------------------------------------------------------------------
@@ -345,6 +360,15 @@ class DisplacedHouseholdInsights
                 'nsr.english_name as new_sub_region',
                 DB::raw('(SELECT COUNT(*) FROM displaced_households d2
                           WHERE d2.household_id = dh.household_id AND d2.is_archived = 0) as times_displaced'),
+                // Which displacement this record is for the household: 1 = first, 2 = second ...
+                // Ordered by displacement date (records without a date come last), then by id.
+                DB::raw("(SELECT COUNT(*) FROM displaced_households d3
+                          WHERE d3.household_id = dh.household_id AND d3.is_archived = 0
+                            AND (COALESCE(NULLIF(d3.displacement_date, '0000-00-00'), '9999-12-31')
+                                    < COALESCE(NULLIF(dh.displacement_date, '0000-00-00'), '9999-12-31')
+                                 OR (COALESCE(NULLIF(d3.displacement_date, '0000-00-00'), '9999-12-31')
+                                        = COALESCE(NULLIF(dh.displacement_date, '0000-00-00'), '9999-12-31')
+                                     AND d3.id <= dh.id))) as displacement_number"),
                 DB::raw('(SELECT GROUP_CONCAT(d2.id ORDER BY d2.id) FROM displaced_households d2
                           WHERE d2.household_id = dh.household_id AND d2.is_archived = 0
                             AND d2.id <> dh.id AND d2.old_community_id = dh.old_community_id) as dup_old_ids'),
@@ -391,13 +415,14 @@ class DisplacedHouseholdInsights
     {
         $today = Carbon::today();
 
-        $r->status_id        = $r->status_id !== null ? (int) $r->status_id : null;
-        $r->times_displaced  = (int) $r->times_displaced;
-        $r->displaced_on     = $this->toDate($r->displacement_date);
-        $r->reinstalled_on   = $this->toDate($r->reinstallation_date);
-        $r->reconnection_on  = $this->toDate($r->reconnection_date);
-        $r->is_open          = in_array($r->status_id, self::OPEN_STATUSES, true);
-        $r->has_old_meter    = !empty($r->old_meter_number) && $r->old_meter_number !== '0';
+        $r->status_id           = $r->status_id !== null ? (int) $r->status_id : null;
+        $r->times_displaced     = (int) $r->times_displaced;
+        $r->displacement_number = max(1, (int) $r->displacement_number);
+        $r->displaced_on        = $this->toDate($r->displacement_date);
+        $r->reinstalled_on      = $this->toDate($r->reinstallation_date);
+        $r->reconnection_on     = $this->toDate($r->reconnection_date);
+        $r->is_open             = in_array($r->status_id, self::OPEN_STATUSES, true);
+        $r->has_old_meter       = !empty($r->old_meter_number) && $r->old_meter_number !== '0';
 
         // Required on every record: date, area, region, system retrieved, status.
         $missing = [];
@@ -526,7 +551,8 @@ class DisplacedHouseholdInsights
         // Sheet 5
         if ($r->times_displaced > 1) {
             $also = (!empty($r->dup_old_ids) || !empty($r->dup_new_ids)) ? ' (also listed under Duplicated entries)' : '';
-            $add('repeat_displacement', "{$r->times_displaced} active displacement records for this household" . $also);
+            $add('repeat_displacement', 'This is the ' . self::ordinal($r->displacement_number)
+                . " of {$r->times_displaced} active displacement records for this household" . $also);
         }
 
         // Sheet 6
@@ -571,6 +597,7 @@ class DisplacedHouseholdInsights
                         'fields'            => $meta['fields'],
                         'detail'            => $i['detail'],
                         'id'                => $r->id,
+                        'household_id'      => $r->household_id,
                         'household'         => $r->household,
                         'phone'             => $r->phone_number,
                         'status'            => $r->status ?? 'No status',
@@ -678,6 +705,14 @@ class DisplacedHouseholdInsights
 
         $repeatHouseholds = $rows->where('times_displaced', '>', 1)->pluck('household_id')->unique()->count();
 
+        // Households displaced 1, 2, 3 and 4 or more times (each household counted once).
+        $timesByHousehold = $rows->unique('household_id')
+            ->countBy(fn ($r) => min($r->times_displaced, 4));
+        $times = [];
+        foreach ([1, 2, 3, 4] as $n) {
+            $times[$n] = (int) ($timesByHousehold[$n] ?? 0);
+        }
+
         $reinstalled = $rows->filter(fn ($r) => $r->days_to_reconnect !== null && $r->days_to_reconnect >= 0)
             ->pluck('days_to_reconnect');
 
@@ -707,6 +742,25 @@ class DisplacedHouseholdInsights
 
         $issueCounts = $this->issueCounts();
 
+        // Count RECORDS, not issue lines: a record with three problems is still one record.
+        $issueList        = $this->issueList();
+        $withIssue        = $issueList->pluck('id')->unique()->count();
+        $needingAction    = $issueList->where('severity', '!=', 'Info')->pluck('id')->unique()->count();
+        $urgentRecords    = $issueList->whereIn('severity', ['High', 'Medium'])->pluck('id')->unique()->count();
+        $issueByGroup     = $issueList->groupBy('sheet')->map(fn ($g) => $g->pluck('id')->unique()->count());
+        $issueSummary = [
+            // Households, counted once each however many records or problems they have.
+            'households'        => $issueList->pluck('household_id')->unique()->count(),
+            'households_pct'    => $this->pct($issueList->pluck('household_id')->unique()->count(), $hh),
+            'households_action' => $issueList->where('severity', '!=', 'Info')->pluck('household_id')->unique()->count(),
+            'records'     => $withIssue,
+            'records_pct' => $this->pct($withIssue, $total),
+            'action'      => $needingAction,
+            'action_pct'  => $this->pct($needingAction, $total),
+            'urgent'      => $urgentRecords,
+            'by_group'    => collect(array_keys(self::SHEETS))->mapWithKeys(fn ($n) => [$n => (int) ($issueByGroup[$n] ?? 0)])->all(),
+        ];
+
         return [
             'generated_at' => now()->format('Y-m-d H:i'),
             'thresholds'   => $this->thresholds(),
@@ -725,6 +779,7 @@ class DisplacedHouseholdInsights
                 'minimal_pct'    => $this->pct($rows->where('is_minimal', true)->count(), $total),
                 'repeat'         => $repeatHouseholds,
                 'repeat_pct'     => $this->pct($repeatHouseholds, $hh),
+                'times'          => $times, // households displaced 1, 2, 3, 4+ times
                 'avg_days'       => $reinstalled->isNotEmpty() ? round($reinstalled->avg(), 1) : null,
                 'median_days'    => $this->median($reinstalled),
                 'not_reinstalled'=> $rows->filter(fn ($r) => $r->displaced_on && !$r->reinstalled_on)->count(),
@@ -735,6 +790,7 @@ class DisplacedHouseholdInsights
             'regions'      => $this->groupSummary($rows, 'old_region'),
             'months'       => $months,
             'issue_counts' => $issueCounts,
+            'issue_summary' => $issueSummary,
             'issues'       => $this->issueList(),
             'oldest_open'  => $rows->where('is_open', true)->whereNotNull('days_since_displacement')
                 ->sortByDesc('days_since_displacement')->take(8)

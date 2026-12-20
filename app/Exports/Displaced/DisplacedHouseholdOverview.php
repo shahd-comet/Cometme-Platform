@@ -90,6 +90,11 @@ class DisplacedHouseholdOverview implements FromArray, WithTitle, WithEvents
         $this->add(['Average days to reinstall', $k['avg_days'] ?? '-'], 'strong');
         $this->add(['Records with incomplete information', $k['incomplete'], $p($k['incomplete_pct'])], 'strong', ['C']);
         $this->add(['   Only old community and date filled', $k['minimal'], $p($k['minimal_pct'])], 'row', ['C']);
+        $sum = $d['issue_summary'];
+        $this->add(['Households with at least one issue', $sum['households'], $p($sum['households_pct'])], 'strong', ['C']);
+        $this->add(['   Needing action (not counting Info)', $sum['households_action'], $k['households'] ? $sum['households_action'] / $k['households'] : 0], 'row', ['C']);
+        $this->add(['Households are counted once each. The % in these two rows is of all displaced households ('
+            . $k['households'] . '), not of records.'], 'note');
         $this->add(['Incomplete = date, area, region, system retrieved or status is empty. Lists are in sheet "Other data checks".'], 'note');
         $this->add();
 
@@ -111,11 +116,15 @@ class DisplacedHouseholdOverview implements FromArray, WithTitle, WithEvents
 
         // 4. Action items -------------------------------------------------
         $this->section(4, '4. Action items (each group has its own sheet)');
-        $this->add(['Group', 'Sheet', 'Issues'], 'head');
+        $sum = $d['issue_summary'];
+        $this->add(['Group', 'Sheet', 'Records', '% of displaced'], 'head', ['D']);
         foreach ($d['sheets'] as $number => $sheet) {
-            $count = collect($d['issue_counts'])->where('sheet', $number)->sum('count');
-            $this->add([$sheet['heading'], $sheet['title'], $count], $count > 0 ? 'row' : 'muted');
+            $count = $sum['by_group'][$number] ?? 0;
+            $this->add([$sheet['heading'], $sheet['title'], $count, $k['total'] ? $count / $k['total'] : 0], $count > 0 ? 'row' : 'muted', ['D']);
         }
+        $this->add(['Records with at least one issue', '', $sum['records'], $p($sum['records_pct'])], 'strong', ['D']);
+        $this->add(['Records needing action (not counting Info)', '', $sum['action'], $p($sum['action_pct'])], 'strong', ['D']);
+        $this->add(['Records are counted once each. A record with problems in two groups is in both groups but only once in the totals.'], 'note');
         $this->add(['"Unknown" is overdue after ' . $t['unknown_days'] . ' days and "Pending" after '
             . $t['pending_days'] . ' days (counted from the displacement date).'], 'note');
         $this->add();

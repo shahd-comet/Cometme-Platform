@@ -18,7 +18,7 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
  */
 class DisplacedHouseholdAll implements FromCollection, WithHeadings, WithTitle, WithStyles
 {
-    private const COLUMN_COUNT = 30; // A..AD
+    private const COLUMN_COUNT = 31; // A..AE
 
     protected DisplacedHouseholdInsights $insights;
 
@@ -52,19 +52,20 @@ class DisplacedHouseholdAll implements FromCollection, WithHeadings, WithTitle, 
             'Time between displacement and reconnection (Days)',  // O
             'Time between displacement and reconnection (Period)',// P
             'Times Displaced',                                    // Q
-            'Open Issues',                                        // R
-            'Area',                                               // S
-            'System Retrieved',                                   // T
-            'Old Region',                                         // U
-            'New Region',                                         // V
-            'Old Sub Region',                                     // W
-            'New Sub Region',                                     // X
-            'Number of Male',                                     // Y
-            'Number of Female',                                   // Z
-            'Number of Adults',                                   // AA
-            'Number of Children',                                 // AB
-            'Phone Number',                                       // AC
-            'Notes',                                              // AD
+            'Displacement No.',                                   // R (1 = first, 2 = second ...)
+            'Open Issues',                                        // S
+            'Area',                                               // T
+            'System Retrieved',                                   // U
+            'Old Region',                                         // V
+            'New Region',                                         // W
+            'Old Sub Region',                                     // X
+            'New Sub Region',                                     // Y
+            'Number of Male',                                     // Z
+            'Number of Female',                                   // AA
+            'Number of Adults',                                   // AB
+            'Number of Children',                                 // AC
+            'Phone Number',                                       // AD
+            'Notes',                                              // AE
         ];
     }
 
@@ -93,6 +94,7 @@ class DisplacedHouseholdAll implements FromCollection, WithHeadings, WithTitle, 
                 $r->days_to_reconnect ?? $r->period,
                 $r->period,
                 $r->times_displaced,
+                $r->displacement_number,
                 $issues,
                 $r->area,
                 $r->system_retrieved,
@@ -112,7 +114,7 @@ class DisplacedHouseholdAll implements FromCollection, WithHeadings, WithTitle, 
 
     public function styles(Worksheet $sheet)
     {
-        $lastCol = Coordinate::stringFromColumnIndex(self::COLUMN_COUNT); // AC
+        $lastCol = Coordinate::stringFromColumnIndex(self::COLUMN_COUNT); // AE
         $last    = max(2, $sheet->getHighestRow());
         $full    = "A1:{$lastCol}{$last}";
 
@@ -132,13 +134,13 @@ class DisplacedHouseholdAll implements FromCollection, WithHeadings, WithTitle, 
         for ($i = 1; $i <= self::COLUMN_COUNT; $i++) {
             $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($i))->setAutoSize(false)->setWidth(18);
         }
-        foreach (['A' => 27, 'B' => 21, 'G' => 19, 'H' => 24, 'M' => 22, 'N' => 22, 'O' => 30, 'P' => 24, 'Q' => 12, 'R' => 48, 'AD' => 38] as $col => $w) {
+        foreach (['A' => 27, 'B' => 21, 'G' => 19, 'H' => 24, 'M' => 22, 'N' => 22, 'O' => 30, 'P' => 24, 'Q' => 12, 'R' => 12, 'S' => 48, 'AE' => 38] as $col => $w) {
             $sheet->getColumnDimension($col)->setWidth($w);
         }
 
         // Old-location columns in orange, new-location columns in green.
-        $old = ['C', 'E', 'I', 'K', 'U', 'W'];
-        $new = ['D', 'F', 'J', 'L', 'V', 'X'];
+        $old = ['C', 'E', 'I', 'K', 'V', 'X'];
+        $new = ['D', 'F', 'J', 'L', 'W', 'Y'];
         foreach ([['FFFFF1E6', 'FFF9DCC4', $old], ['FFE8F5E9', 'FFCDECCF', $new]] as [$body, $head, $cols]) {
             foreach ($cols as $col) {
                 $sheet->getStyle("{$col}2:{$col}{$last}")->getFill()->setFillType('solid')->getStartColor()->setARGB($body);
@@ -150,6 +152,9 @@ class DisplacedHouseholdAll implements FromCollection, WithHeadings, WithTitle, 
         $sheet->getStyle("A2:{$lastCol}{$last}")->getBorders()->getAllBorders()
             ->setBorderStyle('hair')->getColor()->setARGB('FFE4E4E7');
 
+        // "Times Displaced" and "Displacement No." are small numbers: centre them.
+        $sheet->getStyle("Q2:R{$last}")->getAlignment()->setHorizontal('center');
+
         // Highlight rows that have open issues (non-empty "Open Issues" cell).
         $flag = new Conditional();
         $flag->setConditionType(Conditional::CONDITION_CELLIS)
@@ -157,7 +162,7 @@ class DisplacedHouseholdAll implements FromCollection, WithHeadings, WithTitle, 
             ->addCondition('""');
         $flag->getStyle()->getFill()->setFillType('solid')->getEndColor()->setARGB('FFFDE2E1');
         $flag->getStyle()->getFont()->getColor()->setARGB('FFB42318');
-        $sheet->getStyle("R2:R{$last}")->setConditionalStyles([$flag]);
+        $sheet->getStyle("S2:S{$last}")->setConditionalStyles([$flag]);
 
         return [];
     }
