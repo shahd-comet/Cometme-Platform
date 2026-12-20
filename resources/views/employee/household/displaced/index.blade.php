@@ -243,6 +243,7 @@
                             <h6 class="mb-0">Needs attention</h6>
                             <small class="text-muted" id="dhThresholds"></small>
                         </div>
+                        <div id="dhIssueSummary" class="mb-1 small"></div>
                         <div id="dhIssues"></div>
                     </div>
                     <div class="col-lg-5">
@@ -380,7 +381,7 @@ $(function () {
     function renderKpis(d) {
         const k = d.kpis;
         const card = (icon, tone, label, value, sub, extra = '', attrs = '') => `
-            <div class="col-6 col-md-4 col-xl">
+            <div class="col-6 col-md-4 col-xl-3">
                 <div class="card dh-kpi dh-tone-${tone} h-100" ${attrs}>
                     <div class="card-body">
                         <div class="d-flex justify-content-between align-items-start">
@@ -401,6 +402,12 @@ $(function () {
         $('#dhKpis').html(
             card('bx-home-alt', 'primary', 'Displaced', num(k.total), `${num(k.households)} distinct households`) +
             card('bx-time-five', 'warning', 'Open cases', num(k.open), `Unknown or pending, ${overdue}`) +
+            card('bx-error-circle', 'danger', 'Households with issues', num(d.issue_summary.households),
+                `${d.issue_summary.households_pct}% of households<br>` +
+                `<strong>${num(d.issue_summary.households_action)}</strong> need action (not counting Info). ` +
+                `${num(d.issue_summary.records)} records`,
+                d.issue_summary.households > 0 ? '<div class="mt-2 small text-primary fw-semibold">Show the issues <i class="bx bx-right-arrow-alt"></i></div>' : '',
+                d.issue_summary.households > 0 ? 'data-goto="issues" role="button" style="cursor:pointer" title="Open the Work list"' : '') +
             card('bx-check-circle', 'success', 'Reconnected', num(k.reconnected), `${k.reconnect_rate}% of displaced`, bar) +
             card('bx-buildings', 'info', 'Moved to grid', num(k.grid), 'Connected to the grid in town') +
             card('bx-revision', 'danger', 'Displaced again', num(k.repeat), `${k.repeat_pct}% of households`) +
@@ -452,15 +459,18 @@ $(function () {
 
     function renderIssues(d) {
         $('#dhThresholds').text(`Unknown after ${d.thresholds.unknown_days} d, pending after ${d.thresholds.pending_days} d`);
-        const urgent = d.issue_counts.filter(i => i.severity === 'High' || i.severity === 'Medium')
-            .reduce((a, i) => a + i.count, 0);
-        $('#dhIssueBadge').text(urgent || '');
+        const sum = d.issue_summary;
+        $('#dhIssueBadge').text(sum.urgent || '');
+        $('#dhIssueSummary').html(
+            `<strong>${num(sum.records)}</strong> of ${num(d.kpis.total)} records have at least one issue (${sum.records_pct}%). ` +
+            `<strong>${num(sum.action)}</strong> need action <span class="text-muted">(not counting Info)</span>. ` +
+            `<span class="text-muted">A record with several problems is counted once.</span>`);
 
         const groups = {};
         d.issue_counts.forEach(i => (groups[i.sheet] = groups[i.sheet] || []).push(i));
 
         const html = Object.keys(groups).map(n => {
-            const total = groups[n].reduce((a, i) => a + i.count, 0);
+            const total = sum.by_group[n] || 0;
             return `
                 <div class="d-flex justify-content-between align-items-center mt-3 mb-1">
                     <span class="fw-semibold text-uppercase small text-muted">${esc(d.sheets[n].heading)}</span>
@@ -691,6 +701,9 @@ $(function () {
     }
 
     $('#dhClearIncomplete').on('click', function () { showIncomplete(''); });
+
+    // "Households with issues" card -> the Work list
+    $('#dhKpis').on('click', '[data-goto="issues"]', function () { openWorkList(''); });
 
     // "Incomplete records" card -> the households list with those records
     $('#dhKpis').on('click', '[data-goto="incomplete"]', function () { showIncomplete('1'); });

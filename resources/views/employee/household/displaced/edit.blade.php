@@ -9,6 +9,10 @@
 @php
     $dh = $displacedHousehold;
 
+    // Set by edit(): is this household sharing a main user's meter, and who shares this user's meter.
+    $isShared         = $isShared ?? false;
+    $sharedHouseholds = $sharedHouseholds ?? collect();
+
     // '0000-00-00' and empty values become ''
     $clean = fn ($d) => ($d && !str_starts_with((string) $d, '0000'))
         ? \Carbon\Carbon::parse($d)->format('Y-m-d') : '';
@@ -86,6 +90,44 @@
     </div>
 @endif
 
+{{-- Shared household: only shows who it shares with --}}
+@if($isShared)
+    <div class="alert alert-info">
+        <i class="bx bx-link me-1"></i>
+        This household is <strong>shared with {{ $mainName }}</strong>. The meter, energy system and reconnection date
+        belong to the main user and are copied here automatically.
+        <a href="{{ route('all-meter.edit', $mainMeter->id) }}" target="_blank" class="alert-link ms-1">Open the main user</a>
+    </div>
+@endif
+
+{{-- Main user: who shares this meter (can be several) --}}
+@if(!$isShared && $sharedHouseholds->isNotEmpty())
+    <div class="card mb-4" style="border-left:4px solid #03c3ec">
+        <div class="card-body">
+            <div class="dhx-section-title">
+                <span class="badge bg-label-info p-2"><i class="bx bx-group fs-5"></i></span>
+                <div>
+                    <h5 class="mb-0">Households sharing this meter ({{ $sharedHouseholds->count() }})</h5>
+                    <small class="text-muted">Their energy system and reconnection date follow this user.</small>
+                </div>
+            </div>
+            <ul class="list-group list-group-flush">
+                @foreach($sharedHouseholds as $sh)
+                    <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+                        <span>{{ $sh->english_name }}</span>
+                        @if($sh->displaced_id)
+                            <a href="{{ url('displaced-household/' . $sh->displaced_id . '/edit') }}" target="_blank"
+                               class="badge bg-label-danger">{{ $sh->displaced_status ?: 'Displaced' }}</a>
+                        @else
+                            <span class="badge bg-label-secondary">Not displaced</span>
+                        @endif
+                    </li>
+                @endforeach
+            </ul>
+        </div>
+    </div>
+@endif
+
 <form method="POST" action="{{ route('displaced-household.update', $dh->id) }}"
     enctype="multipart/form-data" class="dhx-form" id="dhEditForm">
     @csrf
@@ -153,14 +195,21 @@
                     <div class="mb-3">
                         <label>New energy system</label>
                         <input type="text" class="form-control dhx-readonly" id="displayNewEnergySystem"
-                            value="{{ $dh->NewEnergySystem->name ?? null }}" readonly>
+                            value="{{ $dh->NewEnergySystem->name ?? ($isShared ? $mainSystemName : null) }}" readonly>
                     </div>
 
-                    <div class="mb-0">
-                        <label>New meter number</label>
-                        <input type="text" class="form-control dhx-readonly" id="displayNewMeterNumber"
-                            value="{{ $dh->new_meter_number }}" readonly>
-                    </div>
+                    @unless($isShared)
+                        <div class="mb-0">
+                            <label>New meter number</label>
+                            <input type="text" class="form-control dhx-readonly" id="displayNewMeterNumber"
+                                value="{{ $dh->new_meter_number }}" readonly>
+                        </div>
+                    @else
+                        <div class="mb-0">
+                            <label>Shared with</label>
+                            <input type="text" class="form-control dhx-readonly" value="{{ $mainName }}" readonly>
+                        </div>
+                    @endunless
                 </div>
             </div>
         </div>
@@ -184,7 +233,7 @@
 
                 <div class="col-md-6 col-xl-3">
                     <label>Area</label>
-                    <select name="area" class="form-select @error('area') is-invalid @enderror" required>
+                    <select name="area" class="form-select @error('area') is-invalid @enderror">
                         <option value="" disabled {{ $area ? '' : 'selected' }}>Choose one...</option>
                         @foreach(['A', 'B', 'C'] as $a)
                             <option value="{{ $a }}" {{ $area === $a ? 'selected' : '' }}>Area {{ $a }}</option>
@@ -195,7 +244,7 @@
                 <div class="col-md-6 col-xl-3">
                     <label>Region</label>
                     <select class="selectpicker form-control @error('sub_region_id') is-invalid @enderror"
-                        data-live-search="true" name="sub_region_id" required>
+                        data-live-search="true" name="sub_region_id">
                         <option value="" disabled {{ $subRegionId ? '' : 'selected' }}>Choose one...</option>
                         @foreach($subRegions as $subRegion)
                             <option value="{{ $subRegion->id }}"
@@ -219,7 +268,8 @@
         </div>
     </div>
 
-    {{-- Energy Details (Reconnected only) --}}
+    {{-- Energy Details (Reconnected only). Not shown for shared households: they follow the main user. --}}
+    @unless($isShared)
     <div class="card mb-4" id="energyDetailsWrap" style="{{ $currentStatus === 4 ? '' : 'display:none' }}">
         <div class="card-body">
 
@@ -312,6 +362,7 @@
             </div>
         </div>
     </div>
+    @endunless
 
     {{-- Status and reconnection --}}
     <div class="card mb-4">
@@ -336,15 +387,16 @@
                     </select>
                 </div>
 
-                {{-- Only relevant when the status is Reconnected (id 4) --}}
+                {{-- Only relevant when the status is Reconnected (id 4). Shared households follow the main user. --}}
                 <div class="col-md-6" id="reconnectionDateWrap" style="{{ $currentStatus === 4 ? '' : 'display:none' }}">
                     <label>Reconnection date</label>
                     <input type="date" name="reconnection_date" id="reconnectionDate"
                         class="form-control @error('reconnection_date') is-invalid @enderror"
                         value="{{ $reconnectionDate }}"
                         min="{{ $displacementDate }}" max="{{ date('Y-m-d') }}"
-                        {{ $currentStatus === 4 ? 'required' : 'disabled' }}>
-                    <div class="form-text">Required when the status is Reconnected.</div>
+                        {{ $isShared ? 'readonly' : '' }}
+                        {{ $currentStatus === 4 ? ($isShared ? '' : 'required') : 'disabled' }}>
+                    <div class="form-text">{{ $isShared ? 'Follows the main user.' : 'Required when the status is Reconnected.' }}</div>
                     @error('reconnection_date')
                         <div class="invalid-feedback d-block">{{ $message }}</div>
                     @enderror
@@ -438,6 +490,8 @@
 <script>
     $(function () {
 
+        var isShared = @json($isShared);
+
         function toggleReconnection() {
             var reconnected = $('#dhStatus').val() == '4';
 
@@ -445,13 +499,14 @@
             $('#energyDetailsWrap').toggle(reconnected);
 
             $('#reconnectionDate')
-                .prop('required', reconnected)
+                .prop('required', reconnected && !isShared)
                 .prop('disabled', !reconnected);
 
             // Required for Reconnected (4) and Reconnection Pending - Needs New System (3); otherwise it can be cleared.
             var needsCommunity = ['3', '4'].indexOf(String($('#dhStatus').val())) !== -1;
             $('#newCommunity').prop('required', needsCommunity);
 
+            // These fields do not exist for shared households, so this does nothing for them.
             $('#meterId, #meterNumber, #meterEnergySystemId, #meterCaseId, #meterActive')
                 .prop('disabled', !reconnected);
 

@@ -6,10 +6,11 @@ use Illuminate\Http\Request;
 use App\Http\Controllers\Controller;
 use App\Providers\RouteServiceProvider;
 use App\Services\DisplacedHouseholdInsights;
+use App\Services\SharedMeterService;
 use Illuminate\Foundation\Auth\AuthenticatesUsers;
 use Auth;
-use DB; 
-use Route; 
+use DB;
+use Route;
 use App\Models\AllEnergyMeter;
 use App\Models\Donor;
 use App\Models\Community;
@@ -32,13 +33,14 @@ use Carbon\Carbon;
 use DataTables;
 use Excel;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
 
 
 class DisplacedHouseholdController extends Controller
 {
 
-    // This method for generating the action buttons
     private function generateActionButtons($row, bool $canEdit)
     {
         $details = "<a type='button' class='viewDisplacedHouseholdButton' data-id='" . $row->id . "'><i class='fa-solid fa-eye text-primary'></i></a>";
@@ -58,7 +60,18 @@ class DisplacedHouseholdController extends Controller
         return $details . ' ' . $update . ' ' . $delete . ' ' . $holder;
     }
 
-
+    /**
+     * Server-side list for the "Displaced families" tab.
+     *
+     * Why the old version was slow:
+     *  1. It looped over EVERY displaced household on EVERY request (a DataTables page change,
+     *     a search keystroke, a sort), loading relations, running 2 counts and saving rows.
+     *     That bookkeeping now runs from DisplacedSummaryController, at most every few minutes.
+     *  2. It joined a grouped copy of all_energy_meters and then did GROUP BY + COUNT(DISTINCT).
+     *     Every join here is one-to-one, so neither is needed. The energy holder id is a
+     *     subquery that MySQL only evaluates for the rows on the current page.
+     *  3. Sorting was always "latest id" and page length was unbounded.
+     */
     public function index(Request $request)
     {
         $user = Auth::guard('user')->user();
@@ -187,13 +200,13 @@ class DisplacedHouseholdController extends Controller
      * @return \Illuminate\Http\Response
      */
     public function store(Request $request)
-    {  
+    {
 
         // dd($request->households[0]);
 
         $oldCommunity = Community::findOrFail($request->old_community_id);
 
-        if($oldCommunity) { 
+        if($oldCommunity) {
 
             $oldCommunity->community_status_id = 5;
             $oldCommunity->save();
@@ -236,7 +249,7 @@ class DisplacedHouseholdController extends Controller
 
                     if($energyUser) {
 
-                        $displacedHousehold->old_meter_number = $energyUser->meter_number; 
+                        $displacedHousehold->old_meter_number = $energyUser->meter_number;
                         $displacedHousehold->old_energy_system_id = $energyUser->energy_system_id;
                         $displacedHousehold->new_energy_system_id = null;
                         $meterStatus = MeterCase::where('meter_case_name_english', "Displaced")->first();
@@ -255,7 +268,7 @@ class DisplacedHouseholdController extends Controller
                     if($sharedHousehold) {
 
                         $mainUser = AllEnergyMeter::findOrFail($sharedHousehold->energy_user_id);
-                        $displacedHousehold->old_meter_number = $mainUser->meter_number; 
+                        $displacedHousehold->old_meter_number = $mainUser->meter_number;
                         $displacedHousehold->old_energy_system_id = $mainUser->energy_system_id;
                     }
 
@@ -269,10 +282,10 @@ class DisplacedHouseholdController extends Controller
 
                         $household->community_id = $request->new_community_id;
 
-                        $household->save(); 
+                        $household->save();
 
 
-                        $allEnergyMeter = AllEnergyMeter::where("household_id", 
+                        $allEnergyMeter = AllEnergyMeter::where("household_id",
                             $household->id)
                             ->first();
                         if($allEnergyMeter) {
@@ -289,364 +302,208 @@ class DisplacedHouseholdController extends Controller
 
                             $allEnergyMeter->save();
 
-
-
-                            $allEnergyMeterDonors = AllEnergyMeterDonor::where("all_energy_meter_id", 
-
+                            $allEnergyMeterDonors = AllEnergyMeterDonor::where("all_energy_meter_id",
                                 $allEnergyMeter->id)
-
                                 ->get();
 
                             if($allEnergyMeterDonors) {
 
-
-
                                 foreach($allEnergyMeterDonors as $allEnergyMeterDonor) {
 
-
-
                                     $allEnergyMeterDonor->community_id = $request->new_community_id;
-
                                     $allEnergyMeterDonor->save();
-
                                 }
-
                             }
-
-
 
                             $userIncidents = FbsUserIncident::where("energy_user_id", $allEnergyMeter->id)->get();
 
                             if($userIncidents) {
 
-
-
                                 foreach($userIncidents as $userIncident) {
 
-
-
                                     $userIncident->community_id = $request->new_community_id;
-
                                     $userIncident->save();
-
                                 }
-
                             }
-
-                        } 
-
+                        }
                     }
 
                     $displacedHousehold->area = $request->area;
-
                     $displacedHousehold->sub_region_id = $request->sub_region_id;
-
                     $displacedHousehold->displacement_date = $request->displacement_date;
-
                     $displacedHousehold->system_retrieved = $request->system_retrieved;
-
                     $displacedHousehold->notes = $request->notes;
 
-                    if($request->displaced_household_status_id) 
+                    if($request->displaced_household_status_id)
 
                     $displacedHousehold->displaced_household_status_id = $request->displaced_household_status_id;
 
                     $displacedHousehold->save();
-
                 }
 
             } else {
 
-
-
                 for($i=0; $i < count($request->households); $i++) {
-
-
 
                     $householdStatus = HouseholdStatus::where('status', "Displaced")->first();
 
-
-
                     $displacedHousehold = new DisplacedHousehold();
-
                     $householdFamily = Household::findOrFail($request->households[$i]);
 
                     if($householdStatus) {
 
-                        
-
                         $householdFamily->household_status_id = $householdStatus->id;
-
                         $householdFamily->save();
-
                     }
-
                     $displacedHousehold->household_id = $request->households[$i];
 
                     $energyUser = AllEnergyMeter::where("is_archived", 0)
-
                         ->where("household_id", $request->households[$i])
-
                         ->first();
 
                     if($energyUser) {
 
-
-
-                        $displacedHousehold->old_meter_number = $energyUser->meter_number; 
-
+                        $displacedHousehold->old_meter_number = $energyUser->meter_number;
                         $displacedHousehold->old_energy_system_id = $energyUser->energy_system_id;
-
-
 
                         $meterStatus = MeterCase::where('meter_case_name_english', "Displaced")->first();
 
-
-
                         if($meterStatus) {
 
-
-
                             $energyUser->meter_case_id = $meterStatus->id;
-
                             $energyUser->save();
-
                         }
-
                     }
 
-
-
                     $sharedHousehold = HouseholdMeter::where("is_archived", 0)
-
                         ->where("household_id", $request->households[$i])
-
                         ->first();
 
                     if($sharedHousehold) {
 
-
-
                         $mainUser = AllEnergyMeter::findOrFail($sharedHousehold->energy_user_id);
-
-                        $displacedHousehold->old_meter_number = $mainUser->meter_number; 
-
+                        $displacedHousehold->old_meter_number = $mainUser->meter_number;
                         $displacedHousehold->old_energy_system_id = $mainUser->energy_system_id;
-
                     }
-
-
 
                     $displacedHousehold->old_community_id = $request->old_community_id;
 
                     if($request->new_community_id) {
 
-
-
                         $displacedHousehold->new_community_id = $request->new_community_id;
 
                         $household = Household::findOrFail($request->households[$i]);
-
                         $household->community_id = $request->new_community_id;
-
                         $household->save();
 
-
-
-                        $allEnergyMeter = AllEnergyMeter::where("household_id", 
-
+                        $allEnergyMeter = AllEnergyMeter::where("household_id",
                             $request->households[$i])
-
                             ->first();
 
                         if($allEnergyMeter) {
 
-
-
                             $allEnergyMeter->community_id = $request->new_community_id;
 
                             if($allEnergyMeter->energy_system_type != 2) {
-
-
 
                                 $energySystem = EnergySystem::where("community_id", $request->new_community_id)->first();
 
                                 if($energySystem) {
 
                                     $allEnergyMeter->energy_system_id = $energySystem->id;
-
                                 }
-
                             }
-
                             $allEnergyMeter->save();
 
-
-
-                            $allEnergyMeterDonors = AllEnergyMeterDonor::where("all_energy_meter_id", 
-
+                            $allEnergyMeterDonors = AllEnergyMeterDonor::where("all_energy_meter_id",
                                 $allEnergyMeter->id)
-
                                 ->get();
 
                             if($allEnergyMeterDonors) {
 
-
-
                                 foreach($allEnergyMeterDonors as $allEnergyMeterDonor) {
 
-
-
                                     $allEnergyMeterDonor->community_id = $request->new_community_id;
-
                                     $allEnergyMeterDonor->save();
-
                                 }
-
                             }
-
-
 
                             $userIncidents = FbsUserIncident::where("energy_user_id", $allEnergyMeter->id)->get();
 
                             if($userIncidents) {
 
-
-
                                 foreach($userIncidents as $userIncident) {
 
-
-
                                     $userIncident->community_id = $request->new_community_id;
-
                                     $userIncident->save();
-
                                 }
-
                             }
-
                         }
-
                     }
 
                     $displacedHousehold->area = $request->area;
-
                     $displacedHousehold->sub_region_id = $request->sub_region_id;
-
                     $displacedHousehold->displacement_date = $request->displacement_date;
-
                     $displacedHousehold->system_retrieved = $request->system_retrieved;
-
                     $displacedHousehold->notes = $request->notes;
 
-                    if($request->displaced_household_status_id) 
+                    if($request->displaced_household_status_id)
 
                     $displacedHousehold->displaced_household_status_id = $request->displaced_household_status_id;
 
                     $displacedHousehold->save();
-
                 }
-
             }
-
         }
 
-
-
         return redirect()->back()->with('message', 'New Displaced Households Inserted Successfully!');
-
     }
 
-
-
     /**
-
      * Show the specified resource from storage.
-
      *
-
      * @param  int $id
-
      * @return \Illuminate\Http\Response
-
      */
-
     public function show($id)
-
     {
-
         $sharedHouseholds = [];
-
         $displacedHousehold = DisplacedHousehold::findOrFail($id);
-
         $energyUser = AllEnergyMeter::where("household_id", $displacedHousehold->household_id)->first();
 
         if($energyUser) {
 
-
-
             $sharedHouseholds = DB::table("household_meters")
-
-            ->join("households", "household_meters.household_id", "households.id")
-
-            ->where("household_meters.energy_user_id", $energyUser->id)
-
-            ->select("households.english_name")
-
-            ->get();
-
+                ->join("households", "household_meters.household_id", "households.id")
+                ->where("household_meters.energy_user_id", $energyUser->id)
+                ->select("households.english_name")
+                ->get();
         }
 
-
-
-        return view('employee.household.displaced.show', compact('displacedHousehold', 
-
+        return view('employee.household.displaced.show', compact('displacedHousehold',
             'sharedHouseholds'));
-
     }
 
 
-
-
-
-     /**
-
+    /**
      * View Edit page.
-
      *
-
      * @param  int $id
-
      * @return \Illuminate\Http\Response
-
      */
-
     public function editPage($id)
-
     {
-
         $displacedHousehold = DisplacedHousehold::findOrFail($id);
 
-
-
         return response()->json($displacedHousehold);
+    }
 
-    } 
-
-
-
-    /** 
-
+    /**
      * View Edit page.
-
      *
-
      * @param  int $id
-
      * @return \Illuminate\Http\Response
-
      */
-
     public function edit(Request $request, $id)
     {
         $displacedHousehold = DisplacedHousehold::with(['Household', 'OldCommunity', 'NewCommunity', 'DisplacedHouseholdStatus'])
@@ -671,7 +528,7 @@ class DisplacedHouseholdController extends Controller
                 'm.meter_case_id', 'm.meter_active', 'm.updated_at',
                 'es.name as system_name', 'mc.meter_case_name_english as case_name'
             )
-            ->get(); 
+            ->get();
 
         $dates = DB::table('all_energy_meter_history_cases')
             ->whereIn('all_energy_meter', $meters->pluck('id'))
@@ -707,9 +564,46 @@ class DisplacedHouseholdController extends Controller
             ? DisplacedHouseholdInsights::ISSUES[$issueKey] + ['key' => $issueKey]
             : null;
 
-        $currentMeter = $meters->first(); 
+        $currentMeter = $meters->first();
 
         $householdStatuses = HouseholdStatus::where('is_archived', 0)->get();
+
+        // ---- shared / main information ------------------------------------------------------
+        $service   = app(SharedMeterService::class);
+        $mainMeter = $service->mainMeterFor($householdId);
+        $isShared  = (bool) $mainMeter;
+
+        $mainName         = null;
+        $mainSystemName   = null;
+        $sharedHouseholds = collect();
+
+        if ($isShared) {
+            $mainName = $mainMeter->household_id
+                ? Household::where('id', $mainMeter->household_id)->value('english_name')
+                : DB::table('public_structures')->where('id', $mainMeter->public_structure_id)->value('english_name');
+            $mainName = $mainName ?: 'the main user';
+            $mainSystemName = EnergySystem::where('id', $mainMeter->energy_system_id)->value('name');
+        } else {
+            // Households sharing this user's meter (can be several), with their displaced status.
+            $ownMeterIds = AllEnergyMeter::where('household_id', $householdId)
+                ->where('is_archived', 0)->pluck('id');
+
+            $sharedHouseholds = DB::table('household_meters as hm')
+                ->join('households as h', 'h.id', '=', 'hm.household_id')
+                ->whereIn('hm.energy_user_id', $ownMeterIds)
+                ->where('hm.is_archived', 0)
+                ->select(
+                    'h.id', 'h.english_name',
+                    DB::raw("(SELECT d.id FROM displaced_households d
+                              WHERE d.household_id = h.id AND d.is_archived = 0
+                              ORDER BY d.id DESC LIMIT 1) as displaced_id"),
+                    DB::raw("(SELECT st.name FROM displaced_households d
+                              JOIN displaced_household_statuses st ON st.id = d.displaced_household_status_id
+                              WHERE d.household_id = h.id AND d.is_archived = 0
+                              ORDER BY d.id DESC LIMIT 1) as displaced_status")
+                )
+                ->get();
+        }
 
         return view('employee.household.displaced.edit', [
             'displacedHousehold' => $displacedHousehold,
@@ -720,47 +614,73 @@ class DisplacedHouseholdController extends Controller
             'displacedStatuses'  => DisplacedHouseholdStatus::all(),
             'meterCases'         => MeterCase::orderBy('id')->get(),
             'meters'             => $meters,
-            'meter' => $currentMeter,
+            'meter'              => $currentMeter,
             'siblings'           => $siblings,
             'issue'              => $issue,
-            'householdStatuses'  => $householdStatuses
+            'householdStatuses'  => $householdStatuses,
+            'isShared'           => $isShared,
+            'mainMeter'          => $mainMeter,
+            'mainName'           => $mainName,
+            'mainSystemName'     => $mainSystemName,
+            'sharedHouseholds'   => $sharedHouseholds,
         ]);
     }
 
     public function update(Request $request, $id)
     {
         $displacedHousehold = DisplacedHousehold::findOrFail($id);
-        $statusId           = (int) $request->displaced_household_status_id;
-        $reconnected        = $statusId === DisplacedHouseholdInsights::STATUS_RECONNECTED;
+        $service     = app(SharedMeterService::class);
+        $householdId = $displacedHousehold->household_id;
+
+        $mainMeter = $service->mainMeterFor($householdId);
+        $isShared  = (bool) $mainMeter;
+
+        // Only the newest active record of a household drives its meter and community.
+        // Editing an older displacement must not move the household back.
+        $isCurrent = !DisplacedHousehold::where('household_id', $householdId)
+            ->where('is_archived', 0)->where('id', '>', $displacedHousehold->id)->exists();
+
+        // The main user's meter is edited from any of his displacement records (he may have been
+        // displaced twice). Shared households have no meter of their own: they follow the main user.
+        // $isCurrent only decides whether the household/meter community moves (see below).
+        $touchesMeter = !$isShared;
+
+        $statusId    = (int) $request->displaced_household_status_id;
+        $reconnected = $statusId === DisplacedHouseholdInsights::STATUS_RECONNECTED;
 
         // Reconnected, and "Reconnection Pending (Needs New System)": the new system is given once
         // they know where the family went, so the new community can't be empty for either.
-        $needsCommunity     = $reconnected || $statusId === DisplacedHouseholdInsights::STATUS_PENDING_NEW;
+        $needsCommunity = $reconnected || $statusId === DisplacedHouseholdInsights::STATUS_PENDING_NEW;
+        $needsOwnMeter  = $reconnected && $touchesMeter;
 
-        $reconnectionRule = ['nullable', 'date', 'before_or_equal:today', Rule::requiredIf($reconnected && !$request->filled('meter_id'))];
+        $reconnectionRule = [
+            'nullable', 'date', 'before_or_equal:today',
+            Rule::requiredIf($reconnected && !$isShared && !($touchesMeter && $request->filled('meter_id'))),
+        ];
         if ($request->filled('displacement_date')) {
             $reconnectionRule[] = 'after_or_equal:displacement_date';
+        }
+
+        // Unique meter number, but not for an empty / placeholder 0 (many meters can have 0).
+        $meterNumberRules = [Rule::requiredIf($needsOwnMeter), 'nullable', 'string', 'max:11'];
+        if ($request->filled('meter_number') && (string) $request->meter_number !== '0') {
+            // Two active meters must not share a number: the reports match records to meters by it.
+            $meterNumberRules[] = Rule::unique('all_energy_meters', 'meter_number')
+                ->ignore($request->meter_id)
+                ->where('is_archived', 0);
         }
 
         $request->validate([
             'displaced_household_status_id' => ['required', 'exists:displaced_household_statuses,id'],
             'new_community_id'              => ['nullable', 'exists:communities,id', Rule::requiredIf($needsCommunity)],
             'new_energy_system_id'          => ['nullable', 'exists:energy_systems,id'],
-            'new_meter_number'              => ['nullable', 'string', 'max:100'],
             'area'                          => ['nullable', 'in:A,B,C'],
             'sub_region_id'                 => ['nullable', 'exists:sub_regions,id'],
             'displacement_date'             => ['nullable', 'date', 'before_or_equal:today'],
             'reconnection_date'             => $reconnectionRule,
             'system_retrieved'              => ['nullable', 'in:Yes,No,Destroyed'],
-            'meter_id'                      => [Rule::requiredIf($reconnected), 'nullable', 'exists:all_energy_meters,id'],
-            'meter_number'                  => [
-                Rule::requiredIf($reconnected),
-                'nullable', 'string', 'max:11',
-                // Two active meters must not share a number: the reports match records to meters by it.
-                Rule::unique('all_energy_meters', 'meter_number')
-                    ->ignore($request->meter_id)
-                    ->where('is_archived', 0),
-            ],
+            'meter_id'                      => [Rule::requiredIf($needsOwnMeter), 'nullable', 'exists:all_energy_meters,id'],
+            'meter_number'                  => $meterNumberRules,
             'meter_case_id'                 => ['nullable', 'exists:meter_cases,id'],
             'meter_active'                  => ['nullable', 'in:Yes,No'],
             'meter_energy_system_id'        => ['nullable', 'exists:energy_systems,id'],
@@ -779,9 +699,12 @@ class DisplacedHouseholdController extends Controller
             'reconnection_date.required' => 'Enter the reconnection date when the status is Reconnected.',
         ]);
 
-        DB::transaction(function () use ($request, $displacedHousehold, $statusId, $reconnected) {
+        DB::transaction(function () use (
+            $request, $displacedHousehold, $statusId, $reconnected,
+            $isCurrent, $touchesMeter, $isShared, $mainMeter, $service, $householdId
+        ) {
 
-            $household      = Household::findOrFail($displacedHousehold->household_id);
+            $household      = Household::findOrFail($householdId);
             $newCommunityId = $request->new_community_id ?: null;
 
             // Read before the status is overwritten below.
@@ -790,6 +713,7 @@ class DisplacedHouseholdController extends Controller
 
             // All three records (displaced record, household, meters) use the same current community.
             $targetCommunityId = $newCommunityId ?: $displacedHousehold->old_community_id;
+            $hasDateColumn     = Schema::hasColumn('all_energy_meters', 'reconnection_date');
 
             // 1. Displaced household
             $displacedHousehold->area                          = $request->area ?: null;
@@ -800,49 +724,82 @@ class DisplacedHouseholdController extends Controller
             $displacedHousehold->displaced_household_status_id = $statusId;
             $displacedHousehold->new_community_id              = $newCommunityId;
 
-            // 2. Community synchronisation
-            $this->moveHousehold($displacedHousehold->household_id, $targetCommunityId);
-            $household->community_id = $targetCommunityId;
+            // 2. Household + meters follow the record, only when it is the current one
+            if ($isCurrent) {
+                $this->moveHousehold($householdId, $targetCommunityId);
+                $household->community_id = $targetCommunityId;
+            }
 
-            // 3. Meter record (Reconnected)
+            // 3. Meter / system
+            $meter = null;
+
             if ($reconnected) {
 
-                $meter = AllEnergyMeter::findOrFail($request->meter_id);
+                if ($touchesMeter) {
+                    // Main (own meter) user: edit the meter.
+                    $meter = AllEnergyMeter::findOrFail($request->meter_id);
 
-                $belongs = $meter->household_id == $displacedHousehold->household_id
-                    || HouseholdMeter::where('is_archived', 0)
-                        ->where('household_id', $displacedHousehold->household_id)
-                        ->where('energy_user_id', $meter->id)
-                        ->exists();
-
-                if (!$belongs) {
-                    throw ValidationException::withMessages([
-                        'meter_id' => 'This meter does not belong to the household.',
-                    ]);
-                }
-
-                $meter->meter_number  = $request->meter_number;
-                $meter->meter_case_id = $request->meter_case_id ?: null;
-                $meter->meter_active  = $request->meter_active ?: null;
-
-                if ((int) $request->meter_energy_system_id !== (int) $meter->energy_system_id) {
-                    if ($request->filled('meter_energy_system_id')) {
-                        $system = EnergySystem::findOrFail($request->meter_energy_system_id);
-                        $meter->energy_system_id      = $system->id;
-                        $meter->energy_system_type_id = $system->energy_system_type_id;
-                    } else {
-                        $meter->energy_system_id      = null;
-                        $meter->energy_system_type_id = null;
+                    if ((int) $meter->household_id !== (int) $householdId) {
+                        throw ValidationException::withMessages([
+                            'meter_id' => 'This meter does not belong to the household.',
+                        ]);
                     }
+
+                    $meter->meter_number  = $request->meter_number;
+                    $meter->meter_case_id = $request->meter_case_id ?: null;
+                    $meter->meter_active  = $request->meter_active ?: null;
+
+                    if ((int) $request->meter_energy_system_id !== (int) $meter->energy_system_id) {
+                        if ($request->filled('meter_energy_system_id')) {
+                            $system = EnergySystem::findOrFail($request->meter_energy_system_id);
+                            $meter->energy_system_id      = $system->id;
+                            $meter->energy_system_type_id = $system->energy_system_type_id;
+                        } else {
+                            $meter->energy_system_id      = null;
+                            $meter->energy_system_type_id = null;
+                        }
+                    }
+
+                    $date = $request->reconnection_date ?: $this->meterDate($meter);
+
+                    if ($isCurrent) {
+                        $meter->community_id = $targetCommunityId;
+                    }
+                    if ($hasDateColumn) {
+                        $meter->reconnection_date = $date;
+                    }
+                    $meter->save();
+
+                    // The displaced record mirrors the meter.
+                    $displacedHousehold->new_meter_number     = $meter->meter_number;
+                    $displacedHousehold->new_energy_system_id = $meter->energy_system_id;
+                    $displacedHousehold->reconnection_date    = $date;
+
+                } elseif ($isShared) {
+                    // Shared household: system and date come from the main user. No meter fields.
+                    $mainDisplaced = $service->currentDisplaced($mainMeter->household_id, $mainMeter->community_id);
+                    $date = ($mainDisplaced && $mainDisplaced->reconnection_date
+                                && !str_starts_with((string) $mainDisplaced->reconnection_date, '0000'))
+                        ? $mainDisplaced->reconnection_date
+                        : $this->meterDate($mainMeter);
+
+                    $displacedHousehold->new_energy_system_id = $mainMeter->energy_system_id;
+                    $displacedHousehold->reconnection_date    = $date;
+
+                    $own = AllEnergyMeter::where('household_id', $householdId)->where('is_archived', 0)->first();
+                    if ($own) {
+                        $own->energy_system_id      = $mainMeter->energy_system_id;
+                        $own->energy_system_type_id = $mainMeter->energy_system_type_id;
+                        if ($hasDateColumn) {
+                            $own->reconnection_date = $date;
+                        }
+                        $own->save();
+                    }
+
+                } else {
+                    // Older record of the household: the meter belongs to the newest one.
+                    $displacedHousehold->reconnection_date = $request->reconnection_date ?: null;
                 }
-
-                $meter->community_id = $targetCommunityId;
-                $meter->save();
-
-                // 4. The displaced record mirrors the meter.
-                $displacedHousehold->new_meter_number     = $meter->meter_number;
-                $displacedHousehold->new_energy_system_id = $meter->energy_system_id;
-                $displacedHousehold->reconnection_date    = $request->reconnection_date ?: $this->meterDate($meter);
 
             } elseif ($wasReconnected) {
                 // The record is leaving "Reconnected": the meter-based values no longer apply.
@@ -852,7 +809,7 @@ class DisplacedHouseholdController extends Controller
             }
             // Any other status that was already not Reconnected: leave those three fields as they are.
 
-            // 5. Household information
+            // 4. Household information
             $household->number_of_male     = $request->number_of_male;
             $household->number_of_female   = $request->number_of_female;
             $household->number_of_adults   = $request->number_of_adults;
@@ -865,8 +822,18 @@ class DisplacedHouseholdController extends Controller
             }
             $household->save();
 
-            // 6. Save the displaced household
+            // 5. Save the displaced household, then push the main user's values
+            //    to the households sharing the meter.
             $displacedHousehold->save();
+
+            if ($touchesMeter) {
+                $mainOwn = $meter ?: AllEnergyMeter::where('household_id', $householdId)
+                    ->where('is_archived', 0)->first();
+
+                if ($mainOwn) {
+                    $service->syncDisplaced($mainOwn, null, $displacedHousehold);
+                }
+            }
         });
 
         return redirect('/displaced-summary')->with('message', 'Displaced Household Updated Successfully!');
@@ -942,103 +909,60 @@ class DisplacedHouseholdController extends Controller
     {
         if (!$request->community_id) {
 
-
-
             $html = '<option value="">Choose One...</option>';
 
         } else {
 
-
-
             $html = '<option selected>Choose One...</option>';
 
             $systems = DB::table("all_energy_meters")
-
                 ->join("energy_systems", "all_energy_meters.energy_system_id", "energy_systems.id")
-
                 ->where("all_energy_meters.community_id", $request->community_id)
-
                 ->select("energy_systems.id", "energy_systems.name")
-
                 ->distinct()
-
                 ->get();
-
-  
 
             foreach ($systems as $system) {
 
                 $html .= '<option value="'.$system->id.'">'.$system->name.'</option>';
-
             }
-
         }
 
-
-
         return response()->json(['html' => $html]);
-
     }
 
 
-
     /**
-
      * Delete a resource from storage.
-
      *
-
      * @param  \Illuminate\Http\Request  $request
-
      * @return \Illuminate\Http\Response
-
      */
-
     public function deleteDisplacedHousehold(Request $request)
-
     {
-
         $id = $request->id;
-
-
 
         $displacedHousehold = DisplacedHousehold::find($id);
 
-
-
         if($displacedHousehold) {
 
-
-
             $displacedHousehold->is_archived = 1;
-
             $displacedHousehold->save();
 
-
-
             $response['success'] = 1;
-
-            $response['msg'] = 'Displaced Household Deleted successfully'; 
-
+            $response['msg'] = 'Displaced Household Deleted successfully';
         } else {
 
-
-
             $response['success'] = 0;
-
             $response['msg'] = 'Invalid ID.';
-
         }
 
-
-
-        return response()->json($response); 
-
+        return response()->json($response);
     }
 
 
     /**
-     * 
+     *
      * @return \Illuminate\Support\Collection
      */
     public function export(Request $request)
@@ -1052,4 +976,3 @@ class DisplacedHouseholdController extends Controller
         );
     }
 }
-

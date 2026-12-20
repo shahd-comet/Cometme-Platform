@@ -1,1371 +1,690 @@
 @php
-
     $pricingModal = true;
 
-    $isFbs = false;
+    $isFbs = isset($energyUser->energy_system_type_id) && $energyUser->energy_system_type_id == 2;
 
-    if (isset($energyUser->energy_system_type_id) && $energyUser->energy_system_type_id == 2) {
+    // Set by edit(): the current displaced record of this household, how many displacement records it has,
+    // and the main holder's meter when this row is shared.
+    $displaced      = $displacedHousehold ?? null;
+    $displacedCount = $displacedCount ?? 0;
+    $mainMeter      = $mainMeter ?? null;
+    $isShared       = (bool) $mainMeter;
 
-        $isFbs = true;
+    $clean = fn ($d) => ($d && !str_starts_with((string) $d, '0000')) ? \Carbon\Carbon::parse($d)->format('Y-m-d') : '';
+    $reconnectionDate = old('reconnection_date', $displaced ? $clean($displaced->reconnection_date) : '');
 
-    }
+    $holderName = $energyUser->Household->english_name ?? $energyUser->PublicStructure->english_name ?? '';
+    $mainName   = $isShared ? ($mainMeter->Household->english_name ?? $mainMeter->PublicStructure->english_name ?? 'the main user') : null;
 
+    $meterCaseName = $energyUser->MeterCase->meter_case_name_english ?? null;
 @endphp
-
-
 
 @extends('layouts/layoutMaster')
 
-
-
 @section('title', 'edit energy user')
-
-
 
 @include('layouts.all')
 
-
-
-<style>
-
-    label, input {
-
-
-
-        display: block;
-
-    }
-
-
-
-    label {
-
-
-
-        margin-top: 20px;
-
-    }
-
-
-
-</style>
-
-
-
 @section('content')
 
-<h4 class="py-3 breadcrumb-wrapper mb-4">
-
-    <span class="text-muted fw-light">Edit </span> 
-    @if($energyUser->Household)
-    {{$energyUser->Household->english_name}}
-    @else @if($energyUser->PublicStructure)
-    {{$energyUser->PublicStructure->english_name}}
-    @endif
-    @endif
-
-    <span class="text-muted fw-light">Information </span> 
-
-</h4>
-
- 
-
-@if(session('error'))
-
-    <div class="alert alert-danger">
-
-        {{ session('error') }}
-
-    </div>
-
-@endif
-
-
-
-<div class="card">
-
-    <div class="card-content collapse show">
-
-        <div class="card-body"> 
-
-            <form method="POST" action="{{route('all-meter.update', $energyUser->id)}}"
-
-             enctype="multipart/form-data" >
-
-                @csrf
-
-                @method('PATCH')
-
-                
-
-                <div class="row">
-
-                    <h5>General Details</h5>
-
-                </div>
-
-                
-
-                <div class="row">
-
-                    <div class="col-xl-6 col-lg-6 col-md-6">
-
-                        
-
-                        <fieldset class="form-group">
-
-                            <label class='col-md-12 control-label'>Community</label>
-
-                            <select id="selectedCommunityFbs" class="selectpicker form-control" name="community_id" data-live-search="true">
-
-                                <option value="{{$energyUser->Community->id}}" selected>{{$energyUser->Community->english_name}}</option>
-
-                                @foreach($communities as $community)
-
-                                <option value="{{$community->id}}">
-
-                                    {{$community->english_name}}
-
-                                </option>
-
-                                
-
-                                @endforeach
-
-                            </select>
-
-
-
-
-
-
-
-                        </fieldset>
-
-                    </div>
-
-                    <div class="col-xl-6 col-lg-6 col-md-6">
-
-                        
-
-                        <fieldset class="form-group">
-
-                            <label class='col-md-12 control-label'>Cycle Year</label>
-
-                            <select name="energy_system_cycle_id" data-live-search="true"
-
-                            class="selectpicker form-control" >
-
-                            @if($energyUser->energy_system_cycle_id)
-
-                                <option disabled selected>
-
-                                    {{$energyUser->EnergySystemCycle->name}}
-
-                                </option>
-
-                                @foreach($energyCycles as $energyCycle)
-
-                                <option value="{{$energyCycle->id}}">
-
-                                    {{$energyCycle->name}}
-
-                                </option>
-
-                                @endforeach
-
-                            @else
-
-                            <option disabled selected>Choose one...</option>
-
-                                @foreach($energyCycles as $energyCycle)
-
-                                <option value="{{$energyCycle->id}}">
-
-                                    {{$energyCycle->name}}
-
-                                </option>
-
-                                @endforeach
-
-                            @endif
-
-                            </select>
-
-                        </fieldset>
-
-                    </div>
-
-                </div>
-
-
-
-                <div class="row">
-
-                    <div class="col-xl-6 col-lg-6 col-md-6">
-
-                        <fieldset class="form-group">
-
-                            <label class='col-md-12 control-label'>Meter Number</label>
-
-                            <input type="text" class="form-control" name="meter_number"
-
-                                value="{{$energyUser->meter_number}}" id="updatedMeterNumber"
-
-                                maxlength="11" oninput="validateMeterNumber()"> 
-
-                                <small id="meterError" class="text-danger" style="display: none;">
-
-                                    Meter number must be 11 digits and not already exist.
-
-                                </small>
-
-                        </fieldset>
-
-                    </div> 
-
-                    <div class="col-xl-6 col-lg-6 col-md-6">
-
-                        <fieldset class="form-group">
-
-                            <label class='col-md-12 control-label'>Daily limit</label> 
-
-                            <input type="text" class="form-control" name="daily_limit"
-
-                                value="{{$energyUser->daily_limit}}"> 
-
-                        </fieldset> 
-
-                    </div>
-
-                </div>
-
-
-
-                <div class="row">
-
-                    <div class="col-xl-6 col-lg-6 col-md-6">
-
-                        <fieldset class="form-group">
-
-                            <label class='col-md-12 control-label'>Installation date</label>
-
-                            <input type="date" class="form-control" name="installation_date" 
-
-                            value="{{$energyUser->installation_date}}"> 
-
-                        </fieldset>
-
-                    </div>
-                    @if($household && $displacedHousehold)
-    <div class="col-xl-6 col-lg-6 col-md-6">
-        <fieldset class="form-group">
-            <label class="col-md-12 control-label">
-                Reconnection Date
-            </label>
-
-            <input type="date"
-                   name="reconnection_date"
-                   class="form-control"
-                   value="{{ old('reconnection_date', $energyUser->reconnection_date) }}">
-        </fieldset>
-    </div>
-@endif
-
-                    <div class="col-xl-6 col-lg-6 col-md-6">
-
-                        <fieldset class="form-group">
-
-                            <label class='col-md-12 control-label'>Meter Active</label> 
-
-                            <select name='meter_active'  data-live-search="true"
-
-                            class="selectpicker form-control">
-
-                                <option selected disabled>
-
-                                    {{$energyUser->meter_active}}
-
-                                </option>
-
-                                <option value="Yes">Yes</option>
-
-                                <option value="No">No</option>
-
-                            </select> 
-
-                        </fieldset> 
-
-                    </div>
-
-                </div>
-
-                <div class="row">
-
-                    <div class="col-xl-6 col-lg-6 col-md-6">
-
-                        <fieldset class="form-group">
-
-                            <label class='col-md-12 control-label' for="region_id">Meter Case</label>
-
-                            <select name='meter_case_id' data-live-search="true"
-
-                            class="selectpicker form-control">
-
-                                <option disabled selected>
-
-                                    {{$energyUser->MeterCase->meter_case_name_english}}
-
-                                </option>
-
-                                @foreach($meterCases as $meterCase)
-
-                                    <option value="{{$meterCase->id}}">
-
-                                        {{$meterCase->meter_case_name_english}}
-
-                                    </option>
-
-                                @endforeach
-
-                            </select> 
-
-                        </fieldset> 
-
-                    </div>
-
-                    <div class="col-xl-6 col-lg-6 col-md-6 text-info">
-
-                        <fieldset class="form-group">
-
-                            <label class='col-md-12 control-label'>Updated date (only for meter case)</label>
-
-                            <input type="date" class="form-control text-info" name="last_update_date" 
-
-                            > 
-
-                        </fieldset>
-
-                    </div> 
-
-                </div>
-
-
-
-                <div class="row">
-
-                    <div class="col-xl-6 col-lg-6 col-md-6">
-
-                        <fieldset class="form-group">
-
-                            <label class='col-md-12 control-label'>Energy System Type</label> 
-
-                            <select name='energy_system_type_id'  data-live-search="true"
-
-                            class="selectpicker form-control">
-
-                                <option selected disabled>
-
-                                    {{$energyUser->EnergySystem->EnergySystemType->name}}
-
-                                </option>
-
-                                @foreach($energySystemTypes as $energySystemType)
-
-                                    <option value="{{$energySystemType->id}}">{{$energySystemType->name}}</option>
-
-                                @endforeach
-
-                            </select> 
-
-                        </fieldset> 
-
-                    </div>
-
-                    <div class="col-xl-6 col-lg-6 col-md-6">
-
-                        <fieldset class="form-group">
-
-                            <label class='col-md-12 control-label'>Energy System</label> 
-
-                            <select name='energy_system_id'  data-live-search="true"
-
-                            class="selectpicker form-control">
-
-                                <option selected disabled>
-
-                                    {{$energyUser->EnergySystem->name}}
-
-                                </option>
-
-                                @foreach($energySystems as $energySystem)
-
-                                    <option value="{{$energySystem->id}}">{{$energySystem->name}}</option>
-
-                                @endforeach
-
-                            </select> 
-
-                        </fieldset> 
-
-                    </div>
-
-  
-
-                    <div class="col-xl-6 col-lg-6 col-md-6">
-
-                        <fieldset class="form-group">
-
-                            <label class='col-md-12 control-label'>Installation Type</label>
-
-                            <select name='installation_type_id'  data-live-search="true"
-
-                            class="selectpicker form-control">
-
-                                <option value="">
-
-                                    {{$energyUser->InstallationType->type}}
-
-                                </option>
-
-                                @foreach($installationTypes as $installationType)
-
-                                    <option value="{{$installationType->id}}">
-
-                                        {{$installationType->type}}
-
-                                    </option>
-
-                                @endforeach
-
-                            </select>
-
-
-
-                            @if($isFbs)
-
-                                <div class="row mt-2" name="sharedUsers" >
-
-                                    <div class="col-12">
-
-                                        <div class="card p-3 mb-3" style="background:#f8f9fa; border:1px solid #e0e0e0;">
-
-                                            <div class="form-check mb-2">
-
-                                                <input class="form-check-input" type="checkbox" value="1" id="isMeterSharedFbs" name="is_meter_shared" {{ old('is_meter_shared', isset($energyUser->is_meter_shared) ? $energyUser->is_meter_shared : 0) ? 'checked' : '' }}>
-
-                                                <span class="text-muted ms-2">this meter is shared with other households</span>
-
-                                            </div>
-
-                                            <div class="row align-items-end shared-meter-row-fbs" style="display:none;">
-
-                                                <div class="col-md-4 mb-2 mb-md-0">
-
-                                                    <label class="form-label">How many shared users?</label>
-
-                                                    <input type="number" id="sharedUsersCountFbs" min="1" class="form-control" placeholder="Enter number of shared households" >
-
-                                                </div>
-
-                                                <div class="col-md-8">
-
-                                                    <label class="form-label">Shared households</label>
-
-                                                    <div id="sharedUsersListFbs" class="mb-2">
-
-                                                        <!-- shared users as list items -->
-
-                                                    </div>
-
-
-
-                                                    <label class="form-label">Add a shared household</label>
-
-                                                    <select id="addSharedUserSelectFbs" class="selectpicker form-control" data-live-search="true">
-
-                                                        <option value="" selected disabled>Choose household to add...</option>
-
-                                                    </select>
-
-                                                    <small class="form-text text-muted">Select a household from the dropdown to append it to the list.</small>
-
-                                                </div>
-
-                                            </div>
-
-                                        </div>
-
-                                    </div>
-
-                                </div>
-
-                            @endif
-
-                        </fieldset> 
-
-                    </div>
-
-                    <div class="col-xl-6 col-lg-6 col-md-6 mb-1">
-                        <fieldset class="form-group">
-                            <label class="col-md-12 control-label">
-                                System (Old/New)
-                            </label>
-
-                            <select name="energy_system_status_id"
-                                class="selectpicker form-control"
-                                data-live-search="true">
-                        
-                            <option value="" disabled
-                                {{ old('energy_system_status_id', $energyUser->energy_system_status_id) ? '' : 'selected' }}>
-                                Choose one...
-                            </option>
-                        
-                            @foreach($energyStatuses as $energyStatus)
-                                <option value="{{ $energyStatus->id }}"
-                                    {{ (string) old('energy_system_status_id', $energyUser->energy_system_status_id) === (string) $energyStatus->id
-                                        ? 'selected'
-                                        : '' }}>
-                                    {{ $energyStatus->name }}
-                                </option>
-                            @endforeach
-                        
-                        </select>
-                        </fieldset>
-                    </div>
-
-                </div> 
-
-                <div class="row">
-
-                    <div class="col-xl-6 col-lg-6 col-md-6">
-
-                        <fieldset class="form-group">
-
-                            <label class='col-md-12 control-label'>Ground Connected</label> 
-
-                            <select name='ground_connected'  data-live-search="true"
-
-                            class="selectpicker form-control">
-
-                                <option selected disabled>
-
-                                    {{$energyUser->ground_connected}}
-
-                                </option>
-
-                                <option value="Yes">Yes</option>
-
-                                <option value="No">No</option>
-
-                            </select> 
-
-                        </fieldset> 
-
-                    </div>
-
-                </div> 
-
-                
-
-                <div class="row">
-
-                    <div class="col-xl-12 col-lg-12 col-md-12">
-
-                        <fieldset class="form-group">
-
-                            <label class='col-md-12 control-label'>Notes</label> 
-
-                            <textarea class="form-control" name="notes" style="resize: none;">
-
-                                {{$energyUser->notes}}
-
-                            </textarea>
-
-                        </fieldset> 
-
-                    </div>
-
-                </div> 
-
-                <hr>
-
-
-
-                <div class="row">
-
-                    <h5>CI & PH</h5>
-
-                </div>
-
-
-
-                <div class="row">
-
-                    <div class="col-xl-6 col-lg-6 col-md-6">
-
-                        <fieldset class="form-group">
-
-                            <label class='col-md-12 control-label'>CI</label> 
-
-                            <select name='electricity_collection_box_id' data-live-search="true"
-
-                            class="selectpicker form-control">
-
-                                @if($allEnergyMeterPhase)
-
-                                <option selected disabled>
-
-                                    {{$allEnergyMeterPhase->ElectricityCollectionBox->name}}
-
-                                </option>
-
-                                @foreach($electricityCollectionBoxes as $electricityCollectionBox)
-
-                                    <option value="{{$electricityCollectionBox->id}}">{{$electricityCollectionBox->name}}</option>
-
-                                @endforeach
-
-                                @else
-
-                                
-
-                                <option selected disabled>Choose one...</option>
-
-                                @foreach($electricityCollectionBoxes as $electricityCollectionBox)
-
-                                    <option value="{{$electricityCollectionBox->id}}">{{$electricityCollectionBox->name}}</option>
-
-                                @endforeach
-
-                                @endif
-
-                            </select> 
-
-                        </fieldset> 
-
-                    </div>
-
-                    <div class="col-xl-6 col-lg-6 col-md-6">
-
-                        <fieldset class="form-group">
-
-                            <label class='col-md-12 control-label'>PH (L)</label> 
-
-                            <select name='electricity_phase_id' data-live-search="true"
-
-                            class="selectpicker form-control">
-
-                                @if($allEnergyMeterPhase)
-
-                                <option selected disabled>
-
-                                    {{$allEnergyMeterPhase->ElectricityPhase->name}}
-
-                                </option>
-
-                                @foreach($electricityPhases as $electricityPhasE)
-
-                                    <option value="{{$electricityPhasE->id}}">{{$electricityPhasE->name}}</option>
-
-                                @endforeach
-
-                                @else
-
-                                
-
-                                <option selected disabled>Choose one...</option>
-
-                                @foreach($electricityPhases as $electricityPhasE)
-
-                                    <option value="{{$electricityPhasE->id}}">{{$electricityPhasE->name}}</option>
-
-                                @endforeach
-
-                                @endif
-
-                            </select> 
-
-                        </fieldset> 
-
-                    </div>
-
-                </div> 
-
-                
-
-                <hr>
-                <div class="row">
-                    <h5>Old Donors</h5>
-                </div>
-                @if(count($energyDonors) > 0)
-
-                    <table id="energyDonorsTable" class="table table-striped data-table-energy-donors my-2">
-                        
-                        <tbody>
-                            @foreach($energyDonors as $energyDonor)
-                            <tr id="energyDonorRow">
-                                <td class="text-center">
-                                    {{$energyDonor->Donor->donor_name}}
-                                </td>
-                                <td class="text-center">
-                                    <a class="btn deleteEnergyDonor" id="deleteEnergyDonor" data-id="{{$energyDonor->id}}">
-                                        <i class="fa fa-trash text-danger"></i>
-                                    </a>
-                                </td>
-                            </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-
-                    <div class="row">
-                        <div class="col-xl-4 col-lg-4 col-md-4">
-                            <fieldset class="form-group">
-                                <label class='col-md-12 control-label'>Add more donors</label>
-                                <select class="selectpicker form-control" 
-                                    multiple data-live-search="true" name="donors[]">
-                                    <option selected disabled>Choose one...</option>
-                                    @foreach($moreDonors as $moreDonor)
-                                        <option value="{{$moreDonor->id}}">
-                                            {{$moreDonor->donor_name}}
-                                        </option>
-                                    @endforeach
-                                </select>
-                            </fieldset>
-                        </div>
-                    </div>
-                @else 
-                    <div class="row">
-                        <div class="col-xl-4 col-lg-4 col-md-4">
-                            <fieldset class="form-group">
-                                <label class='col-md-12 control-label'>Add Donors</label>
-                                <select class="selectpicker form-control" 
-                                    multiple data-live-search="true" name="new_donors[]">
-                                    <option selected disabled>Choose one...</option>
-                                    @foreach($donors as $donor)
-                                        <option value="{{$donor->id}}">{{$donor->donor_name}}</option>
-                                    @endforeach
-                                </select>
-                            </fieldset>
-                        </div>
-                    </div>
+<style>
+    .emx-form label { display: block; margin-top: 0; margin-bottom: .35rem; font-weight: 500; }
+    .emx-form .form-text { font-size: .78rem; }
+    .emx-title { display: flex; align-items: center; gap: .6rem; margin-bottom: 1rem; }
+    .emx-readonly { background: rgba(133,146,163,.12); }
+    .emx-actions { position: sticky; bottom: 0; z-index: 5; }
+    .emx-disp { border-left: 4px solid #ff3e1d; }
+    .emx-shared { border-left: 4px solid #03c3ec; }
+</style>
+
+{{-- Header --}}
+<div class="d-flex flex-wrap justify-content-between align-items-center py-3 mb-2">
+    <div>
+        <small class="text-muted">Energy holders / Edit</small>
+        <h4 class="mb-1 mt-1">
+            {{ $holderName }}
+            @if($meterCaseName)
+                <span class="badge bg-label-primary ms-2 align-middle fs-6">{{ $meterCaseName }}</span>
+            @endif
+            @if($isShared)
+                <span class="badge bg-label-info ms-1 align-middle fs-6">Shared with {{ $mainName }}</span>
+            @else
+                <span class="badge bg-label-success ms-1 align-middle fs-6">Main holder</span>
+            @endif
+            @if($energyUser->Household)
+                @if($displaced)
+                    <span class="badge bg-label-danger ms-1 align-middle fs-6">Displaced</span>
+                @else
+                    <span class="badge bg-label-secondary ms-1 align-middle fs-6">Not displaced</span>
                 @endif
-
-
-                <hr>
-                <div class="row">
-                    <h5>New Donors</h5>
-                </div>
-                @if(count($energyNewDonors) > 0)
-
-                    <table id="energyNewDonorsTable" class="table table-striped data-table-energy-donors my-2">
-                        
-                        <tbody>
-                            @foreach($energyNewDonors as $energyNewDonor)
-                            <tr id="energyDonorRow">
-                                <td class="text-center">
-                                    {{$energyNewDonor->Donor->donor_name}}
-                                </td>
-                                <td class="text-center">
-                                    <a class="btn deleteEnergyNewDonor" id="deleteEnergyNewDonor" data-id="{{$energyNewDonor->id}}">
-                                        <i class="fa fa-trash text-danger"></i>
-                                    </a>
-                                </td>
-                            </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-
-                    <div class="row">
-                        <div class="col-xl-4 col-lg-4 col-md-4">
-                            <fieldset class="form-group">
-                                <label class='col-md-12 control-label'>Add more donors</label>
-                                <select class="selectpicker form-control" 
-                                    multiple data-live-search="true" name="ndonors[]">
-                                    <option selected disabled>Choose one...</option>
-                                    @foreach($moreNewDonors as $moreNewDonor)
-                                        <option value="{{$moreNewDonor->id}}">
-                                            {{$moreNewDonor->donor_name}}
-                                        </option>
-                                    @endforeach
-                                </select>
-                            </fieldset>
-                        </div>
-                    </div>
-                @else 
-                    <div class="row">
-                        <div class="col-xl-4 col-lg-4 col-md-4">
-                            <fieldset class="form-group">
-                                <label class='col-md-12 control-label'>Add Donors</label>
-                                <select class="selectpicker form-control" 
-                                    multiple data-live-search="true" name="new_ndonors[]">
-                                    <option selected disabled>Choose one...</option>
-                                    @foreach($donors as $donor)
-                                        <option value="{{$donor->id}}">{{$donor->donor_name}}</option>
-                                    @endforeach
-                                </select>
-                            </fieldset>
-                        </div>
-                    </div>
-                @endif
-
-
-
-                <div class="row" style="margin-top:20px">
-
-                    <div class="col-xl-4 col-lg-4 col-md-4">
-
-                        <button type="submit" class="btn btn-primary">
-
-                            Save changes
-
-                        </button>
-
-                    </div>
-
-                    <div  class="col-xl-4 col-lg-4 col-md-4">
-                           @if($energyUser->Household)
-                                <button type="button" class="btn btn-info" id="editHousehold"
-                                data-id="{{$energyUser->Household->id}}">
-                            Go to Edit Household Details!
-                            @else @if($energyUser->PublicStructure)
-                                <button type="button" class="btn btn-info" id="editPublic"
-                                data-id="{{$energyUser->PublicStructure->id}}">
-                            Go to Edit Public Details!
-                            @endif
-                            @endif
-                            
-                        </button>
-                    </div>
-
-                </div>
- 
-            </form>
-
-        </div>
-
+            @endif
+        </h4>
     </div>
-
+    <div class="d-flex gap-2">
+        @if($energyUser->Household)
+            <button type="button" class="btn btn-outline-secondary" id="editHousehold" data-id="{{ $energyUser->Household->id }}">
+                <i class="bx bx-user me-1"></i> Household details
+            </button>
+        @elseif($energyUser->PublicStructure)
+            <button type="button" class="btn btn-outline-secondary" id="editPublic" data-id="{{ $energyUser->PublicStructure->id }}">
+                <i class="bx bx-building me-1"></i> Public structure details
+            </button>
+        @endif
+        <a href="{{ url('all-meter') }}" class="btn btn-outline-secondary"><i class="bx bx-arrow-back me-1"></i> Back to list</a>
+    </div>
 </div>
 
+@if(session('error'))
+    <div class="alert alert-danger">{{ session('error') }}</div>
+@endif
+@if($errors->any())
+    <div class="alert alert-danger">
+        <strong>Please fix the following:</strong>
+        <ul class="mb-0 mt-1">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
+    </div>
+@endif
 
+@if($isShared)
+    <div class="alert alert-info">
+        <i class="bx bx-link me-1"></i>
+        This household <strong>shares the system with {{ $mainName }}</strong>. Meter number and energy system are the main user's
+        and are changed there; they are copied here automatically.
+        <a href="{{ route('all-meter.edit', $mainMeter->id) }}" target="_blank" class="alert-link ms-1">Open the main user</a>
+    </div>
+@endif
+
+{{-- Displaced or not (households only) --}}
+@if($energyUser->Household)
+    @if($displaced)
+        <div class="alert alert-warning">
+            <i class="bx bx-error-circle me-1"></i>
+            This household is <strong>displaced</strong>
+            @if($displaced->DisplacedHouseholdStatus) ({{ $displaced->DisplacedHouseholdStatus->name }}) @endif.
+            <ul class="mb-1 mt-1">
+                <li>From <strong>{{ $displaced->OldCommunity->english_name ?? '-' }}</strong>
+                    to <strong>{{ $displaced->NewCommunity->english_name ?? 'not moved yet' }}</strong></li>
+                <li>Displacement date: <strong>{{ $clean($displaced->displacement_date) ?: '-' }}</strong>
+                    | Reconnection date: <strong>{{ $clean($displaced->reconnection_date) ?: '-' }}</strong></li>
+                @if($displacedCount > 1)
+                    <li>Displaced <strong>{{ $displacedCount }} times</strong>. This is the current (latest) record.</li>
+                @endif
+            </ul>
+            @if($isShared)
+                The energy system and the reconnection date follow the main user.
+            @else
+                The meter number, energy system, community and reconnection date you save here are also saved on the displaced record,
+                and the energy system and reconnection date are copied to the households sharing this meter.
+            @endif
+            <a href="{{ url('displaced-household/' . $displaced->id . '/edit') }}" target="_blank" class="alert-link ms-1">Open the displaced record</a>
+        </div>
+    @else
+        <div class="alert alert-secondary py-2">
+            <i class="bx bx-check-circle me-1"></i> This household is <strong>not displaced</strong>.
+            @if($displacedCount > 0)
+                It has {{ $displacedCount }} displacement record(s) that don't match its current community.
+            @endif
+        </div>
+    @endif
+@endif
+
+<form method="POST" action="{{ route('all-meter.update', $energyUser->id) }}" enctype="multipart/form-data" class="emx-form">
+    @csrf
+    @method('PATCH')
+
+    <div class="row g-4 mb-4">
+
+        {{-- Meter --}}
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="emx-title">
+                        <span class="badge bg-label-primary p-2"><i class="bx bx-plug fs-5"></i></span>
+                        <h5 class="mb-0">Meter</h5>
+                    </div>
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label>Meter number</label>
+                            <input type="text" class="form-control {{ $isShared ? 'emx-readonly' : '' }}" name="meter_number"
+                                value="{{ $energyUser->meter_number }}" id="updatedMeterNumber" maxlength="11"
+                                oninput="validateMeterNumber()" {{ $isShared ? 'readonly' : '' }}>
+                            <small id="meterError" class="text-danger" style="display: none;"></small>
+                            @if($isShared)
+                                <div class="form-text">Shared users have no meter number of their own (code {{ $energyUser->fake_meter_number }}).</div>
+                            @endif
+                        </div>
+                        <div class="col-md-6">
+                            <label>Daily limit</label>
+                            <input type="text" class="form-control" name="daily_limit" value="{{ $energyUser->daily_limit }}">
+                        </div>
+
+                        <div class="col-md-6">
+                            <label>Meter case</label>
+                            <select name="meter_case_id" id="meterCaseSelect" data-live-search="true" class="selectpicker form-control">
+                                @foreach($meterCases as $meterCase)
+                                    <option value="{{ $meterCase->id }}" {{ (int) $energyUser->meter_case_id === (int) $meterCase->id ? 'selected' : '' }}>
+                                        {{ $meterCase->meter_case_name_english }}
+                                    </option>
+                                @endforeach
+                            </select>
+                            <div class="form-text" id="usedHint" style="display:none">
+                                @if($displaced)
+                                    Case <strong>Used</strong> reconnects the displaced household to Comet-ME.
+                                @endif
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label>Meter active</label>
+                            <select name="meter_active" class="form-select">
+                                <option value="" {{ $energyUser->meter_active ? '' : 'selected' }}>Not set</option>
+                                <option value="Yes" {{ $energyUser->meter_active === 'Yes' ? 'selected' : '' }}>Yes</option>
+                                <option value="No" {{ $energyUser->meter_active === 'No' ? 'selected' : '' }}>No</option>
+                            </select>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="text-info">Updated date (for the meter case)</label>
+                            <input type="date" class="form-control" name="last_update_date">
+                            <div class="form-text">Only fill it when you change the meter case.</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label>Ground connected</label>
+                            <select name="ground_connected" class="form-select">
+                                <option value="" {{ $energyUser->ground_connected ? '' : 'selected' }}>Not set</option>
+                                <option value="Yes" {{ $energyUser->ground_connected === 'Yes' ? 'selected' : '' }}>Yes</option>
+                                <option value="No" {{ $energyUser->ground_connected === 'No' ? 'selected' : '' }}>No</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {{-- Energy system --}}
+        <div class="col-lg-6">
+            <div class="card h-100 {{ $isShared ? 'emx-shared' : '' }}">
+                <div class="card-body">
+                    <div class="emx-title">
+                        <span class="badge bg-label-warning p-2"><i class="bx bx-bulb fs-5"></i></span>
+                        <h5 class="mb-0">Energy system</h5>
+                    </div>
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label>Energy system type</label>
+                            <select name="energy_system_type_id" data-live-search="true" class="selectpicker form-control" {{ $isShared ? 'disabled' : '' }}>
+                                @foreach($energySystemTypes as $type)
+                                    <option value="{{ $type->id }}" {{ (int) $energyUser->energy_system_type_id === (int) $type->id ? 'selected' : '' }}>
+                                        {{ $type->name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label>Energy system</label>
+                            <select name="energy_system_id" data-live-search="true" class="selectpicker form-control" {{ $isShared ? 'disabled' : '' }}>
+                                @foreach($energySystems as $system)
+                                    <option value="{{ $system->id }}" {{ (int) $energyUser->energy_system_id === (int) $system->id ? 'selected' : '' }}>
+                                        {{ $system->name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                            @if($isShared)
+                                <div class="form-text">Same as {{ $mainName }}.</div>
+                            @endif
+                        </div>
+
+                        <div class="col-md-6">
+                            <label>Installation type</label>
+                            <select name="installation_type_id" data-live-search="true" class="selectpicker form-control">
+                                @foreach($installationTypes as $installationType)
+                                    <option value="{{ $installationType->id }}" {{ (int) $energyUser->installation_type_id === (int) $installationType->id ? 'selected' : '' }}>
+                                        {{ $installationType->type }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label>System (Old/New)</label>
+                            <select name="energy_system_status_id" class="selectpicker form-control" data-live-search="true">
+                                <option value="" {{ old('energy_system_status_id', $energyUser->energy_system_status_id) ? '' : 'selected' }}>Not set</option>
+                                @foreach($energyStatuses as $energyStatus)
+                                    <option value="{{ $energyStatus->id }}"
+                                        {{ (string) old('energy_system_status_id', $energyUser->energy_system_status_id) === (string) $energyStatus->id ? 'selected' : '' }}>
+                                        {{ $energyStatus->name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div class="col-md-12">
+                            <label>Cycle year</label>
+                            <select name="energy_system_cycle_id" data-live-search="true" class="selectpicker form-control">
+                                <option value="" {{ $energyUser->energy_system_cycle_id ? '' : 'selected' }}>Not set</option>
+                                @foreach($energyCycles as $energyCycle)
+                                    <option value="{{ $energyCycle->id }}" {{ (int) $energyUser->energy_system_cycle_id === (int) $energyCycle->id ? 'selected' : '' }}>
+                                        {{ $energyCycle->name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- Location and dates --}}
+    <div class="card mb-4 {{ $displaced ? 'emx-disp' : '' }}">
+        <div class="card-body">
+            <div class="emx-title">
+                <span class="badge bg-label-success p-2"><i class="bx bx-map-pin fs-5"></i></span>
+                <h5 class="mb-0">Location and dates</h5>
+            </div>
+
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label>Community</label>
+                    <select id="selectedCommunityFbs" class="selectpicker form-control" name="community_id" data-live-search="true">
+                        @foreach($communities as $community)
+                            <option value="{{ $community->id }}" {{ (int) $energyUser->community_id === (int) $community->id ? 'selected' : '' }}>
+                                {{ $community->english_name }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label>Installation date</label>
+                    <input type="date" class="form-control" name="installation_date" value="{{ $energyUser->installation_date }}">
+                </div>
+
+                {{-- Only for displaced households. Saved on displaced_households. Shared households follow the main user. --}}
+                @if($displaced)
+                    <div class="col-md-4">
+                        <label>Reconnection date</label>
+                        <input type="date" class="form-control {{ $isShared ? 'emx-readonly' : '' }}" name="reconnection_date" id="reconnectionDate" value="{{ $reconnectionDate }}"
+                            max="{{ date('Y-m-d') }}" {{ $isShared ? 'readonly' : '' }}>
+                        <div class="form-text">
+                            @if($isShared)
+                                Follows the main user.
+                            @else
+                                Saved on the displaced record and copied to the households sharing this meter.
+                            @endif
+                        </div>
+                    </div>
+                @endif
+            </div>
+        </div>
+    </div>
+
+    {{-- Shared households (FBS main holders only) --}}
+    @if($isFbs && !$isShared)
+        <div class="card mb-4 emx-shared">
+            <div class="card-body">
+                <div class="emx-title">
+                    <span class="badge bg-label-info p-2"><i class="bx bx-group fs-5"></i></span>
+                    <h5 class="mb-0">Shared households</h5>
+                </div>
+
+                <input type="hidden" id="selectedEnergyUserFbs" value="{{ $energyUser->id }}">
+
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" value="1" id="isMeterSharedFbs" name="is_meter_shared"
+                        {{ old('is_meter_shared', $energyUser->is_meter_shared ?? 0) ? 'checked' : '' }}>
+                    <label class="form-check-label" for="isMeterSharedFbs">This meter is shared with other households</label>
+                </div>
+
+                <div class="row align-items-end shared-meter-row-fbs" style="display:none;">
+                    <div class="col-md-4 mb-2 mb-md-0">
+                        <label>Number of shared households</label>
+                        <input type="number" id="sharedUsersCountFbs" min="1" class="form-control" placeholder="Count">
+                    </div>
+                    <div class="col-md-8">
+                        <label>Shared households</label>
+                        <div id="sharedUsersListFbs" class="mb-2"></div>
+
+                        <label>Add a shared household</label>
+                        <select id="addSharedUserSelectFbs" class="selectpicker form-control" data-live-search="true">
+                            <option value="" selected disabled>Choose household to add...</option>
+                        </select>
+                        <div class="form-text">They get this meter's energy system. Saved in household_meters.</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    {{-- CI & PH --}}
+    <div class="card mb-4">
+        <div class="card-body">
+            <div class="emx-title">
+                <span class="badge bg-label-secondary p-2"><i class="bx bx-chip fs-5"></i></span>
+                <h5 class="mb-0">CI &amp; PH</h5>
+            </div>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label>CI</label>
+                    <select name="electricity_collection_box_id" data-live-search="true" class="selectpicker form-control">
+                        <option value="">Not set</option>
+                        @foreach($electricityCollectionBoxes as $box)
+                            <option value="{{ $box->id }}"
+                                {{ $allEnergyMeterPhase && (int) $allEnergyMeterPhase->electricity_collection_box_id === (int) $box->id ? 'selected' : '' }}>
+                                {{ $box->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <label>PH (L)</label>
+                    <select name="electricity_phase_id" data-live-search="true" class="selectpicker form-control">
+                        <option value="">Not set</option>
+                        @foreach($electricityPhases as $phase)
+                            <option value="{{ $phase->id }}"
+                                {{ $allEnergyMeterPhase && (int) $allEnergyMeterPhase->electricity_phase_id === (int) $phase->id ? 'selected' : '' }}>
+                                {{ $phase->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- Donors --}}
+    <div class="row g-4 mb-4">
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="emx-title">
+                        <span class="badge bg-label-primary p-2"><i class="bx bx-donate-heart fs-5"></i></span>
+                        <h5 class="mb-0">Old donors</h5>
+                    </div>
+
+                    @if(count($energyDonors) > 0)
+                        <table id="energyDonorsTable" class="table table-sm table-striped">
+                            <tbody>
+                                @foreach($energyDonors as $energyDonor)
+                                    <tr>
+                                        <td>{{ $energyDonor->Donor->donor_name }}</td>
+                                        <td class="text-end">
+                                            <a class="btn btn-sm deleteEnergyDonor" data-id="{{ $energyDonor->id }}"><i class="fa fa-trash text-danger"></i></a>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    @endif
+
+                    <label>{{ count($energyDonors) > 0 ? 'Add more donors' : 'Add donors' }}</label>
+                    <select class="selectpicker form-control" multiple data-live-search="true"
+                        name="{{ count($energyDonors) > 0 ? 'donors[]' : 'new_donors[]' }}">
+                        @foreach((count($energyDonors) > 0 ? $moreDonors : $donors) as $donor)
+                            <option value="{{ $donor->id }}">{{ $donor->donor_name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="emx-title">
+                        <span class="badge bg-label-success p-2"><i class="bx bx-donate-heart fs-5"></i></span>
+                        <h5 class="mb-0">New donors</h5>
+                    </div>
+
+                    @if(count($energyNewDonors) > 0)
+                        <table id="energyNewDonorsTable" class="table table-sm table-striped">
+                            <tbody>
+                                @foreach($energyNewDonors as $energyNewDonor)
+                                    <tr>
+                                        <td>{{ $energyNewDonor->Donor->donor_name }}</td>
+                                        <td class="text-end">
+                                            <a class="btn btn-sm deleteEnergyNewDonor" data-id="{{ $energyNewDonor->id }}"><i class="fa fa-trash text-danger"></i></a>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    @endif
+
+                    <label>{{ count($energyNewDonors) > 0 ? 'Add more donors' : 'Add donors' }}</label>
+                    <select class="selectpicker form-control" multiple data-live-search="true"
+                        name="{{ count($energyNewDonors) > 0 ? 'ndonors[]' : 'new_ndonors[]' }}">
+                        @foreach((count($energyNewDonors) > 0 ? $moreNewDonors : $donors) as $donor)
+                            <option value="{{ $donor->id }}">{{ $donor->donor_name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- Notes --}}
+    <div class="card mb-4">
+        <div class="card-body">
+            <label>Notes</label>
+            <textarea class="form-control" name="notes" rows="3" style="resize: vertical">{{ trim((string) $energyUser->notes) }}</textarea>
+        </div>
+    </div>
+
+    {{-- Actions --}}
+    <div class="card emx-actions">
+        <div class="card-body py-3 d-flex justify-content-end gap-2">
+            <a href="{{ url('all-meter') }}" class="btn btn-outline-secondary">Cancel</a>
+            <button type="submit" class="btn btn-primary" id="emxSave"><i class="bx bx-save me-1"></i> Save changes</button>
+        </div>
+    </div>
+</form>
 
 <script type="text/javascript">
 
+    var hasDisplaced = @json((bool) $displaced);
 
-    // View record edit
+    // Open the household / public structure edit page
     $('#editHousehold, #editPublic').on('click', function () {
-
         var id = $(this).data('id');
-
-        var url;
-
-        if ($(this).attr('id') === 'editHousehold') {
-
-            url = '/household/' + id + '/edit';
-
-        } else if ($(this).attr('id') === 'editPublic') {
-
-            url = '/public-structure/' + id + '/edit';
-        }
-
+        var url = $(this).attr('id') === 'editHousehold' ? '/household/' + id + '/edit' : '/public-structure/' + id + '/edit';
         window.open(url, "_blank");
-    }); 
+    });
 
-
-    // check the critera for the meter number
-
+    // Meter number: 11 digits (only checked when something is typed)
     function validateMeterNumber() {
-
-
-
         var meterNumber = document.getElementById("updatedMeterNumber").value;
-
         var errorElement = document.getElementById("meterError");
 
+        if (meterNumber.length === 0) { errorElement.style.display = 'none'; return; }
 
-
-        // Check if the meter number has exactly 11 digits
-
-        if (meterNumber.length > 11) {
-
-
-
+        if (meterNumber.length !== 11) {
             errorElement.style.display = 'block';
-
-            errorElement.innerText = 'Meter number cannot exceed 11 digits.';
-
-        } else if (meterNumber.length < 11) {
-
-
-
-            errorElement.style.display = 'block';
-
-            errorElement.innerText = 'Meter number cannot be less than 11 digits.';
-
+            errorElement.innerText = 'Meter number must be 11 digits.';
         } else {
-
-
-
             errorElement.style.display = 'none';
-
         }
-
     }
-
-
 
     $(function () {
 
-        // delete energy donor
+        // Case "Used" reconnects a displaced household: suggest today as the reconnection date
+        function usedCase() {
+            var isUsed = $('#meterCaseSelect option:selected').text().trim().toLowerCase() === 'used';
+            $('#usedHint').toggle(isUsed && hasDisplaced);
 
-        $('#energyDonorsTable').on('click', '.deleteEnergyDonor',function() {
+            if (isUsed && hasDisplaced && !$('#reconnectionDate').val() && !$('#reconnectionDate').prop('readonly')) {
+                var t = new Date();
+                $('#reconnectionDate').val(t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'));
+            }
+        }
+        $('#meterCaseSelect').on('changed.bs.select change', usedCase);
 
-            var id = $(this).data('id');
+        // Delete donors
+        function deleteDonor(selector, routeUrl) {
+            $(selector).on('click', '.' + (selector === '#energyDonorsTable' ? 'deleteEnergyDonor' : 'deleteEnergyNewDonor'), function () {
+                var id = $(this).data('id');
+                var $ele = $(this).closest('tr');
 
-            var $ele = $(this).parent().parent();
-
-
-
-            Swal.fire({
-
-                icon: 'warning',
-
-                title: 'Are you sure you want to delete this donor?',
-
-                showDenyButton: true,
-
-                confirmButtonText: 'Confirm'
-
-            }).then((result) => {
-
-                if(result.isConfirmed) {
-
-                    $.ajax({
-
-                        url: "{{ route('deleteEnergyDonor') }}",
-
-                        type: 'get',
-
-                        data: {id: id},
-
-                        success: function(response) {
-
-                            if(response.success == 1) {
-
-                                Swal.fire({
-
-                                    icon: 'success',
-
-                                    title: response.msg,
-
-                                    showDenyButton: false,
-
-                                    showCancelButton: false,
-
-                                    confirmButtonText: 'Okay!'
-
-                                }).then((result) => {
-
-                                    $ele.fadeOut(1000, function () {
-
-                                        $ele.remove();
-
-                                    });
-
-                                });
-
-                            } 
-
-                        }
-
-                    });
-
-                } else if (result.isDenied) {
-
-                    Swal.fire('Changes are not saved', '', 'info')
-
-                }
-
-            });
-
-        });
-
-    });
-
-
-    // delete energy donor
-    $('#energyNewDonorsTable').on('click', '.deleteEnergyNewDonor',function() {
-        var id = $(this).data('id');
-        var $ele = $(this).parent().parent();
-
-        Swal.fire({
-            icon: 'warning',
-            title: 'Are you sure you want to delete this donor?',
-            showDenyButton: true,
-            confirmButtonText: 'Confirm'
-        }).then((result) => {
-            if(result.isConfirmed) {
-                $.ajax({
-                    url: "{{ route('deleteEnergyNewDonor') }}",
-                    type: 'get',
-                    data: {id: id},
-                    success: function(response) {
-                        if(response.success == 1) {
-                            Swal.fire({
-                                icon: 'success',
-                                title: response.msg,
-                                showDenyButton: false,
-                                showCancelButton: false,
-                                confirmButtonText: 'Okay!'
-                            }).then((result) => {
-                                $ele.fadeOut(1000, function () {
-                                    $ele.remove();
-                                });
-                            });
-                        } 
+                Swal.fire({
+                    icon: 'warning', title: 'Are you sure you want to delete this donor?',
+                    showDenyButton: true, confirmButtonText: 'Confirm'
+                }).then((result) => {
+                    if (result.isConfirmed) {
+                        $.ajax({
+                            url: routeUrl, type: 'get', data: {id: id},
+                            success: function (response) {
+                                if (response.success == 1) {
+                                    Swal.fire({icon: 'success', title: response.msg, confirmButtonText: 'Okay!'})
+                                        .then(() => { $ele.fadeOut(600, function () { $ele.remove(); }); });
+                                }
+                            }
+                        });
                     }
                 });
-            } else if (result.isDenied) {
-                Swal.fire('Changes are not saved', '', 'info')
-            }
-        });
+            });
+        }
+        deleteDonor('#energyDonorsTable', "{{ route('deleteEnergyDonor') }}");
+        deleteDonor('#energyNewDonorsTable', "{{ route('deleteEnergyNewDonor') }}");
+
+        // Avoid double submits
+        $('.emx-form').on('submit', function () { $('#emxSave').prop('disabled', true).text('Saving...'); });
     });
-    
 </script>
-
-
 
 <script src="/js/energy-request.js"></script>
 
-
-
 <script>
 
-    // Shared-users list UI for FBS
-
-    (function(){
+    // Shared-users list UI (FBS main holders)
+    (function () {
 
         var initialShared = @json($sharedHouseholdIds ?? []);
-
         var initialSharedMap = @json($sharedHouseholdMap ?? []);
 
-
-
         function updateSharedCount() {
-
-            var cnt = $('#sharedUsersListFbs').find('.shared-user-item').length;
-
-            $('#sharedUsersCountFbs').val(cnt);
-
+            $('#sharedUsersCountFbs').val($('#sharedUsersListFbs').find('.shared-user-item').length);
         }
 
-
-
         function addSharedListItem(id, name, original) {
-
             if (!id) return;
-
             if ($('#sharedUsersListFbs').find('.shared-user-item[data-id="' + id + '"]').length) return;
 
-            var $item = $('<div class="shared-user-item d-flex align-items-start mb-2" data-id="'+id+'"></div>');
-
+            var $item = $('<div class="shared-user-item d-flex align-items-start mb-2" data-id="' + id + '"></div>');
             var $left = $('<div class="flex-grow-1"></div>');
-
-            var $name = $('<div class="fw-semibold">' + (name || id) + '</div>');
-
-            // info area to display meter/request/main-holder text
-
             var $info = $('<div class="shared-user-info small text-muted mt-1"></div>');
+            $left.append($('<div class="fw-semibold"></div>').text(name || id)).append($info);
 
-            $left.append($name).append($info);
-
-
-
-            var $controls = $('<div class="ms-2 text-nowrap"></div>');
-
-            var $remove = $('<button type="button" class="btn btn-sm btn-outline-danger remove-shared-item" title="Remove"><i class="fa fa-times"></i></button>');
-
-            $controls.append($remove);
-
-
-
-            // mark original ones so removals create remove_shared_fbs[] on submit
+            var $controls = $('<div class="ms-2 text-nowrap"></div>')
+                .append('<button type="button" class="btn btn-sm btn-outline-danger remove-shared-item" title="Remove"><i class="fa fa-times"></i></button>');
 
             if (original) $item.attr('data-original', '1');
 
-
-
-            // hidden input to submit current shared list
-
-            var $hidden = $('<input type="hidden" name="shared_users_fbs[]" value="'+id+'">');
-
-            $item.append($left).append($controls).append($hidden);
-
-
+            $item.append($left).append($controls)
+                .append('<input type="hidden" name="shared_users_fbs[]" value="' + id + '">');
 
             $('#sharedUsersListFbs').append($item);
-
             if (typeof $('.selectpicker').selectpicker === 'function') $('.selectpicker').selectpicker('refresh');
-
             updateSharedCount();
 
-
-
-            // fetch and render household info only for newly added items (not originals)
-
+            // Show what is known about a household that was just added
             if (!original) {
-
                 $.ajax({
-
                     url: '/energy_user/get_by_household/' + id,
-
                     method: 'GET',
-
-                    success: function(data) {
-
-                        var text = '';
-
+                    success: function (data) {
+                        var text;
                         if (!data) {
-
                             text = 'No details available';
-
                         } else if (data.meter_number && data.meter_number !== '' && data.meter_number !== 'No') {
-
                             text = '<span class="text-danger">Household has a meter: <strong>' + data.meter_number + '</strong></span>';
-
                         } else if (data.main_holder) {
-
                             text = '<span class="text-warning">Previously shared with <strong>' + data.main_holder + '</strong></span>';
-
                         } else if (data.is_requested) {
-
-                            var referredBy = data.referred_by ? data.referred_by : 'Unknown';
-
-                            text = '<span class="text-info">Requested (referred by <strong>' + referredBy + '</strong>)</span>';
-
+                            text = '<span class="text-info">Requested (referred by <strong>' + (data.referred_by || 'Unknown') + '</strong>)</span>';
                         } else {
-
-                            var display = (data.meter_number && data.meter_number !== '') ? data.meter_number : 'None';
-
-                            text = '<span class="text-primary">Shared household meter: <strong>' + display + '</strong></span>';
-
+                            text = '<span class="text-primary">Shared household meter: <strong>' + ((data.meter_number && data.meter_number !== '') ? data.meter_number : 'None') + '</strong></span>';
                         }
-
                         $info.html(text);
-
                     },
-
-                    error: function() {
-
-                        $info.html('<span class="text-danger">Could not fetch household info.</span>');
-
-                    }
-
+                    error: function () { $info.html('<span class="text-danger">Could not fetch household info.</span>'); }
                 });
-
             }
-
         }
-
-
 
         function removeSharedListItem(id, $element) {
-
             if ($element && $element.length) {
-
-                var wasOriginal = $element.attr('data-original') === '1';
-
-                if (wasOriginal) {
-
-                    // create an input to tell server to remove this household link
-
-                    var $rm = $('<input type="hidden" name="remove_shared_fbs[]" value="'+id+'">');
-
-                    $('#sharedUsersListFbs').append($rm);
-
+                if ($element.attr('data-original') === '1') {
+                    $('#sharedUsersListFbs').append('<input type="hidden" name="remove_shared_fbs[]" value="' + id + '">');
                 }
-
                 $element.remove();
-
                 updateSharedCount();
-
             }
-
         }
-
-
-
-        // initialize existing shared items
 
         if (initialShared && initialShared.length > 0) {
-
             $('#isMeterSharedFbs').prop('checked', true);
-
             $('.shared-meter-row-fbs').show();
-
-            for (var i=0;i<initialShared.length;i++) {
-
-                var hid = initialShared[i];
-
-                var label = initialSharedMap[hid] || hid;
-
-                addSharedListItem(hid, label, true);
-
+            for (var i = 0; i < initialShared.length; i++) {
+                addSharedListItem(initialShared[i], initialSharedMap[initialShared[i]] || initialShared[i], true);
             }
-
         }
 
-
-
-        // wire remove handler
-
-        $(document).on('click', '.remove-shared-item', function(e){
-
+        $(document).on('click', '.remove-shared-item', function () {
             var $parent = $(this).closest('.shared-user-item');
-
-            var id = $parent.data('id');
-
-            removeSharedListItem(id, $parent);
-
+            removeSharedListItem($parent.data('id'), $parent);
         });
-
-
-
-        // populate add-select when community changes or on load
 
         function refreshAddSelect() {
-
             var communityId = $('#selectedCommunityFbs').val();
-
             var mainId = $('#selectedEnergyUserFbs').val();
 
-            fetchHouseholdsIfNeededFbs(communityId, function(optionsHtml){
+            if (typeof fetchHouseholdsIfNeededFbs !== 'function') return;
 
+            fetchHouseholdsIfNeededFbs(communityId, function (optionsHtml) {
                 if (!optionsHtml) return;
-
                 var $tmp = $('<select></select>').html(optionsHtml);
-
                 var $add = $('#addSharedUserSelectFbs');
+                $add.empty().append('<option value="" selected disabled>Choose household to add...</option>');
 
-                $add.empty();
-
-                $add.append('<option value="" selected disabled>Choose household to add...</option>');
-
-                $tmp.find('option').each(function(){
-
+                $tmp.find('option').each(function () {
                     var v = $(this).attr('value');
-
-                    var t = $(this).text();
-
-                    if (!v) return;
-
-                    if (String(v) === String(mainId)) return;
-
-                    // skip already in list
-
-                    if ($('#sharedUsersListFbs').find('.shared-user-item[data-id="'+v+'"]').length) return;
-
-                    $add.append('<option value="'+v+'">'+t+'</option>');
-
+                    if (!v || String(v) === String(mainId)) return;
+                    if ($('#sharedUsersListFbs').find('.shared-user-item[data-id="' + v + '"]').length) return;
+                    $add.append('<option value="' + v + '">' + $(this).text() + '</option>');
                 });
-
                 if (typeof $add.selectpicker === 'function') $add.selectpicker('refresh');
-
             });
-
         }
 
+        $('#selectedCommunityFbs').on('change', refreshAddSelect);
 
-
-        $('#selectedCommunityFbs').on('change', function(){
-
-            refreshAddSelect();
-
-        });
-
-
-
-        // when an item is chosen from add-select, append to list
-
-        $(document).on('change', '#addSharedUserSelectFbs', function(){
-
+        $(document).on('change', '#addSharedUserSelectFbs', function () {
             var v = $(this).val();
-
-            var txt = $('#addSharedUserSelectFbs option:selected').text();
-
             if (!v) return;
-
-            addSharedListItem(v, txt, false);
-
-            // remove option from add-select
-
-            $(this).find('option[value="'+v+'"]').remove();
-
+            addSharedListItem(v, $('#addSharedUserSelectFbs option:selected').text(), false);
+            $(this).find('option[value="' + v + '"]').remove();
             if (typeof $(this).selectpicker === 'function') $(this).selectpicker('refresh');
-
         });
 
-
-
-        // if decreased, remove extras from end; if increased, just update value 
-
-        $(document).on('input', '#sharedUsersCountFbs', function(){
-
+        // Lowering the count removes households from the end of the list
+        $(document).on('input', '#sharedUsersCountFbs', function () {
             var desired = parseInt($(this).val() || 0);
-
             if (!desired || desired < 0) return;
-
-            var current = $('#sharedUsersListFbs').find('.shared-user-item').length;
-
-            if (desired < current) {
-
-                var toRemove = current - desired;
-
-                var $items = $('#sharedUsersListFbs').find('.shared-user-item');
-
-                for (var i=0;i<toRemove;i++) {
-
-                    var $el = $($items[$items.length - 1 - i]);
-
-                    var id = $el.data('id');
-
-                    removeSharedListItem(id, $el);
-
-                }
-
+            var $items = $('#sharedUsersListFbs').find('.shared-user-item');
+            for (var i = 0; i < $items.length - desired; i++) {
+                var $el = $($items[$items.length - 1 - i]);
+                removeSharedListItem($el.data('id'), $el);
             }
-
             updateSharedCount();
-
         });
 
-
-
-        $(function(){
-
+        $(function () {
             refreshAddSelect();
-
-            $('#isMeterSharedFbs').on('change', function(){
-
-                if ($(this).is(':checked')) {
-
-                    $('.shared-meter-row-fbs').show();
-
-                } else {
-
-                    $('.shared-meter-row-fbs').hide();
-
-                }
-
+            $('#isMeterSharedFbs').on('change', function () {
+                $('.shared-meter-row-fbs').toggle($(this).is(':checked'));
             });
-
         });
-
     })();
 
 </script>
-
-
 
 @endsection
