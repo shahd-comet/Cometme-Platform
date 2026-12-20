@@ -1134,6 +1134,12 @@ $(document).ready(function() {
         });
     }
 
+    // Opened from the list page's Edit icon: ?edit={historyId}
+    const editParam = new URLSearchParams(window.location.search).get('edit');
+    if (editParam && /^\d+$/.test(editParam)) {
+        loadEditHistoryModal(editParam);
+    }
+
     function populateEditForm(history) {
         clearEditForm();
         
