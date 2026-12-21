@@ -60,6 +60,7 @@ class EmployeeActivityServiceProvider extends ServiceProvider
     {
         // Whatever is still collected when the request ends is written, not lost.
         $this->app->terminating(function () {
+            \App\Support\AgricultureComponentChanges::flush();
             ActivityBatch::flush();
         });
 

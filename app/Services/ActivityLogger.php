@@ -53,6 +53,14 @@ class ActivityLogger
                 }
             }
 
+            // A farmer's own components: one line per save on the farmer, not one per component.
+            if ($model instanceof \App\Models\AgricultureSystemComponentHolder && $model->agriculture_holder_id) {
+                [$user, $source] = $this->context();
+                \App\Support\AgricultureComponentChanges::add($model, $old, $new, $user, $source);
+
+                return;
+            }
+
             $this->write($model, $action, $old, $new);
         });
     }
