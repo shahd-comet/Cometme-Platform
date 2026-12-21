@@ -342,26 +342,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const editBtn = e.target.closest('.js-edit-history-btn');
         if (editBtn) {
             e.preventDefault();
-            const editUrl = editBtn.getAttribute('data-edit-url');
-
-            if (typeof Swal !== 'undefined') {
-                Swal.fire({
-                    title: 'Edit this history record?',
-                    icon: 'question',
-                    showCancelButton: true,
-                    confirmButtonText: 'Yes, edit',
-                    cancelButtonText: 'Cancel'
-                }).then(function (result) {
-                    if (result.isConfirmed) {
-                        redirectToEdit(editUrl);
-                    }
-                });
-            } else {
-                if (confirm('Edit this history record?')) {
-                    redirectToEdit(editUrl);
-                }
-            }
-
+            redirectToEdit(editBtn.getAttribute('data-edit-url'));
             return;
         }
 
