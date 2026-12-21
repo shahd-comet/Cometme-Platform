@@ -85,13 +85,19 @@ class ActivityCatalog
             }
         }
 
-        foreach (config('employee_activities.name_parents', []) as $field => [$table, $column]) {
+        foreach (config('employee_activities.name_parents', []) as $field => $parent) {
             if (empty($attributes[$field]) || !is_scalar($attributes[$field])) {
                 continue;
             }
+            // [table, column] or, through one more record, [table, link_column, [table, column]].
+            [$table, $column] = $parent;
+            $next = $parent[2] ?? null;
             try {
-                $name = DB::connection($model->getConnectionName())
-                    ->table($table)->where('id', $attributes[$field])->value($column);
+                $db = DB::connection($model->getConnectionName());
+                $name = $db->table($table)->where('id', $attributes[$field])->value($column);
+                if ($next && $name !== null) {
+                    $name = $db->table($next[0])->where('id', $name)->value($next[1]);
+                }
             } catch (Throwable $e) {
                 $name = null;
             }
