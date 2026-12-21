@@ -734,21 +734,11 @@ public function getHouseholdsByCommunity($communityId)
                 $householdStatusText = $householdStatus ? $householdStatus->status : null;
             }
 
-            $currentMeter = AllEnergyMeter::where(
-                    'meter_number',
-                    $validatedData['current_meter_number']
-                )
-                ->where('is_archived', 0)
-                ->orderByDesc('id')
-                ->first();
+            // An old, archived, replaced or unknown number is still accepted, as history only.
+            [$currentMeter, $meterIsActive] = $this->resolveMeterForHistory(
+                $validatedData['current_meter_number']
+            );
 
-if (!$currentMeter) {
-    return redirect()->back()
-        ->withInput()
-        ->withErrors([
-            'current_meter_number' => 'The selected meter was not found in all energy meters.',
-        ]);
-}
             // Prepare data for the new history record
 $historyData = [
     'date' => $validatedData['date'],
@@ -762,11 +752,9 @@ $historyData = [
     'household_id' => null,
     'publicstructure_id' => null,
 
-    // This is the actual ID from all_energy_meters.
-    'all_energy_meter_id' => $currentMeter->id,
-
-    // Only set this if the current meter is linked to a main meter.
-    'main_energy_meter_id' => $currentMeter->id,
+    // The all_energy_meters row, or null when the number is not in the system.
+    'all_energy_meter_id' => $currentMeter?->id,
+    'main_energy_meter_id' => $currentMeter?->id,
 ];
 
             // Set household or public structure based on holder type
@@ -787,24 +775,7 @@ $historyData = [
                 if (isset($validatedData['community_id'])) {
                     $historyData['new_community_id'] = $validatedData['community_id']; // From community dropdown
                 }
-                
-                // Create new energy meter record in all_energy_meters table with the new meter number
-                $currentMeter = AllEnergyMeter::where(
-                    'meter_number',
-                    $validatedData['current_meter_number']
-                )
-                    ->where('is_archived', 0)
-                    ->orderByDesc('id')
-                    ->first();
 
-                if (!$currentMeter) {
-                    return redirect()->back()
-                        ->withInput()
-                        ->withErrors([
-                            'current_meter_number' => 'The selected meter was not found.',
-                        ]);
-                }
-                
             } elseif (stripos($statusName, 'used by other') !== false) {
                 $newHouseholdId =
                     $validatedData['new_user_household_id'];
@@ -872,9 +843,11 @@ $historyData = [
                     }
 
                     // Create/update shared energy meter record in all_energy_meters table
-                    $this->createSharedEnergyMeter($validatedData, $sharedUserEntity);
+                    if ($meterIsActive) {
+                        $this->createSharedEnergyMeter($validatedData, $sharedUserEntity);
+                    }
                 }
-                
+
             } elseif (stripos($statusName, 'relocated') !== false) {
                 $newCommunityIdForMeter =
                     $validatedData['relocated_community_id'];
@@ -895,7 +868,7 @@ $historyData = [
             // Create the new history record
             $newHistory = MeterHistories::create($historyData);
             if (
-                $currentMeter &&
+                $meterIsActive &&
                 stripos($statusName, 'replaced') !== false
             ) {
                 $replacementUpdated = $this->createReplacedEnergyMeter(
@@ -913,7 +886,7 @@ $historyData = [
                 }
             }
             if (
-                $currentMeter &&
+                $meterIsActive &&
                 $newHouseholdId &&
                 $newCommunityId &&
                 stripos($statusName, 'used by other') !== false
@@ -924,7 +897,7 @@ $historyData = [
                     $newCommunityId
                 );
             }
-            if ($currentMeter && $newCommunityIdForMeter) {
+            if ($meterIsActive && $newCommunityIdForMeter) {
                 $currentMeter->community_id = $newCommunityIdForMeter;
                 $currentMeter->save();
             }
@@ -940,8 +913,11 @@ $historyData = [
                 'timestamp' => now()
             ]);
 
+            $successMessage = 'New meter history record created successfully';
+            $successMessage .= $this->historyOnlyNote($validatedData['current_meter_number'], $currentMeter, $meterIsActive);
+
             return redirect()->route('meter-history.new')
-                ->with('success', 'New meter history record created successfully');
+                ->with('success', $successMessage);
 
         } catch (\Illuminate\Validation\ValidationException $e) {
             \Log::error("Validation failed for meter history creation", [
@@ -977,6 +953,71 @@ $historyData = [
         }
     }
 
+
+/**
+ * Find the all_energy_meters row a history record for $meterNumber belongs to.
+ *
+ * Returns [meter, isActive]. isActive is true only when $meterNumber is a
+ * current (non-archived) meter: only then may the record change the meter
+ * (replace, transfer, relocate, share). Otherwise the record is history
+ * only, linked to an archived meter with this number, or to the meter this
+ * number was later replaced by (following "Replaced" records), so events
+ * can still be recorded late.
+ */
+private function resolveMeterForHistory(string $meterNumber): array
+{
+    $active = AllEnergyMeter::where('meter_number', $meterNumber)
+        ->where('is_archived', 0)
+        ->orderByDesc('id')
+        ->first();
+
+    if ($active) {
+        return [$active, true];
+    }
+
+    $seen = [];
+    $number = $meterNumber;
+
+    while ($number !== null && !isset($seen[$number]) && count($seen) < 10) {
+        $seen[$number] = true;
+
+        $meter = AllEnergyMeter::where('meter_number', $number)
+            ->orderBy('is_archived')
+            ->orderByDesc('id')
+            ->first();
+
+        if ($meter) {
+            return [$meter, false];
+        }
+
+        $number = MeterHistories::where('old_meter_number', $number)
+            ->whereNotNull('new_meter_number')
+            ->where('new_meter_number', '!=', '')
+            ->whereHas('status', function ($q) {
+                $q->where('english_name', 'like', '%replaced%');
+            })
+            ->orderByDesc('date')
+            ->orderByDesc('id')
+            ->value('new_meter_number');
+    }
+
+    return [null, false];
+}
+
+/**
+ * Text added to the success message when the record changed no meter.
+ */
+private function historyOnlyNote(string $meterNumber, ?AllEnergyMeter $meter, bool $meterIsActive): string
+{
+    if ($meterIsActive) {
+        return '';
+    }
+    if (!$meter) {
+        return ". Meter {$meterNumber} is not in the system, so it was saved as history only.";
+    }
+    return ". Meter {$meterNumber} is not an active meter, so it was saved as history only "
+        . "(linked to meter {$meter->meter_number}) and no meter was changed.";
+}
 
 private function transferMeterToNewHolder(
     AllEnergyMeter $currentMeter,
@@ -1102,22 +1143,20 @@ public function getPublicStructuresByCommunity($communityId)
                 'relocated_community_id.different' => 'New community must be different from current community.',
             ]);
 
-            // Find the meter record to get current info
-            $meter = AllEnergyMeter::where(
-                    'meter_number',
-                    $validatedData['meter_number']
-                )
-                ->where('is_archived', 0)
-                ->orderByDesc('id')
-                ->first();
+            // An old, archived or replaced number is still accepted, as history only.
+            [$meter, $meterIsActive] = $this->resolveMeterForHistory($validatedData['meter_number']);
 
-            if (!$meter) {
+            // Without a meter, the community must come from the form (the column is required).
+            if (!$meter && empty($validatedData['community_id']) && empty($validatedData['current_community_id'])) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'The active meter was not found.',
-                ], 404);
+                    'message' => 'Validation failed',
+                    'errors' => [
+                        'community_id' => ["Meter {$validatedData['meter_number']} is not in the system: choose its community."],
+                    ],
+                ], 422);
             }
-            
+
             // Prepare data for the new history record
             $historyData = [
                 'date' => $validatedData['date'],
@@ -1132,13 +1171,14 @@ public function getPublicStructuresByCommunity($communityId)
 
             // Set fields based on current meter info
             if ($meter) {
+                $historyData['all_energy_meter_id'] = $meter->id;
                 $historyData['main_energy_meter_id'] = $meter->id;
                 $historyData['household_id'] = $meter->household_id;
                 $historyData['community_id'] = $meter->community_id;
             } else {
                 // Fallback to current values from form
-                $historyData['household_id'] = $validatedData['current_household_id'];
-                $historyData['community_id'] = $validatedData['current_community_id'];
+                $historyData['household_id'] = $validatedData['current_household_id'] ?? null;
+                $historyData['community_id'] = $validatedData['current_community_id'] ?? null;
             }
             
             // Override community_id if provided in the form (optional field)
@@ -1154,7 +1194,7 @@ public function getPublicStructuresByCommunity($communityId)
                 $historyData['new_meter_number'] = $validatedData['new_meter_number'];
                 
                 // Create new energy meter record in all_energy_meters table with the new meter number
-                if (!empty($validatedData['new_meter_number']) && $meter) {
+                if (!empty($validatedData['new_meter_number']) && $meterIsActive) {
                     $currentMeterData = [
                         'current_meter_number' => $request->input('meter_number'),
                         'new_meter_number' => $validatedData['new_meter_number']
@@ -1187,7 +1227,7 @@ public function getPublicStructuresByCommunity($communityId)
                 $historyData['shared_user_id'] = $validatedData['shared_user_id'];
                 
                 // Create/update shared energy meter record in all_energy_meters table
-                if (!empty($validatedData['shared_user_id'])) {
+                if (!empty($validatedData['shared_user_id']) && $meterIsActive) {
                     // Try to find as household first, then as public structure
                     $sharedUserEntity = Household::find($validatedData['shared_user_id']);
                     $sharedValidatedData = [
@@ -1220,7 +1260,7 @@ public function getPublicStructuresByCommunity($communityId)
             $newHistory = MeterHistories::create($historyData);
 
             if (
-                $meter &&
+                $meterIsActive &&
                 $newHouseholdId &&
                 $newCommunityId &&
                 stripos($statusName, 'used by other') !== false
@@ -1231,16 +1271,18 @@ public function getPublicStructuresByCommunity($communityId)
                     $newCommunityId
                 );
             }
-            $meter = AllEnergyMeter::where(
-                'meter_number',
-                $validatedData['meter_number']
-            )
-            ->where('is_archived', 0)
-            ->orderByDesc('id')
-            ->first();
-            if ($meter && $newCommunityIdForMeter) {
-                $meter->community_id = $newCommunityIdForMeter;
-                $meter->save();
+            if ($meterIsActive && $newCommunityIdForMeter) {
+                $activeMeter = AllEnergyMeter::where(
+                    'meter_number',
+                    $validatedData['meter_number']
+                )
+                ->where('is_archived', 0)
+                ->orderByDesc('id')
+                ->first();
+                if ($activeMeter) {
+                    $activeMeter->community_id = $newCommunityIdForMeter;
+                    $activeMeter->save();
+                }
             }
 
             // Log the creation for audit purposes
@@ -1260,7 +1302,8 @@ public function getPublicStructuresByCommunity($communityId)
 
             return response()->json([
                 'success' => true,
-                'message' => 'Status update added successfully',
+                'message' => 'Status update added successfully'
+                    . $this->historyOnlyNote($validatedData['meter_number'], $meter, $meterIsActive),
                 'data' => $newHistory
             ]);
 
