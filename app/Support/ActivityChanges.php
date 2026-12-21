@@ -17,12 +17,26 @@ class ActivityChanges
     public static function onlyReal(array $old, array $new): array
     {
         foreach (array_keys($new) as $field) {
-            if (array_key_exists($field, $old) && self::same($old[$field], $new[$field])) {
+            if (array_key_exists($field, $old)
+                && (self::same($old[$field], $new[$field]) || self::sameDay($old[$field], $new[$field]))) {
                 unset($old[$field], $new[$field]);
             }
         }
 
         return [$old, $new];
+    }
+
+    /**
+     * The stored value is a date only (a DATE column) and the new value is the same day with a time,
+     * e.g. '2026-12-17' → '2026-12-17 12:03:43' from the internet sync API. The database keeps only
+     * the date, so nothing changes; without this, every sync logged every user again.
+     */
+    private static function sameDay($old, $new): bool
+    {
+        return is_string($old) && is_string($new)
+            && preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($old))
+            && preg_match('/^(\d{4}-\d{2}-\d{2})[ T]\d{2}:\d{2}(:\d{2})?/', trim($new), $m)
+            && $m[1] === trim($old);
     }
 
     /**
