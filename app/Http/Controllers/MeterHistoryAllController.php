@@ -734,18 +734,11 @@ public function getHouseholdsByCommunity($communityId)
                 $householdStatusText = $householdStatus ? $householdStatus->status : null;
             }
 
-            // An old, archived or replaced number is still accepted, as history only.
+            // An old, archived, replaced or unknown number is still accepted, as history only.
             [$currentMeter, $meterIsActive] = $this->resolveMeterForHistory(
                 $validatedData['current_meter_number']
             );
 
-            if (!$currentMeter) {
-                return redirect()->back()
-                    ->withInput()
-                    ->withErrors([
-                        'current_meter_number' => $this->meterNotFoundMessage($validatedData['current_meter_number']),
-                    ]);
-            }
             // Prepare data for the new history record
 $historyData = [
     'date' => $validatedData['date'],
@@ -759,11 +752,9 @@ $historyData = [
     'household_id' => null,
     'publicstructure_id' => null,
 
-    // This is the actual ID from all_energy_meters.
-    'all_energy_meter_id' => $currentMeter->id,
-
-    // Only set this if the current meter is linked to a main meter.
-    'main_energy_meter_id' => $currentMeter->id,
+    // The all_energy_meters row, or null when the number is not in the system.
+    'all_energy_meter_id' => $currentMeter?->id,
+    'main_energy_meter_id' => $currentMeter?->id,
 ];
 
             // Set household or public structure based on holder type
@@ -923,11 +914,7 @@ $historyData = [
             ]);
 
             $successMessage = 'New meter history record created successfully';
-            if (!$meterIsActive) {
-                $successMessage .= ". Meter {$validatedData['current_meter_number']} is not an active meter, "
-                    . "so it was saved as history only (linked to meter {$currentMeter->meter_number}) "
-                    . "and no meter was changed.";
-            }
+            $successMessage .= $this->historyOnlyNote($validatedData['current_meter_number'], $currentMeter, $meterIsActive);
 
             return redirect()->route('meter-history.new')
                 ->with('success', $successMessage);
@@ -1017,10 +1004,19 @@ private function resolveMeterForHistory(string $meterNumber): array
     return [null, false];
 }
 
-private function meterNotFoundMessage(string $meterNumber): string
+/**
+ * Text added to the success message when the record changed no meter.
+ */
+private function historyOnlyNote(string $meterNumber, ?AllEnergyMeter $meter, bool $meterIsActive): string
 {
-    return "Meter {$meterNumber} was not found: it is not an active or archived meter, "
-        . "and no Replaced record leads from it to a meter in the system.";
+    if ($meterIsActive) {
+        return '';
+    }
+    if (!$meter) {
+        return ". Meter {$meterNumber} is not in the system, so it was saved as history only.";
+    }
+    return ". Meter {$meterNumber} is not an active meter, so it was saved as history only "
+        . "(linked to meter {$meter->meter_number}) and no meter was changed.";
 }
 
 private function transferMeterToNewHolder(
@@ -1150,13 +1146,17 @@ public function getPublicStructuresByCommunity($communityId)
             // An old, archived or replaced number is still accepted, as history only.
             [$meter, $meterIsActive] = $this->resolveMeterForHistory($validatedData['meter_number']);
 
-            if (!$meter) {
+            // Without a meter, the community must come from the form (the column is required).
+            if (!$meter && empty($validatedData['community_id']) && empty($validatedData['current_community_id'])) {
                 return response()->json([
                     'success' => false,
-                    'message' => $this->meterNotFoundMessage($validatedData['meter_number']),
-                ], 404);
+                    'message' => 'Validation failed',
+                    'errors' => [
+                        'community_id' => ["Meter {$validatedData['meter_number']} is not in the system: choose its community."],
+                    ],
+                ], 422);
             }
-            
+
             // Prepare data for the new history record
             $historyData = [
                 'date' => $validatedData['date'],
@@ -1177,8 +1177,8 @@ public function getPublicStructuresByCommunity($communityId)
                 $historyData['community_id'] = $meter->community_id;
             } else {
                 // Fallback to current values from form
-                $historyData['household_id'] = $validatedData['current_household_id'];
-                $historyData['community_id'] = $validatedData['current_community_id'];
+                $historyData['household_id'] = $validatedData['current_household_id'] ?? null;
+                $historyData['community_id'] = $validatedData['current_community_id'] ?? null;
             }
             
             // Override community_id if provided in the form (optional field)
@@ -1302,9 +1302,8 @@ public function getPublicStructuresByCommunity($communityId)
 
             return response()->json([
                 'success' => true,
-                'message' => $meterIsActive
-                    ? 'Status update added successfully'
-                    : "Status update added as history only: meter {$validatedData['meter_number']} is not active, so no meter was changed.",
+                'message' => 'Status update added successfully'
+                    . $this->historyOnlyNote($validatedData['meter_number'], $meter, $meterIsActive),
                 'data' => $newHistory
             ]);
 
