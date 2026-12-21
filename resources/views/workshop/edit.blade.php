@@ -1,812 +1,133 @@
 @extends('layouts/layoutMaster')
-
-@section('title', 'edit workshop data')
-
+@section('title', 'Edit workshop')
 @include('layouts.all')
 
-<style>
-
-    label, input {
-
-        display: block;
-    }
-
-    label {
-
-        margin-top: 20px;
-    }
-</style>
-
 @section('content')
-<h4 class="py-3 breadcrumb-wrapper mb-4">
-    <span class="text-muted fw-light">Edit </span> 
-        @if(count($communities) > 0) 
-            @foreach($communities as $community)
-                <span class="text-center">
-                    {{$community->english_name}}
-                </span>
-            @endforeach
-        @else @if(count($towns) > 0)
-            @foreach($towns as $town)
-                <span class="text-center">
-                    {{$town->english_name}}
-                </span>
-            @endforeach
-        @else @if($workshopCommunity->town_id)
-
-            {{$workshopCommunity->Town->english_name}}
-        @else @if($workshopCommunity->compound_id)
-
-            {{$workshopCommunity->Community->english_name}}
-        @else
-
-            {{$workshopCommunity->Community->english_name}}
-        @endif
-        @endif
-        @endif
-        @endif
-        -
-        <span class="text-muted fw-info"> 
-            @if($workshopCommunity->household_id == NULL)
-                Group
-            @endif
-        </span> 
-        {{$workshopCommunity->WorkshopType->english_name}}
-    <span class="text-muted fw-light"> Information </span> 
-</h4>
-
-<div class="card">
-    <div class="card-content collapse show">
-        <div class="card-body">
-            <form method="POST" action="{{route('all-workshop.update', $workshopCommunity->id)}}"
-             enctype="multipart/form-data" >
-                @csrf
-                @method('PATCH')
-                <div class="row">
-                    <div class="col-xl-4 col-lg-4 col-md-4">
-                        <fieldset class="form-group">
-                            <label class='col-md-12 control-label'>Workshop Type</label>
-                            <select class=" form-control" name="workshop_type_id" disabled>
-                                @if($workshopCommunity->workshop_type_id)
-                                    <option value="{{$workshopCommunity->workshop_type_id}}">
-                                        {{$workshopCommunity->WorkshopType->english_name}}
-                                    </option>
-                                @endif                                
-                            </select>
-                        </fieldset>
-                    </div> 
-                    @if($workshopCommunity->compound_id)
-                    <div class="col-xl-4 col-lg-4 col-md-4">
-                        <fieldset class="form-group">
-                            <label class='col-md-12 control-label'>Compound</label>
-                            <select class=" form-control" name="compound_id" disabled>
-                                @if($workshopCommunity->compound_id)
-                                    <option value="{{$workshopCommunity->compound_id}}">
-                                        {{$workshopCommunity->Compound->english_name}}
-                                    </option>
-                                @endif                                
-                            </select>
-                        </fieldset>
-                    </div> 
-                    @endif
-
-                    @if($workshopCommunity->community_id)
-                    <div class="col-xl-4 col-lg-4 col-md-4">
-                        <fieldset class="form-group">
-                            <label class='col-md-12 control-label'>Community</label>
-                            <select class=" form-control" name="community_id" disabled>
-                                @if($workshopCommunity->community_id)
-                                    <option value="{{$workshopCommunity->community_id}}">
-                                        {{$workshopCommunity->Community->english_name}}
-                                    </option>
-                                @endif                                
-                            </select>
-                        </fieldset>
-                    </div> 
-                    @else @if($workshopCommunity->town_id)
-                    <div class="col-xl-4 col-lg-4 col-md-4">
-                        <fieldset class="form-group">
-                            <label class='col-md-12 control-label'>Town</label>
-                            <select class=" form-control" name="town_id" disabled>
-                                @if($workshopCommunity->town_id)
-                                    <option value="{{$workshopCommunity->town_id}}">
-                                        {{$workshopCommunity->Town->english_name}}
-                                    </option>
-                                @endif                                
-                            </select>
-                        </fieldset>
-                    </div> 
-                    @endif 
-                    @endif
-     
-
-                
-                    @if(count($communities) > 0) 
-                        <div class="row" style="padding-top:20px">
-                            <h5>Workshop Communities</h5>
-                        </div>
-                        <table id="workshopCommunityTable" 
-                            class="table table-striped data-table-fbs-equipments my-2">
-                            <tbody>
-                                @foreach($communities as $community)
-                                <tr id="communityRow">
-                                    <td class="text-center">
-                                        {{$community->english_name}}
-                                    </td>
-                                    <td class="text-center">
-                                        <a class="btn deleteWorkshopCommunity" id="deleteWorkshopCommunity" 
-                                            data-id="{{$community->id}}">
-                                            <i class="fa fa-trash text-danger"></i>
-                                        </a>
-                                    </td>
-                                </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                        <div class="row">
-                            <div class="col-xl-4 col-lg-4 col-md-4">
-                                <fieldset class="form-group">
-                                    <label class='col-md-12 control-label'>Add More Communities</label>
-                                    <select class="selectpicker form-control" 
-                                        multiple data-live-search="true" name="more_communities[]">
-                                        <option selected disabled>Choose one...</option>
-                                        @foreach($allCommunities as $community)
-                                            <option value="{{$community->id}}">
-                                                {{$community->english_name}}
-                                            </option>
-                                        @endforeach
-                                    </select>
-                                </fieldset>
-                            </div>
-                        </div>
-                    @endif
-
-                   @if(count($towns) > 0) 
-                        <div class="row" style="padding-top:20px">
-                            <h5>Workshop Towns</h5>
-                        </div>
-                        <table id="workshopTownTable" 
-                            class="table table-striped data-table-fbs-equipments my-2">
-                            <tbody>
-                                @foreach($towns as $town)
-                                <tr id="townRow">
-                                    <td class="text-center">
-                                        {{$town->english_name}}
-                                    </td>
-                                    <td class="text-center">
-                                        <a class="btn deleteWorkshopTown" id="deleteWorkshopTown" 
-                                            data-id="{{$town->id}}">
-                                            <i class="fa fa-trash text-danger"></i>
-                                        </a>
-                                    </td>
-                                </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                        <div class="row">
-                            <div class="col-xl-4 col-lg-4 col-md-4">
-                                <fieldset class="form-group">
-                                    <label class='col-md-12 control-label'>Add More Towns</label>
-                                    <select class="selectpicker form-control" 
-                                        multiple data-live-search="true" name="more_towns[]">
-                                        <option selected disabled>Choose one...</option>
-                                        @foreach($allTowns as $town)
-                                            <option value="{{$town->id}}">
-                                                {{$town->english_name}}
-                                            </option>
-                                        @endforeach
-                                    </select>
-                                </fieldset>
-                            </div>
-                        </div>
-                    @endif
-                </div>
-
-                @if($workshopCommunity->workshop_type_id == 6)
-                <div class="row">
-                    <div class="col-xl-6 col-lg-6 col-md-6">
-                        <fieldset class="form-group">
-                            <label class='col-md-12 control-label'>Agriculture Type</label>
-                            <select class="selectpicker form-control" name="workshop_individual_type_id"
-                                data-live-search="true">
-                                @if($workshopCommunity->workshop_individual_type_id)
-                                    <option value="{{$workshopCommunity->workshop_individual_type_id}}">
-                                        {{$workshopCommunity->WorkshopIndividualType->english_name}}
-                                    </option> 
-                                @else
-                                <option selected disabled>Select one...</option>
-                                @foreach($workshopIndividualTypes as $workshopIndividualType)
-                                    <option value="{{$workshopIndividualType->id}}">
-                                        {{$workshopIndividualType->english_name}}
-                                    </option>
-                                @endforeach
-                                @endif   
-                            </select>
-                        </fieldset>
-                    </div>
-                    <div class="col-xl-6 col-lg-6 col-md-6">
-                        <fieldset class="form-group">
-                            <label class='col-md-12 control-label'>Household</label>
-                            <select class="selectpicker form-control" name="household_id"
-                                data-live-search="true">
-                                @if($workshopCommunity->household_id)
-                                    <option value="{{$workshopCommunity->household_id}}">
-                                        {{$workshopCommunity->Household->english_name}}
-                                    </option> 
-                                @foreach($households as $household)
-                                    <option value="{{$household->id}}">
-                                        {{$household->english_name}}
-                                    </option>
-                                @endforeach
-
-                                @else
-                                <option selected disabled>Select one...</option>
-                                @foreach($households as $household)
-                                    <option value="{{$household->id}}">
-                                        {{$household->english_name}}
-                                    </option>
-                                @endforeach
-                                @endif  
-                            </select>
-                        </fieldset>
-                    </div> 
-                </div>
-                @endif
-
-                <div class="row">
-                    <div class="col-xl-6 col-lg-6 col-md-6">
-                        <fieldset class="form-group">
-                            <label class='col-md-12 control-label'>Workshop Date</label>
-                            <input type="date" name="date" value="{{$workshopCommunity->date}}" 
-                            class="form-control">
-                        </fieldset>
-                    </div>
-
-                    <div class="col-xl-6 col-lg-6 col-md-6">
-                        <fieldset class="form-group">
-                            <label class='col-md-12 control-label'># of Hours</label>
-                            <input type="number" name="number_of_hours" value="{{$workshopCommunity->number_of_hours}}" 
-                            class="form-control">
-                        </fieldset>
-                    </div>
-                </div>
-                
-
-                <div class="row">
-
-                    <div class="col-xl-6 col-lg-6 col-md-6">
-
-                        <fieldset class="form-group">
-
-                            <label class='col-md-12 control-label'># of Male</label>
-
-                            <input type="number" name="number_of_male" class="form-control"
-
-                            value="{{$workshopCommunity->number_of_male}}">
-
-                        </fieldset>
-
-                    </div>
-
-                    <div class="col-xl-6 col-lg-6 col-md-6">
-
-                        <fieldset class="form-group">
-
-                            <label class='col-md-12 control-label'># of Female</label>
-
-                            <input type="number" name="number_of_female" class="form-control"
-
-                                value="{{$workshopCommunity->number_of_female}}">
-
-                        </fieldset>
-
-                    </div>
-
-                </div>
-
-
-
-                <div class="row">
-
-                    <div class="col-xl-6 col-lg-6 col-md-6">
-
-                        <fieldset class="form-group">
-
-                            <label class='col-md-12 control-label'># of Youth</label>
-
-                            <input type="number" name="number_of_youth" class="form-control"
-
-                                value="{{$workshopCommunity->number_of_youth}}">
-
-                        </fieldset>
-
-                    </div>
-
-                    <div class="col-xl-6 col-lg-6 col-md-6">
-
-                        <fieldset class="form-group">
-
-                            <label class='col-md-12 control-label'>Lead By</label>
-
-                            <select class="selectpicker form-control" name="lead_by"
-
-                                data-live-search="true">
-
-                                @if($workshopCommunity->lead_by)
-
-                                    <option value="{{$workshopCommunity->lead_by}}">
-
-                                        {{$workshopCommunity->User->name}}
-
-                                    </option>
-
-                                @endif   
-
-                                @foreach($users as $user)
-
-                                    <option value="{{$user->id}}">
-
-                                        {{$user->name}}
-
-                                    </option>
-
-                                @endforeach
-
-                            </select>
-
-                        </fieldset>
-
-                    </div> 
-
-                </div>
-
-                <div class="row">
-                    <div class="col-xl-6 col-lg-6 col-md-6">
-                        <fieldset class="form-group">
-                            <label class='col-md-12 control-label'>Workshop Location</label>
-                            <input type="text" name="workshop_place" value="{{$workshopCommunity->workshop_place}}" 
-                            class="form-control">
-                        </fieldset>
-                    </div>
-                </div>
-
-
-                <div class="row">
-
-                    <div class="col-xl-6 col-lg-6 col-md-6 mb-1">
-
-                        <fieldset class="form-group">
-
-                            <label class='col-md-12 control-label'>Notes</label>
-
-                            <textarea name="notes" class="form-control" 
-
-                                style="resize:none" cols="20" rows="7">
-
-                                {{$workshopCommunity->notes}}
-
-                            </textarea>
-
-                        </fieldset>
-
-                    </div>
-
-                    <div class="col-xl-6 col-lg-6 col-md-6 mb-1">
-
-                        <fieldset class="form-group">
-
-                            <label class='col-md-12 control-label'>Feedback</label>
-
-                            <textarea name="stories" class="form-control" 
-
-                                style="resize:none" cols="20" rows="7">
-
-                                {{$workshopCommunity->stories}}
-
-                            </textarea>
-
-                        </fieldset>
-
-                    </div>
-
-                </div>
-
-
-                <hr>
-                <div class="row">
-                    <h5>Workshop Co-Trainers</h5>
-                </div>
-                @if(count($workshopCommunityCoTrainers) > 0) 
-                    <table id="workshopCommunityCoTrainersTable" 
-                        class="table table-striped data-table-fbs-equipments my-2">
-                        <tbody>
-                            @foreach($workshopCommunityCoTrainers as $workshopCommunityCoTrainer)
-                            <tr id="workshopCommunityCoTrainerRow">
-                                <td class="text-center">
-                                    {{$workshopCommunityCoTrainer->name}}
-                                </td>
-                                <td class="text-center">
-                                    <a class="btn deleteWorkshopCommunityCoTrainer" id="deleteWorkshopCommunityCoTrainer" 
-                                        data-id="{{$workshopCommunityCoTrainer->id}}">
-                                        <i class="fa fa-trash text-danger"></i>
-                                    </a>
-                                </td>
-                            </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-
-
-                    <div class="row">
-                        <div class="col-xl-4 col-lg-4 col-md-4">
-                            <fieldset class="form-group">
-                                <label class='col-md-12 control-label'>Add More Co-Trainers</label>
-                                <select class="selectpicker form-control" 
-                                    multiple data-live-search="true" name="more_co_trainers[]">
-                                    <option selected disabled>Choose one...</option>
-                                    @foreach($coTrainers as $coTrainer)
-                                        <option value="{{$coTrainer->id}}">
-                                            {{$coTrainer->name}}
-                                        </option>
-                                    @endforeach
-                                </select>
-                            </fieldset>
-                        </div>
-                    </div>
-                @else 
-
-                    <div class="row">
-
-                        <div class="col-xl-4 col-lg-4 col-md-4">
-
-                            <fieldset class="form-group">
-
-                                <label class='col-md-12 control-label'>Add Co-Trainers</label>
-
-                                <select class="selectpicker form-control" 
-
-                                    multiple data-live-search="true" name="new_co_trainers[]">
-
-                                    <option selected disabled>Choose one...</option>
-
-                                    @foreach($coTrainers as $coTrainer)
-
-                                        <option value="{{$coTrainer->id}}">
-
-                                            {{$coTrainer->name}}
-
-                                        </option>
-
-                                    @endforeach
-
-                                </select>
-
-                            </fieldset>
-
-                        </div>
-
-                    </div>
-
-                @endif
-
-                <br>
-
-                <hr>
-                <div class="row">
-                    <h5>Workshop Photos</h5>
-                </div>
-                @if(count($workshopCommunityPhotos) > 0)
-
-
-
-                    <table id="workshopCommunityPhotosTable" 
-
-                        class="table table-striped data-table-fbs-equipments my-2">
-
-                        
-
-                        <tbody>
-
-                            @foreach($workshopCommunityPhotos as $workshopCommunityPhoto)
-
-                            <tr id="workshopCommunityPhotoRow">
-
-                                <td class="text-center">
-
-                                    <img src="{{url('/workshops/'.$workshopCommunityPhoto->name)}}" 
-
-                                        class="d-block w-100" style="max-height:40vh;max-width:40vh;">
-
-                                </td>
-
-                                <td class="text-center">
-
-                                    <a class="btn deleteWorkshopPhoto" id="deleteWorkshopPhoto" 
-
-                                        data-id="{{$workshopCommunityPhoto->id}}">
-
-                                        <i class="fa fa-trash text-danger"></i>
-
-                                    </a>
-
-                                </td>
-
-                            </tr>
-
-                            @endforeach
-
-                        </tbody>
-
-                    </table>
-
-
-
-                    <div class="row">
-
-                        <fieldset class="form-group">
-
-                            <label class='col-md-12 control-label'>Upload More photos</label>
-
-                            <input type="file" name="more_photos[]"
-
-                                class="btn btn-primary me-2 mb-4 block w-full mt-1 rounded-md"
-
-                                accept="image/png, image/jpeg, image/jpg, image/gif" multiple/>
-
-                        </fieldset>
-
-                        <p class="mb-0">Allowed JPG, JPEG, GIF or PNG.</p>
-
-                    </div>
-
-                @else 
-
-                    <div class="row">
-
-                        <fieldset class="form-group">
-
-                            <label class='col-md-12 control-label'>Upload new photos</label>
-
-                            <input type="file" name="new_photos[]"
-
-                                class="btn btn-primary me-2 mb-4 block w-full mt-1 rounded-md"
-
-                                accept="image/png, image/jpeg, image/jpg, image/gif" multiple/>
-
-                        </fieldset>
-
-                        <p class="mb-0">Allowed JPG, JPEG, GIF or PNG.</p>
-
-                    </div>
-
-                @endif
-
-
-                <div class="row" style="margin-top:20px">
-                    <div class="col-xl-4 col-lg-4 col-md-4">
-                        <button type="submit" class="btn btn-primary">
-                            Save changes
-                        </button>
-                    </div>
-                </div>
-            </form>
-
-        </div>
-
+@php
+    $w = $workshopCommunity;
+    $isIndividual = $w->household_id || $w->workshop_individual_type_id;
+    $places = count($communities) ? $communities : $towns;
+    $title = count($places) ? $places->pluck('english_name')->join(', ')
+        : optional($w->Community)->english_name ?? optional($w->Town)->english_name;
+@endphp
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h4 class="mb-1">{{ $title }}</h4>
+        <span class="badge bg-label-primary">{{ $workshopType->english_name }}</span>
+        <span class="badge bg-label-secondary">{{ $isIndividual ? 'Individual' : 'Group' }}</span>
+        @if($w->compound_id)<span class="badge bg-label-info">{{ optional($w->Compound)->english_name }}</span>@endif
     </div>
-
+    <a href="{{ url('all-workshop') }}" class="btn btn-label-secondary">Back</a>
 </div>
 
+@if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
 
+<form method="POST" action="{{ route('all-workshop.update', $w->id) }}" enctype="multipart/form-data">
+    @csrf
+    @method('PATCH')
+
+    <div class="card mb-3"><h5 class="card-header">Details</h5><div class="card-body row g-3">
+        <div class="col-md-4"><label class="form-label">Date</label>
+            <input type="date" name="date" class="form-control" value="{{ old('date', substr($w->date, 0, 10)) }}" required></div>
+        <div class="col-md-4"><label class="form-label">Hours</label>
+            <input type="number" step="any" min="0" name="number_of_hours" class="form-control" value="{{ old('number_of_hours', $w->number_of_hours) }}"></div>
+        <div class="col-md-4"><label class="form-label">Place</label>
+            <input type="text" name="workshop_place" class="form-control" value="{{ old('workshop_place', $w->workshop_place) }}"></div>
+        <div class="col-md-4"><label class="form-label">Lead by</label>
+            <select name="lead_by" class="selectpicker form-control" data-live-search="true">
+                @foreach($users as $user)<option value="{{ $user->id }}" {{ $user->id == $w->lead_by ? 'selected' : '' }}>{{ $user->name }}</option>@endforeach
+            </select></div>
+        <div class="col-md-4"><label class="form-label">Lawyer</label>
+            <input type="text" name="lawyer" class="form-control" value="{{ old('lawyer', $w->lawyer) }}"></div>
+        @if($isIndividual || stripos($workshopType->english_name, 'agriculture') !== false)
+            <div class="col-md-6"><label class="form-label">Agriculture type</label>
+                <select name="workshop_individual_type_id" class="selectpicker form-control">
+                    <option value="">None</option>
+                    @foreach($workshopIndividualTypes as $t)<option value="{{ $t->id }}" {{ $t->id == $w->workshop_individual_type_id ? 'selected' : '' }}>{{ $t->english_name }}</option>@endforeach
+                </select></div>
+            <div class="col-md-6"><label class="form-label">Individual household</label>
+                <select name="household_id" class="selectpicker form-control" data-live-search="true">
+                    <option value="">None</option>
+                    @foreach($households as $h)<option value="{{ $h->id }}" {{ $h->id == $w->household_id ? 'selected' : '' }}>{{ $h->english_name }} ({{ $h->comet_id }})</option>@endforeach
+                </select></div>
+        @endif
+    </div></div>
+
+    <div class="card mb-3"><h5 class="card-header">Attendance</h5><div class="card-body row g-3">
+        @foreach(['male' => 'Male', 'female' => 'Female', 'youth' => 'Youth'] as $key => $label)
+            <div class="col-md-3"><label class="form-label">{{ $label }}</label>
+                <input type="number" min="0" name="number_of_{{ $key }}" class="form-control count" value="{{ old('number_of_'.$key, $w->{'number_of_'.$key} ?? 0) }}"></div>
+        @endforeach
+        <div class="col-md-3"><label class="form-label">Total</label><input id="total" class="form-control" readonly></div>
+    </div></div>
+
+    <div class="card mb-3"><h5 class="card-header">Co-trainers and locations</h5><div class="card-body row g-3">
+        <div class="col-md-6">
+            <ul class="list-group mb-2">
+                @foreach($workshopCommunityCoTrainers as $c)
+                    <li class="list-group-item d-flex justify-content-between">{{ $c->name }}
+                        <button type="button" class="btn btn-sm text-danger remove" data-url="{{ route('deleteWorkshopCommunityCoTrainer') }}" data-id="{{ $c->id }}"><i class="fa fa-trash"></i></button></li>
+                @endforeach
+            </ul>
+            <label class="form-label">Add co-trainers</label>
+            <select name="more_co_trainers[]" class="selectpicker form-control" multiple data-live-search="true">
+                @foreach($coTrainers as $u)<option value="{{ $u->id }}">{{ $u->name }}</option>@endforeach
+            </select>
+        </div>
+        @foreach([['more_communities', $communities, $allCommunities, 'communities'], ['more_towns', $towns, $allTowns, 'towns']] as [$field, $current, $all, $label])
+            @if(count($current))
+                <div class="col-md-6">
+                    <ul class="list-group mb-2">
+                        @foreach($current as $place)
+                            <li class="list-group-item d-flex justify-content-between">{{ $place->english_name }}
+                                <button type="button" class="btn btn-sm text-danger remove" data-url="{{ route('deleteWorkshopCommunity') }}" data-id="{{ $place->id }}"><i class="fa fa-trash"></i></button></li>
+                        @endforeach
+                    </ul>
+                    <label class="form-label">Add {{ $label }}</label>
+                    <select name="{{ $field }}[]" class="selectpicker form-control" multiple data-live-search="true">
+                        @foreach($all as $item)<option value="{{ $item->id }}">{{ $item->english_name }}</option>@endforeach
+                    </select>
+                </div>
+            @endif
+        @endforeach
+    </div></div>
+
+    <div class="card mb-3"><h5 class="card-header">Notes and photos</h5><div class="card-body row g-3">
+        <div class="col-md-6"><label class="form-label">Notes</label>
+            <textarea name="notes" rows="6" class="form-control">{{ old('notes', trim($w->notes ?? '')) }}</textarea></div>
+        <div class="col-md-6"><label class="form-label">Feedback</label>
+            <textarea name="stories" rows="6" class="form-control">{{ old('stories', trim($w->stories ?? '')) }}</textarea></div>
+        <div class="col-12 d-flex flex-wrap gap-3">
+            @foreach($workshopCommunityPhotos as $photo)
+                <div class="text-center">
+                    <img src="{{ url('workshops/'.$photo->name) }}" class="img-thumbnail" style="max-height:180px" alt="Workshop photo"><br>
+                    <button type="button" class="btn btn-sm text-danger remove" data-url="{{ route('deleteWorkshopPhoto') }}" data-id="{{ $photo->id }}">Delete</button>
+                </div>
+            @endforeach
+        </div>
+        <div class="col-12"><label class="form-label">Add photos (JPG, PNG or GIF)</label>
+            <input type="file" name="more_photos[]" class="form-control" accept="image/png,image/jpeg,image/gif" multiple></div>
+    </div></div>
+
+    <button type="submit" class="btn btn-primary mb-4">Save changes</button>
+</form>
 
 <script>
+$(function () {
+    const sum = () => $('#total').val($('.count').toArray().reduce((t, e) => t + Number(e.value), 0));
+    $('.count').on('input', sum);
+    sum();
 
-    // delete Workshop Photo
-    $('#workshopCommunityPhotosTable').on('click', '.deleteWorkshopPhoto',function() {
-
-        var id = $(this).data('id');
-
-        var $ele = $(this).parent().parent();
-
-
-
-        Swal.fire({
-
-            icon: 'warning',
-
-            title: 'Are you sure you want to delete this photo?',
-
-            showDenyButton: true,
-
-            confirmButtonText: 'Confirm'
-
-        }).then((result) => {
-
-            if(result.isConfirmed) {
-
-                $.ajax({
-
-                    url: "{{ route('deleteWorkshopPhoto') }}",
-
-                    type: 'get',
-
-                    data: {id: id},
-
-                    success: function(response) {
-
-                        if(response.success == 1) {
-
-                            Swal.fire({
-
-                                icon: 'success',
-
-                                title: response.msg,
-
-                                showDenyButton: false,
-
-                                showCancelButton: false,
-
-                                confirmButtonText: 'Okay!'
-
-                            }).then((result) => {
-
-                                $ele.fadeOut(1000, function () {
-
-                                    $ele.remove();
-
-                                });
-
-                            });
-
-                        } 
-
-                    }
-
-                });
-
-            } else if (result.isDenied) {
-
-                Swal.fire('Changes are not saved', '', 'info')
-
-            }
-
-        });
-
-    });
-
-    // delete Co-Trainer
-    $('#workshopCommunityCoTrainersTable').on('click', '.deleteWorkshopCommunityCoTrainer',function() {
-
-        var id = $(this).data('id');
-        var $ele = $(this).parent().parent();
-
-        Swal.fire({
-            icon: 'warning',
-            title: 'Are you sure you want to delete this co-trainer?',
-            showDenyButton: true,
-            confirmButtonText: 'Confirm'
-        }).then((result) => {
-            if(result.isConfirmed) {
-
-                $.ajax({
-                    url: "{{ route('deleteWorkshopCommunityCoTrainer') }}",
-                    type: 'get',
-                    data: {id: id},
-                    success: function(response) {
-
-                        if(response.success == 1) {
-
-                            Swal.fire({
-                                icon: 'success',
-                                title: response.msg,
-                                showDenyButton: false,
-                                showCancelButton: false,
-                                confirmButtonText: 'Okay!'
-                            }).then((result) => {
-
-                                $ele.fadeOut(1000, function () {
-                                    $ele.remove();
-                                });
-                            });
-                        } 
-                    }
-                });
-            } else if (result.isDenied) {
-
-                Swal.fire('Changes are not saved', '', 'info')
-            }
+    $('.remove').on('click', function () {
+        const button = $(this);
+        Swal.fire({icon: 'warning', title: 'Delete this item?', showCancelButton: true}).then(result => {
+            if (!result.isConfirmed) return;
+            $.get(button.data('url'), {id: button.data('id')}, r => {
+                if (r.success == 1) button.parent().remove();
+            });
         });
     });
-
-    // delete Community
-    $('#workshopCommunityTable').on('click', '.deleteWorkshopCommunity',function() {
-
-        var id = $(this).data('id');
-        var $ele = $(this).parent().parent();
-
-        Swal.fire({
-            icon: 'warning',
-            title: 'Are you sure you want to delete this community?',
-            showDenyButton: true,
-            confirmButtonText: 'Confirm'
-        }).then((result) => {
-            if(result.isConfirmed) {
-
-                $.ajax({
-                    url: "{{ route('deleteWorkshopCommunity') }}",
-                    type: 'get',
-                    data: {id: id},
-                    success: function(response) {
-
-                        if(response.success == 1) {
-
-                            Swal.fire({
-                                icon: 'success',
-                                title: response.msg,
-                                showDenyButton: false,
-                                showCancelButton: false,
-                                confirmButtonText: 'Okay!'
-                            }).then((result) => {
-
-                                $ele.fadeOut(1000, function () {
-                                    $ele.remove();
-                                });
-                            });
-                        } 
-                    }
-                });
-            } else if (result.isDenied) {
-
-                Swal.fire('Changes are not saved', '', 'info')
-            }
-        });
-    });
-
-    // delete Town
-    $('#workshopTownTable').on('click', '.deleteWorkshopTown',function() {
-
-        var id = $(this).data('id');
-        var $ele = $(this).parent().parent();
-
-        Swal.fire({
-            icon: 'warning',
-            title: 'Are you sure you want to delete this town?',
-            showDenyButton: true,
-            confirmButtonText: 'Confirm'
-        }).then((result) => {
-            if(result.isConfirmed) {
-
-                $.ajax({
-                    url: "{{ route('deleteWorkshopCommunity') }}",
-                    type: 'get',
-                    data: {id: id},
-                    success: function(response) {
-
-                        if(response.success == 1) {
-
-                            Swal.fire({
-                                icon: 'success',
-                                title: response.msg,
-                                showDenyButton: false,
-                                showCancelButton: false,
-                                confirmButtonText: 'Okay!'
-                            }).then((result) => {
-
-                                $ele.fadeOut(1000, function () {
-                                    $ele.remove();
-                                });
-                            });
-                        } 
-                    }
-                });
-            } else if (result.isDenied) {
-
-                Swal.fire('Changes are not saved', '', 'info')
-            }
-        });
-    });
+});
 </script>
-
-
-
 @endsection
