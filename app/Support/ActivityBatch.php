@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\EmployeeActivity;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Throwable;
@@ -27,11 +28,18 @@ class ActivityBatch
 
     private static ?string $label = null;
 
-    public static function begin(?string $label = null): void
+    /** For a sync: the record type it brings in (e.g. InternetUser::class). Null for an import. */
+    private static ?string $syncType = null;
+
+    /** How many new record names a sync line lists. */
+    private const SYNC_NAMES = 50;
+
+    public static function begin(?string $label = null, ?string $syncType = null): void
     {
         if (self::$depth++ === 0) {
             self::$collected = [];
             self::$label = $label;
+            self::$syncType = $syncType;
         }
     }
 
@@ -56,11 +64,13 @@ class ActivityBatch
 
         $items = self::$collected;
         $label = self::$label;
+        $syncType = self::$syncType;
         self::$collected = [];
         self::$label = null;
+        self::$syncType = null;
 
         try {
-            $summary = self::summary($items, $label);
+            $summary = $syncType ? self::syncSummary($items, (string) $label, $syncType) : self::summary($items, $label);
             if ($summary) {
                 ActivityRecorder::write($summary);
             }
@@ -88,6 +98,7 @@ class ActivityBatch
         self::$depth = 0;
         self::$collected = [];
         self::$label = null;
+        self::$syncType = null;
     }
 
     public static function run(string $label, callable $callback)
@@ -102,6 +113,96 @@ class ActivityBatch
         self::end();
 
         return $result;
+    }
+
+    /**
+     * A "get data" button (e.g. Get Internet Holders) as ONE line, written even when nothing is new:
+     * "Ahmad synced internet users: 12 new" with the new names, and how many existing ones changed.
+     * Everything else the sync touches (households, communities...) is not listed.
+     *
+     * @param  string  $label     what is synced, e.g. 'internet users'
+     * @param  string  $syncType  the record type counted, e.g. InternetUser::class
+     */
+    public static function sync(string $label, string $syncType, callable $callback)
+    {
+        self::begin($label, $syncType);
+        try {
+            $result = $callback();
+        } catch (Throwable $e) {
+            self::discard();
+            throw $e;
+        }
+        self::end();
+
+        return $result;
+    }
+
+    /**
+     * @param  EmployeeActivity[]  $items
+     */
+    public static function syncSummary(array $items, string $label, string $syncType): EmployeeActivity
+    {
+        $new = [];
+        $updated = [];
+        foreach ($items as $item) {
+            if ($item->subject_type !== $syncType) {
+                continue;
+            }
+            if ($item->action === 'create') {
+                $new[] = (string) ($item->subject_name ?: '#' . $item->subject_id);
+            } elseif (in_array($item->action, ['update', 'archive', 'restore'], true)) {
+                $updated[(string) $item->subject_id] = true;
+            }
+        }
+
+        $values = ['New ' . $label => count($new)];
+        if ($new) {
+            $listed = array_slice($new, 0, self::SYNC_NAMES);
+            $values['Names'] = implode(', ', $listed)
+                . (count($new) > count($listed) ? ' and ' . (count($new) - count($listed)) . ' more' : '');
+        }
+        $values['Updated ' . $label] = count($updated);
+
+        [$user, $source] = self::syncActor();
+
+        $summary = new EmployeeActivity();
+        $summary->fill([
+            'user_id' => $user ? $user->id : null,
+            'employee_name' => $user ? mb_substr($user->name ?: ($user->fname ?: $user->email), 0, 255) : null,
+            'action' => 'sync',
+            'section' => ActivityCatalog::section($syncType),
+            'description' => mb_substr('Synced ' . $label . '.', 0, 255),
+            'subject_type' => $syncType,
+            'subject_id' => null,
+            'subject_name' => mb_substr($label . ': ' . ($new ? count($new) . ' new' : 'no new ' . $label), 0, 255),
+            'old_values' => null,
+            'new_values' => $values,
+            'source' => $source,
+            'created_at' => now(),
+        ]);
+
+        return $summary;
+    }
+
+    /**
+     * The employee who pressed the button (a verified browser session), and where it came from.
+     */
+    private static function syncActor(): array
+    {
+        if (app()->runningInConsole()) {
+            return [null, 'console'];
+        }
+
+        $request = request();
+        $user = null;
+        if ($request->hasSession()) {
+            $candidate = Auth::guard('user')->user();
+            if ($candidate && (string) $request->session()->get('user_2fa', '') === (string) $candidate->id) {
+                $user = $candidate;
+            }
+        }
+
+        return [$user, $user || !$request->is('api', 'api/*') ? 'web' : 'api'];
     }
 
     /**

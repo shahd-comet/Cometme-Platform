@@ -23,6 +23,7 @@ class ActivityPresenter
         'restore' => ['verb' => 'restored', 'label' => 'Restored', 'color' => 'archive', 'icon' => 'bx-archive-out'],
         'delete' => ['verb' => 'deleted', 'label' => 'Deleted', 'color' => 'delete', 'icon' => 'bx-trash'],
         'import' => ['verb' => 'imported', 'label' => 'Imported', 'color' => 'import', 'icon' => 'bx-import'],
+        'sync' => ['verb' => 'synced', 'label' => 'Synced', 'color' => 'import', 'icon' => 'bx-sync'],
         'login' => ['verb' => 'signed in', 'label' => 'Signed in', 'color' => 'login', 'icon' => 'bx-log-in'],
         'logout' => ['verb' => 'signed out', 'label' => 'Signed out', 'color' => 'logout', 'icon' => 'bx-log-out'],
     ];
@@ -96,7 +97,8 @@ class ActivityPresenter
         $time = $raw ? Carbon::parse($raw, $this->storageTimezone)->setTimezone($this->displayTimezone) : null;
 
         [$changes, $snapshot] = $this->changes($activity);
-        $isImport = $activity->action === 'import';
+        // Imports and syncs name what they brought in: "imported 180 households from file.xlsx".
+        $isImport = in_array($activity->action, ['import', 'sync'], true);
         $archived = $activity->getTable() !== (new EmployeeActivity())->getTable();
 
         return [
@@ -201,7 +203,7 @@ class ActivityPresenter
         $new = $this->asArray($activity->new_values);
 
         // Import summary: counts per type and the record names, shown as they are.
-        if ($activity->action === 'import') {
+        if (in_array($activity->action, ['import', 'sync'], true)) {
             $snapshot = [];
             foreach ($new as $label => $value) {
                 $snapshot[] = ['label' => (string) $label, 'value' => is_scalar($value) ? (string) $value : json_encode($value, JSON_UNESCAPED_UNICODE)];

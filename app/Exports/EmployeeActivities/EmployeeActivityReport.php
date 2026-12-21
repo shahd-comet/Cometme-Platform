@@ -13,7 +13,7 @@ use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 class EmployeeActivityReport implements WithMultipleSheets
 {
     /** Change actions, in the order they are counted. */
-    private const CHANGE_ACTIONS = ['create', 'update', 'archive', 'restore', 'delete', 'import'];
+    private const CHANGE_ACTIONS = ['create', 'update', 'archive', 'restore', 'delete', 'import', 'sync'];
 
     private string $employeeName;
     private string $from;

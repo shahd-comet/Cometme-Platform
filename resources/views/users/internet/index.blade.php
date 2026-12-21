@@ -829,8 +829,10 @@ label, table {
 
         // AJAX request
         $.ajax({
-            url: 'api/internet-holder',
-            type: 'get',
+            // Through the platform (not api/), so Employee Activities records who pressed it.
+            url: "{{ route('internet-user.sync-holders') }}",
+            type: 'post',
+            headers: {'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')},
             dataType: 'json',
             success: function(response) {
 

@@ -14,6 +14,8 @@ use App\Models\InternetUser;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Mail;
 use App\Mail\InternetSyncCompleted;
+use App\Support\ActivityBatch;
+use Illuminate\Support\Facades\Auth;
 use DB;
 
 class InternetHolderController extends Controller
@@ -41,6 +43,19 @@ class InternetHolderController extends Controller
     }
 
     /**
+     * The "Get Internet Holders" button on the internet users page. Same sync as the API route,
+     * but through the platform, so Employee Activities knows which employee pressed it.
+     */
+    public function syncFromPlatform()
+    {
+        if (!Auth::guard('user')->user()) {
+            return response()->json(['error' => 'Please login to access this page.'], 401);
+        }
+
+        return $this->getContractHolders();
+    }
+
+    /**
      * Get Last Internet Users & Update Exists
      *
      * @return mixed
@@ -55,7 +70,8 @@ class InternetHolderController extends Controller
 
         $holders = $response->json();
 
-        DB::transaction(function () use ($holders) {
+        // Employee Activities: the whole sync is ONE line (who, how many new internet users and their names).
+        ActivityBatch::sync('internet users', InternetUser::class, fn () => DB::transaction(function () use ($holders) {
 
             foreach ($holders as $holder) {
 
@@ -304,7 +320,7 @@ class InternetHolderController extends Controller
                     $community->save();
                 }
             }
-        });
+        }));
 
         // Send email after successful execution
         Mail::to([

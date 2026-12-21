@@ -18,13 +18,14 @@ class ActivityRecorder
 
     public static function save(EmployeeActivity $activity): EmployeeActivity
     {
-        if (self::openingPage()) {
-            return $activity;
-        }
-
+        // An import or a "get data" button is a deliberate bulk action, even when called with GET.
         if (ActivityBatch::active()) {
             ActivityBatch::collect($activity);
 
+            return $activity;
+        }
+
+        if (self::openingPage()) {
             return $activity;
         }
 
