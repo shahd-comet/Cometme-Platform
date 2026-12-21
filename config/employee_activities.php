@@ -112,6 +112,8 @@ return [
     'name_parents' => [
         'household_id' => ['households', 'english_name'],
         'public_structure_id' => ['public_structures', 'english_name'],
+        // People living in a town (internet users, refrigerators…), shown by name, not "Town holder #385".
+        'town_holder_id' => ['town_holders', 'english_name'],
         // Agriculture records of one farmer (e.g. their own copy of a system's components):
         // named after the farmer, not the Azolla system shared by everyone.
         'agriculture_holder_id' => ['agriculture_holders', 'household_id', ['households', 'english_name']],
@@ -179,6 +181,7 @@ return [
         'community_id' => 'Community',
         'household_id' => 'Household',
         'public_structure_id' => 'Public structure',
+        'town_holder_id' => 'Town holder',
         'profession_id' => 'Profession',
         'household_status_id' => 'Household status',
         'water_holder_status_id' => 'Water status',
@@ -274,6 +277,7 @@ return [
         'community_id' => ['communities', 'english_name'],
         'household_id' => ['households', 'english_name'],
         'public_structure_id' => ['public_structures', 'english_name'],
+        'town_holder_id' => ['town_holders', 'english_name'],
         'profession_id' => ['professions', 'profession_name'],
         'household_status_id' => ['household_statuses', 'status'],
         'water_holder_status_id' => ['water_holder_statuses', 'status'],
