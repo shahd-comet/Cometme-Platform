@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration
 {
     /** Marks the lines written here, so a rollback removes only them. */
-    private const MERGED = 'Agriculture system components updated (merged from earlier lines).';
+    private const MERGED = AgricultureComponentChanges::MERGED;
 
     public function up()
     {
@@ -63,7 +63,8 @@ return new class extends Migration
 
         $groups = [];
         foreach ($rows as $row) {
-            $day = substr((string) $row->created_at, 0, 10);
+            // The day in Palestine time, as new lines are grouped.
+            $day = AgricultureComponentChanges::today((string) $row->created_at)[0];
             $groups[$row->user_id . '|' . $row->agriculture_holder_id . '|' . $row->source . '|' . $day][] = $row;
         }
 

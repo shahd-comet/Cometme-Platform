@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\AgricultureHolder;
 use App\Models\EmployeeActivity;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -17,6 +18,12 @@ use Throwable;
 class AgricultureComponentChanges
 {
     public const DESCRIPTION = 'Agriculture system components updated.';
+
+    /** Lines written by the migration that merged the older per-component lines. */
+    public const MERGED = 'Agriculture system components updated (merged from earlier lines).';
+
+    /** "The same day" is the day in Palestine, as on the Employee Activities page. */
+    private const DAY_TIMEZONE = 'Asia/Hebron';
 
     private const FIELDS = ['quantity' => 'Quantity', 'unit_price' => 'Unit price', 'is_archived' => 'Removed'];
 
@@ -71,14 +78,21 @@ class AgricultureComponentChanges
 
     private static function write(array $change): void
     {
-        [$old, $new] = ActivityChanges::onlyReal($change['old'], $change['new']);
-        if ($new === []) {
-            return;
+        $user = $change['user'];
+        $old = $change['old'];
+        $new = $change['new'];
+
+        // Same employee, same farmer, same day: one line. The earlier line of today is folded into
+        // the new one and moved to the removed table (activities are never edited or deleted).
+        $earlier = ActivityBatch::active() ? null : self::todaysLine($change);
+        if ($earlier) {
+            $old = array_merge($old, (array) $earlier->old_values);   // the day's first old value wins
+            $new = array_merge((array) $earlier->new_values, $new);   // the latest new value wins
         }
 
-        $holder = AgricultureHolder::on($change['connection'])->find($change['holder_id']);
-        $user = $change['user'];
+        [$old, $new] = ActivityChanges::onlyReal($old, $new);
 
+        $holder = AgricultureHolder::on($change['connection'])->find($change['holder_id']);
         $activity = new EmployeeActivity();
         $activity->setConnection($change['connection']);
         $activity->fill([
@@ -95,7 +109,72 @@ class AgricultureComponentChanges
             'source' => $change['source'],
             'created_at' => now(),
         ]);
-        ActivityRecorder::save($activity);
+
+        if (!$earlier) {
+            if ($new !== []) {
+                ActivityRecorder::save($activity);
+            }
+
+            return;
+        }
+
+        DB::connection($change['connection'])->transaction(function () use ($activity, $earlier, $new) {
+            // Changed back to how the day started: the day's line goes, nothing new is written.
+            if ($new !== []) {
+                ActivityRecorder::save($activity);
+            }
+            ActivityArchive::moveIds(ActivityArchive::mainTable(), self::removedTable(), [$earlier->id]);
+        });
+    }
+
+    /**
+     * Today's components line for this employee and farmer (Palestine day), if any.
+     */
+    private static function todaysLine(array $change): ?EmployeeActivity
+    {
+        $removed = self::removedTable();
+        if (!ActivityArchive::connection()->getSchemaBuilder()->hasTable($removed)) {
+            return null;
+        }
+
+        [$from, $to] = self::today();
+        $user = $change['user'];
+
+        return EmployeeActivity::on($change['connection'])
+            ->where('subject_type', AgricultureHolder::class)
+            ->where('subject_id', (string) $change['holder_id'])
+            ->where('action', 'update')
+            ->whereIn('description', [self::DESCRIPTION, self::MERGED])
+            ->where('source', $change['source'])
+            ->when($user, function ($q) use ($user) {
+                $q->where('user_id', $user->id);
+            }, function ($q) {
+                $q->whereNull('user_id');
+            })
+            ->whereBetween('created_at', [$from, $to])
+            ->orderByDesc('id')
+            ->first();
+    }
+
+    /**
+     * Start and end of today in Palestine time, written in the storage timezone.
+     *
+     * @return array{0: string, 1: string}
+     */
+    public static function today(?string $moment = null): array
+    {
+        $storage = config('employee_activities.storage_timezone', config('app.timezone', 'UTC'));
+        $day = $moment ? Carbon::parse($moment, $storage)->setTimezone(self::DAY_TIMEZONE) : Carbon::now(self::DAY_TIMEZONE);
+
+        return [
+            $day->copy()->startOfDay()->setTimezone($storage)->format('Y-m-d H:i:s'),
+            $day->copy()->endOfDay()->setTimezone($storage)->format('Y-m-d H:i:s'),
+        ];
+    }
+
+    private static function removedTable(): string
+    {
+        return (string) config('employee_activities.removed_table', 'employee_activities_removed');
     }
 
     /**
