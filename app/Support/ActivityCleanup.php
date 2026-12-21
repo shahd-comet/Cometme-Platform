@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
 class ActivityCleanup
 {
     public const RULES = [
-        'recalculated_cost' => 'Energy system total cost recalculated by the platform (not an employee edit)',
+        'recalculated_cost' => 'Energy system total cost / number of families recalculated by the platform when a page was opened (not an employee edit)',
         'recalculated_counts' => 'Community household / people counts recalculated for many communities at once when a page was opened',
         'no_change' => 'Saved without a real change (same value written in another form, e.g. 0 → false)',
         'flip_back' => 'Changed and changed back in the same second (e.g. incident status 1 → 34 → 1 when the incidents page was opened)',
@@ -24,6 +24,9 @@ class ActivityCleanup
 
     /** Community fields the communities list used to recalculate (and log) on every visit. */
     private const COMMUNITY_COUNT_FIELDS = ['number_of_household', 'number_of_people', 'camera_service', 'camera_service_beginning_year'];
+
+    /** Energy system fields only the platform writes (the energy cost page recalculates them on every visit). */
+    private const ENERGY_SYSTEM_RECALCULATED = ['total_costs', 'number_of_families'];
 
     /** Fields that never count as a change on their own. */
     private const TIMESTAMPS = ['updated_at', 'created_at'];
@@ -128,7 +131,7 @@ class ActivityCleanup
             if (!$fields) {
                 return 'no_change';
             }
-            if ($row->subject_type === EnergySystem::class && $fields === ['total_costs']) {
+            if ($row->subject_type === EnergySystem::class && !array_diff($fields, self::ENERGY_SYSTEM_RECALCULATED)) {
                 return 'recalculated_cost';
             }
             if ($row->subject_type === Community::class && !array_diff($fields, self::COMMUNITY_COUNT_FIELDS)) {

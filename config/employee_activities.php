@@ -112,6 +112,9 @@ return [
     'name_parents' => [
         'household_id' => ['households', 'english_name'],
         'public_structure_id' => ['public_structures', 'english_name'],
+        // Agriculture records of one farmer (e.g. their own copy of a system's components):
+        // named after the farmer, not the Azolla system shared by everyone.
+        'agriculture_holder_id' => ['agriculture_holders', 'household_id', ['households', 'english_name']],
         'energy_system_id' => ['energy_systems', 'name'],
         'water_system_id' => ['water_systems', 'name'],
         'internet_system_id' => ['internet_systems', 'system_name'],
