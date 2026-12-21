@@ -1,21 +1,12 @@
 <?php
 
-
-
 namespace App\Http\Controllers;
 
-
-
 use Illuminate\Http\Request;
-
 use App\Http\Controllers\Controller;
-
 use App\Providers\RouteServiceProvider;
-
 use Illuminate\Support\Facades\Http;
-
 use Illuminate\Foundation\Auth\AuthenticatesUsers;
-
 use App\Models\User;
 
 use App\Models\Community;
@@ -25,29 +16,20 @@ use App\Models\WorkshopType;
 use App\Models\WorkshopCommunity;
 use App\Models\WorkshopCommunityCoTrainer;
 use App\Models\WorkshopCommunityPhoto;
-use App\Models\WorkshopMultipleLocation;
+use App\Models\WorkshopMultipleLocation; 
 use App\Models\WorkshopIndividualType;
 use App\Exports\AllWorkshopsExport;
 use App\Imports\ImportWorkshops;
 
 use Intervention\Image\Facades\Image;
-
 use Auth;
-
 use DB;
-
 use Route;
-
 use DataTables;
-
 use Excel;
 
-
-
 class AllWorkshopsController extends Controller
-
 {
-
     /**
      * Display a listing of the resource.
      *
@@ -237,27 +219,7 @@ class AllWorkshopsController extends Controller
                             "),
 
                         )
-                        ->groupBy(
-                            'workshop_communities.workshop_type_id',
-                            'workshop_communities.community_id',
-                            'workshop_communities.compound_id',
-                            'workshop_communities.household_id',
-                            'workshop_communities.date',
-                            'workshop_communities.number_of_hours',
-                            'workshop_communities.number_of_male',
-                            'workshop_communities.number_of_female',
-                            'workshop_communities.number_of_youth',
-                            'workshop_communities.lead_by',
-                            'workshop_communities.lawyer',
-                            'workshop_communities.notes',
-                            'workshop_communities.stories',
-                            'workshop_types.english_name',
-                            'communities.english_name',
-                            'compounds.english_name',
-                            'households.english_name',
-                            'lead.name'
-                        )
-
+                        ->groupBy('workshop_communities.id')
                         ->orderByDesc('workshop_communities.date')
                         ->orderByRaw('MAX(workshop_communities.id) DESC');
                 return Datatables::of($data)
@@ -320,7 +282,7 @@ class AllWorkshopsController extends Controller
                         //             '.$count.' Households
                         //         </span>
                         //     </a>
-                        // ';
+                        // '; 
                     })
 
                     ->addColumn('action', function($row) {
@@ -412,6 +374,7 @@ class AllWorkshopsController extends Controller
         $town = null;
         $communities = null;
         $towns = null;
+        $agricultureType = null;
 
         $community = Community::where("is_archived", 0)
             ->where('id', $allWorkshop->community_id)
@@ -452,6 +415,8 @@ class AllWorkshopsController extends Controller
 
         if($allWorkshop->household_id) $household = Household::findOrFail($allWorkshop->household_id);
 
+        $agricultureType = WorkshopIndividualType::where('id', $allWorkshop->workshop_individual_type_id)->first();
+
         $response['allWorkshop'] = $allWorkshop;
         $response['town'] = $town;
         $response['community'] = $community;
@@ -462,6 +427,7 @@ class AllWorkshopsController extends Controller
         $response['coTrainers'] = $coTrainers;
         $response['workshopCommunityPhotos'] = $workshopCommunityPhotos;
         $response['household'] = $household;
+        $response['agricultureType'] = $agricultureType;
 
         return response()->json($response);
     }
@@ -773,32 +739,25 @@ class AllWorkshopsController extends Controller
      * @return \Illuminate\Support\Collection
      */
     public function import(Request $request)
-{
+    {
+        $request->validate(['excel_file' => 'required|file|mimes:xlsx,xls|max:10240']);
 
-    $request->validate([
-    'excel_file' => 'required|file|mimes:xlsx,xls|max:10240',
-], [
-    'excel_file.uploaded' => 'File upload failed. Check file size or php.ini.',
-]);
+        set_time_limit(300);
+        ini_set('memory_limit', '512M'); // the Kobo export has 3,500+ columns
 
+        $import = new ImportWorkshops;
 
-    $path = $request->file('excel_file')->store('temp');
+        try {
+            Excel::import($import, $request->file('excel_file'));
+        } catch (\Throwable $e) {
+            report($e);
 
-    try {
-        Excel::import(new ImportWorkshops, storage_path('app/' . $path));
+            return back()->with('import_errors', ['The file could not be read: ' . $e->getMessage()]);
+        }
 
-        \Storage::delete($path);
-
-        return back()->with('success', 'Excel Data imported successfully!');
-    } catch (\Exception $e) {
-
-        \Storage::delete($path);
-
-        dd(
-            $e->getMessage(),
-            $e->getFile(),
-            $e->getLine() 
-        );
+        return back()
+            ->with('import_summary', "Imported {$import->imported}, skipped {$import->duplicates} duplicates, failed " . count($import->errors) . '.')
+            ->with('import_errors', $import->errors)
+            ->with('import_warnings', $import->warnings);
     }
-}
 }

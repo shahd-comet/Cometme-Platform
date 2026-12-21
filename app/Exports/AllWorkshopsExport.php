@@ -2,334 +2,98 @@
 
 namespace App\Exports;
 
-use Maatwebsite\Excel\Concerns\FromCollection;
-use Maatwebsite\Excel\Concerns\WithHeadings;
-use Maatwebsite\Excel\Concerns\WithTitle;
-use Maatwebsite\Excel\Concerns\WithStyles;
-use Maatwebsite\Excel\Concerns\ShouldAutoSize;
-use Maatwebsite\Excel\Concerns\WithEvents;
+use Illuminate\Support\Facades\DB;
+use Maatwebsite\Excel\Concerns\{FromCollection, ShouldAutoSize, WithEvents, WithHeadings, WithStrictNullComparison, WithTitle};
 use Maatwebsite\Excel\Events\AfterSheet;
-use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
-use PhpOffice\PhpSpreadsheet\Style\Fill;
-use PhpOffice\PhpSpreadsheet\Style\Border;
-use App\Models\WorkshopCommunity;
-use DB;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 
-class AllWorkshopsExport implements
-    FromCollection,
-    WithHeadings,
-    WithTitle,
-    ShouldAutoSize,
-    WithStyles,
-    WithEvents
+// WithStrictNullComparison makes zeros appear as 0 instead of blank cells.
+class AllWorkshopsExport implements FromCollection, WithHeadings, WithTitle, ShouldAutoSize, WithEvents, WithStrictNullComparison
 {
-    protected $request;
+    private const HEADINGS = ['ID', 'Workshop Type', 'Individual / Group', 'Agriculture Type', 'Coverage',
+        'Community / Town', 'Compound', 'Region', 'Place', 'Date', '# of Hours', '# of Male', '# of Female',
+        '# of Youth', 'Total Participants', 'Individual Household', 'Household ID', 'Group Households',
+        'Group Household IDs', 'Lead By', 'Co-Trainers', 'Submitted By', 'Updated By', 'Lawyer', 'Notes',
+        'Feedback / Stories', 'Signature URL', 'Created At', 'Updated At'];
 
-    public function __construct($request)
-    {
-        $this->request = $request;
-    }
+    public function __construct(protected $request) {}
 
     public function collection()
     {
-        $query = DB::table('workshop_communities')
+        DB::statement('SET SESSION group_concat_max_len = 100000'); // default cuts long lists at 1024
 
-            // Direct community and town
-            ->leftJoin(
-                'communities',
-                'workshop_communities.community_id',
-                '=',
-                'communities.id'
-            )
+        $places = fn (string $table) => "(SELECT GROUP_CONCAT(DISTINCT p.english_name SEPARATOR ', ')
+            FROM workshop_multiple_locations m JOIN {$table} p ON p.id = m." . ($table === 'towns' ? 'town_id' : 'community_id') . "
+            WHERE m.workshop_community_id = w.id AND m.is_archived = 0)";
+        $households = fn (string $column) => "(SELECT GROUP_CONCAT(h.{$column} ORDER BY h.english_name SEPARATOR ', ')
+            FROM workshop_group_households g JOIN households h ON h.id = g.household_id
+            WHERE g.workshop_community_id = w.id)";
+        $individual = '(w.household_id IS NOT NULL OR w.workshop_individual_type_id IS NOT NULL)';
+        $multiCommunities = $places('communities');
+        $multiTowns = $places('towns');
 
-            ->leftJoin(
-                'towns',
-                'workshop_communities.town_id',
-                '=',
-                'towns.id'
-            )
+        $query = DB::table('workshop_communities as w')
+            ->leftJoin('workshop_types as type', 'type.id', '=', 'w.workshop_type_id')
+            ->leftJoin('workshop_individual_types as sub', 'sub.id', '=', 'w.workshop_individual_type_id')
+            ->leftJoin('communities as c', 'c.id', '=', 'w.community_id')
+            ->leftJoin('towns as t', 't.id', '=', 'w.town_id')
+            ->leftJoin('regions as r', 'r.id', '=', DB::raw('COALESCE(c.region_id, t.region_id)'))
+            ->leftJoin('compounds as cp', 'cp.id', '=', 'w.compound_id')
+            ->leftJoin('households as hh', 'hh.id', '=', 'w.household_id')
+            ->leftJoin('users as lead', 'lead.id', '=', 'w.lead_by')
+            ->leftJoin('users as sb', 'sb.id', '=', 'w.submitted_by')
+            ->leftJoin('users as ub', 'ub.id', '=', 'w.updated_by')
+            ->where('w.is_archived', 0)
+            ->orderByDesc('w.date')
+            ->selectRaw("w.id, type.english_name AS type,
+                IF({$individual}, 'Individual', 'Group') AS kind, sub.english_name AS subtype,
+                CASE WHEN w.community_id IS NOT NULL THEN 'Single Community'
+                     WHEN w.town_id IS NOT NULL THEN 'Single Town'
+                     WHEN {$multiCommunities} IS NOT NULL THEN 'Multiple Communities'
+                     WHEN {$multiTowns} IS NOT NULL THEN 'Multiple Towns' ELSE 'Unknown' END AS coverage,
+                COALESCE(c.english_name, t.english_name, {$multiCommunities}, {$multiTowns}) AS location,
+                cp.english_name AS compound, r.english_name AS region, w.workshop_place, w.date, w.number_of_hours,
+                COALESCE(w.number_of_male, 0) AS male, COALESCE(w.number_of_female, 0) AS female,
+                COALESCE(w.number_of_youth, 0) AS youth, 0 AS total,
+                hh.english_name AS household, hh.comet_id AS household_comet_id,
+                {$households('english_name')} AS group_households, {$households('comet_id')} AS group_ids,
+                lead.name AS lead_name,
+                (SELECT GROUP_CONCAT(DISTINCT u.name SEPARATOR ', ') FROM workshop_community_co_trainers ct
+                    JOIN users u ON u.id = ct.user_id WHERE ct.workshop_community_id = w.id) AS co_trainers,
+                sb.name AS submitted, ub.name AS updated, w.lawyer, w.notes, w.stories,
+                w.household_signature_url, w.created_at, w.updated_at");
 
-            ->leftJoin(
-                'regions',
-                'communities.region_id',
-                '=',
-                'regions.id'
-            )
-
-            ->leftJoin(
-                'regions as town_regions',
-                'towns.region_id',
-                '=',
-                'town_regions.id'
-            )
-
-            ->leftJoin(
-                'compounds',
-                'workshop_communities.compound_id',
-                '=',
-                'compounds.id'
-            )
-
-            ->join(
-                'workshop_types',
-                'workshop_communities.workshop_type_id',
-                '=',
-                'workshop_types.id'
-            )
-
-            ->leftJoin(
-                'households',
-                'workshop_communities.household_id',
-                '=',
-                'households.id'
-            )
-
-            ->join(
-                'users as lead',
-                'workshop_communities.lead_by',
-                '=',
-                'lead.id'
-            )
-
-            // Multiple communities and towns
-            ->leftJoin('workshop_multiple_locations', function ($join) {
-                $join->on(
-                    'workshop_communities.id',
-                    '=',
-                    'workshop_multiple_locations.workshop_community_id'
-                )->where('workshop_multiple_locations.is_archived', 0);
-            })
-
-            ->leftJoin(
-                'communities as group_communities',
-                'workshop_multiple_locations.community_id',
-                '=',
-                'group_communities.id'
-            )
-
-            ->leftJoin(
-                'towns as group_towns',
-                'workshop_multiple_locations.town_id',
-                '=',
-                'group_towns.id'
-            )
-
-            // Co-trainers
-            ->leftJoin(
-                'workshop_community_co_trainers',
-                'workshop_communities.id',
-                '=',
-                'workshop_community_co_trainers.workshop_community_id'
-            )
-
-            ->leftJoin(
-                'users as co_trainers',
-                'workshop_community_co_trainers.user_id',
-                '=',
-                'co_trainers.id'
-            )
-
-            // Group households
-            ->leftJoin(
-                'workshop_group_households',
-                'workshop_communities.id',
-                '=',
-                'workshop_group_households.workshop_community_id'
-            )
-
-            ->leftJoin(
-                'households as group_households',
-                'workshop_group_households.household_id',
-                '=',
-                'group_households.id'
-            )
-
-            // Individual workshop types
-            ->leftJoin(
-                'workshop_individual_types',
-                'workshop_communities.workshop_individual_type_id',
-                '=',
-                'workshop_individual_types.id'
-            )
-
-            ->where('workshop_communities.is_archived', 0)
-
-            ->select(
-
-                'workshop_types.english_name as workshop_type',
-
-                // Column B: Community / Town / Multiple Communities / Multiple Towns
-                DB::raw("
-                    CASE
-                        WHEN workshop_communities.community_id IS NOT NULL
-                            THEN communities.english_name
-
-                        WHEN workshop_communities.town_id IS NOT NULL
-                            THEN towns.english_name
-
-                        WHEN COUNT(DISTINCT group_communities.id) > 0
-                            THEN GROUP_CONCAT(
-                                DISTINCT group_communities.english_name
-                                ORDER BY group_communities.english_name
-                                SEPARATOR ', '
-                            )
-
-                        WHEN COUNT(DISTINCT group_towns.id) > 0
-                            THEN GROUP_CONCAT(
-                                DISTINCT group_towns.english_name
-                                ORDER BY group_towns.english_name
-                                SEPARATOR ', '
-                            )
-
-                        ELSE ''
-                    END AS community
-                "),
-
-                // Coverage: Keep the original coverage logic
-                DB::raw("
-                    CASE
-                        WHEN workshop_communities.community_id IS NOT NULL
-                            THEN 'Single Community'
-
-                        WHEN workshop_communities.town_id IS NOT NULL
-                            THEN 'Single Town'
-
-                        WHEN COUNT(DISTINCT group_communities.id) > 0
-                            THEN 'Multiple Communities'
-
-                        WHEN COUNT(DISTINCT group_towns.id) > 0
-                            THEN 'Multiple Towns'
-
-                        ELSE 'Unknown'
-                    END AS coverage
-                "),
-
-                // Place: From workshop_communities.workshop_place
-                'workshop_communities.workshop_place as place',
-
-                'compounds.english_name as compound',
-                DB::raw('IFNULL(regions.english_name, towns.english_name) 
-                    as region'),
-                'workshop_communities.date',
-
-                // Workshop specific type
-                DB::raw("
-                    CASE
-                        WHEN workshop_communities.workshop_individual_type_id IS NOT NULL
-                            AND workshop_communities.workshop_type_id = 6
-                        THEN workshop_individual_types.english_name
-                        ELSE 'Group'
-                    END AS is_household
-                "),
- 
-                // Households
-                DB::raw("
-                    CONCAT_WS(
-                        ', ',
-                        households.english_name,
-                        GROUP_CONCAT(
-                            DISTINCT group_households.english_name
-                            SEPARATOR ', '
-                        )
-                    ) AS households
-                "),
-
-                'workshop_communities.number_of_hours',
-
-                // Total participants
-                DB::raw("
-                    CASE
-                        WHEN households.id IS NOT NULL
-                            AND workshop_communities.workshop_type_id = 6
-                        THEN
-                            COALESCE(workshop_communities.number_of_male, 0)
-                            + COALESCE(workshop_communities.number_of_female, 0)
-                        ELSE
-                            COALESCE(workshop_communities.number_of_male, 0)
-                            + COALESCE(workshop_communities.number_of_female, 0)
-                            + COALESCE(workshop_communities.number_of_youth, 0)
-                    END AS total_participants
-                "),
-
-                // Number of male
-                DB::raw("
-                    CASE
-                        WHEN households.id IS NOT NULL
-                            AND workshop_communities.workshop_type_id = 6
-                        THEN 1
-                        ELSE workshop_communities.number_of_male
-                    END AS number_of_male
-                "),
-
-                'workshop_communities.number_of_female',
-                'workshop_communities.number_of_youth',
-
-                'lead.name as lead_user_name',
-
-                // Co-trainers
-                DB::raw("
-                    GROUP_CONCAT(DISTINCT co_trainers.name)
-                    AS co_trainer
-                "),
-
-                'workshop_communities.lawyer',
-                'workshop_communities.notes',
-                'workshop_communities.stories'
-            )
-
-            ->groupBy('workshop_communities.id');
-
-        // Filter by community
-        if ($this->request->community_id) {
-            $query->where(
-                'communities.id',
-                $this->request->community_id
-            );
+        foreach (['community_id', 'town_id'] as $column) {
+            if ($ids = array_filter((array) $this->request->input($column))) {
+                $query->where(fn ($q) => $q->whereIn("w.{$column}", $ids)->orWhereIn('w.id',
+                    DB::table('workshop_multiple_locations')->whereIn($column, $ids)->where('is_archived', 0)->select('workshop_community_id')));
+            }
+        }
+        foreach (['workshop_type_id', 'lead_by'] as $column) {
+            if ($ids = array_filter((array) $this->request->input($column))) {
+                $query->whereIn("w.{$column}", $ids);
+            }
+        }
+        if ($from = $this->request->input('date_from')) {
+            $query->whereDate('w.date', '>=', $from);
+        }
+        if ($to = $this->request->input('date_to')) {
+            $query->whereDate('w.date', '<=', $to);
         }
 
-        // Filter by workshop type
-        if ($this->request->workshop_type_id) {
-            $query->where(
-                'workshop_types.id',
-                $this->request->workshop_type_id
-            );
-        }
+        return $query->get()->values()->map(function ($record, $index) {
+            // Typed text starting with "=" must not run as an Excel formula.
+            $row = array_map(fn ($v) => is_string($v) && str_starts_with($v, '=') ? ' ' . $v : $v, (array) $record);
+            $line = $index + 2;
+            $row['total'] = "=L{$line}+M{$line}+N{$line}"; // male + female + youth
 
-        // Filter by completed date
-        if ($this->request->completed_date) {
-            $query->where(
-                'workshop_communities.date',
-                '>=',
-                $this->request->completed_date
-            );
-        }
-
-        return $query->get();
+            return $row;
+        });
     }
 
     public function headings(): array
     {
-        return [
-            'Workshop Type',
-            'Community',
-            'Coverage',
-            'Place',
-            'Compound',
-            'Region',
-            'Workshop Date',
-            'Workshop Specific Type',
-            'Household/s',
-            '# of Hours',
-            'Total Participants',
-            '# of Male',
-            '# of Female',
-            '# of Youth',
-            'Lead By',
-            'Co-Trainers',
-            'Lawyer',
-            'Notes',
-            'Focus group feedback/stories'
-        ];
+        return self::HEADINGS;
     }
 
     public function title(): string
@@ -337,94 +101,41 @@ class AllWorkshopsExport implements
         return 'All Workshops';
     }
 
+    /** Same look as the original export file. */
     public function registerEvents(): array
     {
-        return [
-            AfterSheet::class => function (AfterSheet $event) {
+        return [AfterSheet::class => function (AfterSheet $event) {
+            $sheet = $event->sheet->getDelegate();
+            $rows = $sheet->getHighestRow();
+            $last = Coordinate::stringFromColumnIndex(count(self::HEADINGS));
+            $all = "A1:{$last}{$rows}";
 
-                $sheet = $event->sheet->getDelegate();
+            $sheet->freezePane('A2');
+            $sheet->setAutoFilter($all);
+            $sheet->getStyle($all)->getBorders()->getAllBorders()->setBorderStyle('thin');
+            $sheet->getStyle($all)->getAlignment()->setVertical('center');
 
-                $highestRow = $sheet->getHighestRow();
+            $sheet->getStyle("A1:{$last}1")->applyFromArray([
+                'font' => ['bold' => true, 'size' => 12, 'color' => ['rgb' => 'FFFFFF']],
+                'fill' => ['fillType' => 'solid', 'startColor' => ['rgb' => '1F4E78']],
+                'alignment' => ['horizontal' => 'center', 'vertical' => 'center'],
+            ]);
 
-                // Freeze header row
-                $sheet->freezePane('A2');
+            for ($row = 2; $row <= $rows; $row += 2) {
+                $sheet->getStyle("A{$row}:{$last}{$row}")->getFill()
+                    ->setFillType('solid')->getStartColor()->setRGB('F7F9FC');
+            }
 
-                // Borders
-                $sheet->getStyle("A1:S{$highestRow}")
-                    ->getBorders()
-                    ->getAllBorders()
-                    ->setBorderStyle(Border::BORDER_THIN);
+            // L to O: male, female, youth and total participants
+            $sheet->getStyle("L1:O{$rows}")->getFill()->setFillType('solid')->getStartColor()->setRGB('8A6A0C');
+            $sheet->getStyle("K1:O{$rows}")->getAlignment()->setHorizontal('center');
 
-                // Zebra striping
-                for ($row = 2; $row <= $highestRow; $row++) {
+            foreach (['R', 'S', 'Y', 'Z'] as $column) { // long text
+                $sheet->getColumnDimension($column)->setAutoSize(false)->setWidth(50);
+                $sheet->getStyle("{$column}2:{$column}{$rows}")->getAlignment()->setWrapText(true);
+            }
 
-                    if ($row % 2 == 0) {
-                        $sheet->getStyle("A{$row}:S{$row}")
-                            ->getFill()
-                            ->setFillType(Fill::FILL_SOLID)
-                            ->getStartColor()
-                            ->setRGB('F7F9FC');
-                    }
-                }
-
-                // Center numeric columns
-                $sheet->getStyle("J2:P{$highestRow}")
-                    ->getAlignment()
-                    ->setHorizontal('center');
-
-                // Highlight participant section
-                $sheet->getStyle("K1:O{$highestRow}")
-                    ->getFill()
-                    ->setFillType(Fill::FILL_SOLID)
-                    ->getStartColor()
-                    ->setRGB('8A6A0C');
-
-                // Wrap notes and stories
-                $sheet->getStyle("R2:S{$highestRow}")
-                    ->getAlignment()
-                    ->setWrapText(true);
-
-                // Auto row height
-                $sheet->getDefaultRowDimension()
-                    ->setRowHeight(-1);
-
-                // Vertical alignment
-                $sheet->getStyle("A1:S{$highestRow}")
-                    ->getAlignment()
-                    ->setVertical('center');
-
-                // Header height
-                $sheet->getRowDimension(1)->setRowHeight(25);
-            },
-        ];
-    }
-
-    public function styles(Worksheet $sheet)
-    {
-        $sheet->setAutoFilter('A1:S1');
-
-        $sheet->getStyle('A1:S1')->applyFromArray([
-            'font' => [
-                'bold' => true,
-                'size' => 12,
-                'color' => [
-                    'rgb' => 'FFFFFF'
-                ],
-            ],
-
-            'fill' => [
-                'fillType' => Fill::FILL_SOLID,
-                'startColor' => [
-                    'rgb' => '1F4E78'
-                ],
-            ],
-
-            'alignment' => [
-                'horizontal' => 'center',
-                'vertical' => 'center',
-            ],
-        ]);
-
-        return [];
+            $sheet->getRowDimension(1)->setRowHeight(25);
+        }];
     }
 }

@@ -1,712 +1,243 @@
-@php
-
-  $pricingModal = true;
-
-@endphp
+@php $pricingModal = true; @endphp
 
 @extends('layouts/layoutMaster')
-
-@section('title', 'workshops')
-
+@section('title', 'Workshops')
 @include('layouts.all')
 
 @section('content')
-
-<p>
-    <button class="btn btn-primary" type="button" data-toggle="collapse" 
-        data-target="#collapseAllWorkshopsExport" aria-expanded="false" 
-        aria-controls="collapseAllWorkshopsExport"> 
-        <i class="menu-icon tf-icons bx bx-export"></i>
-        Export Data
-    </button> 
-</p> 
-
-
-<div class="collapse multi-collapse container mb-4" id="collapseAllWorkshopsExport">
-    <div class="container">
-        <div class="row">
-            <div class="col-md-12">
-                <div class="card">
-                    <div class="card-header">
-                        <div class="row">
-                            <div class="col-xl-10 col-lg-10 col-md-10">
-                                <h5>
-                                    Export All Workshops Report 
-                                    <i class='fa-solid fa-file-excel text-info'></i>
-                                </h5>
-                            </div>
-                            <div class="col-xl-2 col-lg-2 col-md-2">
-
-                                <fieldset class="form-group">
-
-                                    <button class="" id="clearAllWorkshopsFiltersButton">
-
-                                    <i class='fa-solid fa-eraser'></i>
-
-                                        Clear Filters
-
-                                    </button>
-
-                                </fieldset>
-
-                            </div>
-
-                        </div>
-
-                    </div>
-
-                    <form method="POST" enctype='multipart/form-data' 
-
-                        action="{{ route('all-workshop.export') }}">
-
-                        @csrf 
-
-                        <div class="card-body"> 
-
-                            <div class="row">
-
-                                <div class="col-xl-3 col-lg-3 col-md-3">
-
-                                    <fieldset class="form-group">
-
-                                        <label class='col-md-12 control-label'>Community</label>
-
-                                        <select name="community_id" class="selectpicker form-control" 
-
-                                            data-live-search="true">
-
-                                            <option disabled selected>Choose one...</option>
-
-                                            @foreach($communities as $community)
-
-                                                <option value="{{$community->id}}">{{$community->english_name}}</option>
-
-                                            @endforeach
-
-                                        </select> 
-
-                                    </fieldset>
-
-                                </div>
-
-                                <div class="col-xl-3 col-lg-3 col-md-3">
-
-                                    <fieldset class="form-group">
-
-                                        <label class='col-md-12 control-label'>Workshop Type</label>
-
-                                        <select name="workshop_type_id" class="selectpicker form-control" 
-
-                                            data-live-search="true">
-
-                                            <option disabled selected>Choose one...</option>
-
-                                            @foreach($workshopTypes as $workshopType)
-
-                                                <option value="{{$workshopType->id}}">{{$workshopType->english_name}}</option>
-
-                                            @endforeach
-
-                                        </select> 
-
-                                    </fieldset>
-
-                                </div>
-
-                                <div class="col-xl-3 col-lg-3 col-md-3">
-
-                                    <fieldset class="form-group">
-
-                                        <label class='col-md-12 control-label'>Workshop Date</label>
-
-                                        <input type="date" name="completed_date" class="form-control"
-
-                                            id="filterByCompletedDateExport">
-
-                                        </select> 
-
-                                    </fieldset>
-
-                                </div>
-
-                                <div class="col-xl-3 col-lg-3 col-md-3">
-
-                                    <label class='col-md-12 control-label'>Download Excel</label>
-
-                                    <button class="btn btn-info" type="submit">
-
-                                        <i class='fa-solid fa-file-excel'></i>
-
-                                        Export Excel
-
-                                    </button>
-
-                                </div>
-
-                            </div>
-
-                        </div>
-
-                    </form>
-
-                </div>  
-
-            </div>
-
-        </div> 
-
-    </div> 
-
+<style>
+    .ws-card { border: 0; border-radius: 14px; box-shadow: 0 2px 14px rgba(0,0,0,.06); }
+    .ws-label { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: #8592a3; }
+    #allWorkshopTable tbody td { vertical-align: middle; }
+    #allWorkshopTable tbody a { cursor: pointer; margin: 0 .3rem; font-size: 1.05rem; }
+</style>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h4 class="mb-0"><span class="text-muted fw-light">All /</span> Workshops</h4>
+    <div class="d-flex gap-2">
+        <button class="btn btn-outline-success" type="button" data-bs-toggle="collapse" data-bs-target="#importPanel">
+            <i class="fa-solid fa-upload me-1"></i> Import
+        </button>
+        <button class="btn btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#exportPanel">
+            <i class="fa-solid fa-file-excel me-1"></i> Export
+        </button>
+    </div>
 </div>
 
-
-
-
-
-<h4 class="py-3 breadcrumb-wrapper mb-4">
-
-  <span class="text-muted fw-light">All </span>Workshops
-
-</h4>
-
-
-
-@if(session()->has('message'))
-
-    <div class="row">
-
-        <div class="alert alert-success">
-
-            {{ session()->get('message') }}
-
+@foreach(['message', 'success', 'import_summary'] as $key)
+    @if(session($key))<div class="alert alert-info">{{ session($key) }}</div>@endif
+@endforeach
+@foreach(['import_errors' => 'danger', 'import_warnings' => 'warning'] as $key => $color)
+    @if(session($key))
+        <div class="alert alert-{{ $color }}" style="max-height:220px;overflow:auto">
+            <ul class="mb-0">@foreach(session($key) as $line)<li>{{ $line }}</li>@endforeach</ul>
         </div>
+    @endif
+@endforeach
 
+<div class="collapse {{ $errors->has('excel_file') ? 'show' : '' }}" id="importPanel">
+    <div class="card ws-card mb-3">
+        <form class="card-body" method="POST" action="{{ route('all-workshop.import') }}"
+              enctype="multipart/form-data" id="importForm">
+            @csrf
+            <label class="ws-label" for="excel_file">Kobo export (.xlsx or .xls, up to 10 MB)</label>
+            <div class="input-group">
+                <input type="file" name="excel_file" id="excel_file" class="form-control" accept=".xlsx,.xls" required>
+                <button class="btn btn-success" type="submit" id="importButton">Process</button>
+            </div>
+            @error('excel_file')<div class="text-danger mt-2">{{ $message }}</div>@enderror
+        </form>
     </div>
+</div>
 
-@endif
-
-
-
-<div class="container">
-
-    <div class="card my-2">
-
-        <div class="card-header">
-
-            <div class="row">
-                <div class="col-xl-3 col-lg-3 col-md-3">
-                    <fieldset class="form-group">
-                        <label class='col-md-12 control-label'>Filter By Community</label>
-                        <select name="community_id" class="selectpicker form-control" 
-                            data-live-search="true" id="filterByCommunity">
-                            <option disabled selected>Choose one...</option>
-                            @foreach($communities as $community)
-                                <option value="{{$community->id}}">{{$community->english_name}}</option>
-                            @endforeach
-                        </select> 
-                    </fieldset>
+<div class="collapse" id="exportPanel">
+    <div class="card ws-card mb-3">
+        <form class="card-body row g-3" method="POST" action="{{ route('all-workshop.export') }}">
+            @csrf
+            <div class="col-md-4"><label class="ws-label">Date from</label><input type="date" name="date_from" class="form-control"></div>
+            <div class="col-md-4"><label class="ws-label">Date to</label><input type="date" name="date_to" class="form-control"></div>
+            @foreach([['community_id', 'Community', $communities, 'english_name'], ['town_id', 'Town', $towns, 'english_name'],
+                ['workshop_type_id', 'Workshop type', $workshopTypes, 'english_name'], ['lead_by', 'Lead by', $users, 'name']] as [$field, $label, $items, $column])
+                <div class="col-md-4">
+                    <label class="ws-label">{{ $label }}</label>
+                    <select name="{{ $field }}[]" class="selectpicker form-control" multiple data-live-search="true" title="All">
+                        @foreach($items as $item)<option value="{{ $item->id }}">{{ $item->{$column} }}</option>@endforeach
+                    </select>
                 </div>
-                <div class="col-xl-3 col-lg-3 col-md-3">
-                    <fieldset class="form-group">
-                        <label class='col-md-12 control-label'>Filter By Town</label>
-                        <select name="town_id" class="selectpicker form-control" 
-                            data-live-search="true" id="filterByTown">
-                            <option disabled selected>Choose one...</option>
-                            @foreach($towns as $town)
-                                <option value="{{$town->id}}">{{$town->english_name}}</option>
-                            @endforeach
-                        </select> 
-                    </fieldset>
-                </div>
-
-                <div class="col-xl-3 col-lg-3 col-md-3">
-                    <fieldset class="form-group">
-                        <label class='col-md-12 control-label'>Filter By Workshop Type</label>
-                        <select name="workshop_type_id" class="selectpicker form-control" 
-                            data-live-search="true" id="filterByWorkshopType">
-                            <option disabled selected>Choose one...</option>
-                            @foreach($workshopTypes as $workshopType)
-                                <option value="{{$workshopType->id}}">{{$workshopType->english_name}}</option>
-                            @endforeach
-                        </select> 
-                    </fieldset>
-                </div>
-                
-                <div class="col-xl-3 col-lg-3 col-md-3">
-                    <fieldset class="form-group">
-                        <label class='col-md-12 control-label'>Filter By Coverage</label>
-                        <select name="workshop_coverage" class="selectpicker form-control" 
-                            data-live-search="true" id="filterByCoverage">
-                            <option disabled selected>Choose one...</option>
-                            <option value="single_community">Single Community</option>
-                            <option value="multiple_communities">Multiple Communities</option>
-                            <option value="single_town">Single Town</option>
-                            <option value="multiple_towns">Multiple Towns</option>
-                        </select> 
-                    </fieldset>
-                </div>
-            </div> <br>
-
-            <div class="row">
-                <div class="col-xl-3 col-lg-3 col-md-3">
-                    <fieldset class="form-group">
-                        <label class='col-md-12 control-label'>Filter By Workshop Date (from)</label>
-                        <input type="date" name="completed_date" class="form-control"
-                            id="filterByDate">
-                        </select> 
-                    </fieldset>
-                </div>
-
-                <div class="col-xl-3 col-lg-3 col-md-3" >
-                    <fieldset class="form-group">
-                        <label class='col-md-12 control-label'>Clear All Filters</label>
-                        <button class="btn btn-dark" id="clearFiltersButton">
-                            <i class='fa-solid fa-eraser'></i>
-                            Clear Filters
-                        </button>
-                    </fieldset>
-                </div>
+            @endforeach
+            <div class="col-12 d-flex gap-2">
+                <button class="btn btn-success" type="submit">Download Excel</button>
+                <button class="btn btn-label-secondary" type="reset" id="clearExport">Clear</button>
             </div>
+        </form>
+    </div>
+</div>
+
+<div class="card ws-card mb-3">
+    <div class="card-body row g-3">
+        <div class="col-md-4">
+            <label class="ws-label">Search</label>
+            <input type="search" id="wsSearch" class="form-control" placeholder="Community or workshop type">
         </div>
-
-
-        <hr>
-
-        <div class="card-body">
-
-
-
-            <h5 class="py-3 breadcrumb-wrapper mb-4">
-
-                <span class="text-muted fw-light">Import </span>Workshop Details
-
-            </h5>
-
-
-
-            <div class="row">
-
-                <form action="{{route('all-workshop.import')}}" method="POST" enctype="multipart/form-data">
-
-                    @csrf
-
-                    <div class="col-xl-3 col-lg-3 col-md-3">
-
-                        <input type="file" name="excel_file" class="form-control-file" id="excel_file"required>
-
-                        @error('excel_file')
-
-                        <div class="text-danger mt-2">{{ $message }}</div>
-
-                        @enderror
-
-                    </div> <br>
-
-                    <div class="col-xl-3 col-lg-3 col-md-3">
-
-                        <button id="workshopsImportButton" type="submit" class="btn btn-success btn-block">
-
-                            <i class='fa-solid fa-upload'></i>
-
-                            Proccess
-
-                        </button>
-
-                    </div>
-
-                </form>
-
-            </div>
-
-            <br>
-            <table id="allWorkshopTable" 
-                class="table table-striped data-table-all-workshop my-2">
-                <thead>
-                    <tr>
-                        <th>WORKSHOP COVERAGE</th>
-                        <th class="text-center">Community/Town</th>
-                        <th class="text-center">Individual</th>
-                        <th class="text-center">Type</th>
-                        <th class="text-center">Date</th>
-                        <th class="text-center">Lead By</th>
-                        <th class="text-center">Options</th>
-                    </tr>
-                </thead>
-                <tbody>
-                </tbody>
-            </table>
+        <div class="col-md-4">
+            <label class="ws-label">Community</label>
+            <select id="filterByCommunity" class="selectpicker form-control ws-filter" data-live-search="true">
+                <option value="">All</option>
+                @foreach($communities as $community)<option value="{{ $community->id }}">{{ $community->english_name }}</option>@endforeach
+            </select>
         </div>
+        <div class="col-md-4">
+            <label class="ws-label">Town</label>
+            <select id="filterByTown" class="selectpicker form-control ws-filter" data-live-search="true">
+                <option value="">All</option>
+                @foreach($towns as $town)<option value="{{ $town->id }}">{{ $town->english_name }}</option>@endforeach
+            </select>
+        </div>
+        <div class="col-md-4">
+            <label class="ws-label">Workshop type</label>
+            <select id="filterByWorkshopType" class="selectpicker form-control ws-filter" data-live-search="true">
+                <option value="">All</option>
+                @foreach($workshopTypes as $type)<option value="{{ $type->id }}">{{ $type->english_name }}</option>@endforeach
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="ws-label">Coverage</label>
+            <select id="filterByCoverage" class="selectpicker form-control ws-filter">
+                <option value="">All</option>
+                <option value="single_community">Single Community</option>
+                <option value="multiple_communities">Multiple Communities</option>
+                <option value="single_town">Single Town</option>
+                <option value="multiple_towns">Multiple Towns</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="ws-label">Date from</label>
+            <input type="date" id="filterByDate" class="form-control ws-filter">
+        </div>
+        <div class="col-md-2 d-flex align-items-end">
+            <button type="button" class="btn btn-label-secondary w-100" id="clearFilters">Clear</button>
+        </div>
+    </div>
+</div>
+
+<div class="card ws-card">
+    <div class="card-body table-responsive">
+        <table id="allWorkshopTable" class="table table-hover w-100">
+            <thead><tr>
+                <th>Coverage</th><th>Community / Town</th><th>Households</th><th>Type</th>
+                <th>Date</th><th>Lead by</th><th class="text-center">Options</th>
+            </tr></thead>
+        </table>
     </div>
 </div>
 
 <div class="modal fade" id="householdsModal" tabindex="-1">
-    <div class="modal-dialog">
-        <div class="modal-content">
-
-            <div class="modal-header">
-                <h5 class="modal-title">Households</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-
-            <div class="modal-body">
-                <ul id="householdsList"></ul>
-            </div>
-
+    <div class="modal-dialog modal-dialog-scrollable"><div class="modal-content">
+        <div class="modal-header">
+            <h5 class="modal-title">Households</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
         </div>
-    </div>
+        <div class="modal-body"><ul class="list-group" id="householdsList"></ul></div>
+    </div></div>
 </div>
 
 @include('workshop.show')
 
-<script type="text/javascript">
+<script>
+$(function () {
+    const esc = v => $('<div>').text(v ?? '').html();
+    const badges = {'Single Community': 'primary', 'Single Town': 'info',
+        'Multiple Communities': 'success', 'Multiple Towns': 'warning'};
 
+    const initial = new URLSearchParams(location.search).get('filterByCommunity');
+    if (initial) $('#filterByCommunity').val(initial).selectpicker('refresh');
 
-    var table;
-    function DataTableContent() {
+    const table = $('#allWorkshopTable').DataTable({
+        processing: true,
+        serverSide: true,
+        ordering: false,
+        dom: 'rt<"d-flex flex-wrap justify-content-between align-items-center mt-3"lip>',
+        ajax: {
+            url: "{{ route('all-workshop.index') }}",
+            data: d => Object.assign(d, {
+                search: $('#wsSearch').val(),
+                community_filter: $('#filterByCommunity').val(),
+                town_filter: $('#filterByTown').val(),
+                coverage_filter: $('#filterByCoverage').val(),
+                type_filter: $('#filterByWorkshopType').val(),
+                date_filter: $('#filterByDate').val()
+            })
+        },
+        columns: [
+            {data: 'workshop_coverage', render: v =>
+                `<span class="badge bg-label-${badges[v] || 'secondary'}">${v || 'Unknown'}</span>`},
+            {data: null, render: (d, t, row) => {
+                const places = [row.community_name, row.town_name, row.multiple_community_names,
+                    row.multiple_town_names].filter(Boolean).join(', ');
+                return (places || '—') + (row.compound ? `<br><small class="text-muted">${row.compound}</small>` : '');
+            }},
+            {data: 'is_household'},
+            {data: 'workshop_type'},
+            {data: 'date'},
+            {data: 'lead_user_name', render: (v, t, row) =>
+                v + (row.co_trainer ? `<br><small class="text-muted">with ${row.co_trainer}</small>` : '')},
+            {data: 'action', className: 'text-center'}
+        ]
+    });
 
-        table = $('.data-table-all-workshop').DataTable({
-            processing: true,
-            serverSide: true,
-            ajax: {
-                url: "{{ route('all-workshop.index') }}",
-                data: function (d) {
-                    d.search = $('input[type="search"]').val();
-                    d.community_filter = $('#filterByCommunity').val();
-                    d.town_filter = $('#filterByTown').val();
-                    d.coverage_filter = $('#filterByCoverage').val();
-                    d.type_filter = $('#filterByWorkshopType').val();
-                    d.date_filter = $('#filterByDate').val();
-                    
-                }
-            },
+    let timer;
+    $('#wsSearch').on('input', () => { clearTimeout(timer); timer = setTimeout(() => table.ajax.reload(), 350); });
+    $('.ws-filter').filter('select, input').on('change', () => table.ajax.reload());
 
-            columns: [
-                
-                {
-                    data: 'workshop_coverage',
-                    name: 'workshop_coverage',
-                    render: function(data, type, row) {
+    $('#clearFilters').on('click', () => {
+        $('#wsSearch, #filterByDate').val('');
+        $('select.ws-filter').val('').selectpicker('refresh');
+        table.ajax.reload();
+    });
 
-                        let badges = {
-                            'Single Community': 'bg-primary',
-                            'Single Town': 'bg-info',
-                            'Multiple Communities': 'bg-success',
-                            'Multiple Towns': 'bg-warning',
-                            'Unknown': 'bg-secondary'
-                        };
+    $('#clearExport').on('click', () => setTimeout(() => $('#exportPanel .selectpicker').selectpicker('refresh')));
 
-                        let color = badges[data] || 'bg-secondary';
+    $('#importForm').on('submit', () => $('#importButton').prop('disabled', true).text('Importing…'));
 
-                        return `
-                            <span class="badge ${color}">
-                                ${data || 'Unknown'}
-                            </span>
-                        `;
-                    }
-                },
-
-                {
-                    data: null,
-                    name: 'community_name',
-                    render: function(data, type, row) {
-
-                        let locations = [];
-
-                        // Single community
-                        if (row.community_name) {
-                            locations.push(row.community_name);
-                        }
-
-                        // Single town
-                        if (row.town_name) {
-                            locations.push(row.town_name);
-                        }
-
-                        // Multiple communities
-                        if (row.multiple_community_names) {
-                            locations.push(row.multiple_community_names);
-                        }
-
-                        // Multiple towns
-                        if (row.multiple_town_names) {
-                            locations.push(row.multiple_town_names);
-                        }
-
-                        let locationHtml = locations.length
-                            ? locations.join(', ')
-                            : 'null';
-
-                        let compoundHtml = row.compound
-                            ? '<br><small class="text-muted">' +
-                                row.compound +
-                            '</small>'
-                            : '';
-
-                        return locationHtml + compoundHtml;
-                    }
-                },
-
-                {data: 'is_household', name: 'is_household'},
-                {
-                    data: null,
-                    name: 'workshop_type',
-                    render: function(data, type, row) {
-                        return row.workshop_type +
-                            '<br><small class="text-muted">' +
-                            (row.english_name ?? '') +
-                            '</small>';
-                    }
-                },
-                {data: 'date', name: 'date'},
-                {data: 'lead_user_name', name: 'lead_user_name'},
-                {data: 'action' }
-            ]
-
-        });
-
-    }
-
-
-    $(document).on('click', '.view-households', function(e){
-
+    $(document).on('click', '.view-households', function (e) {
         e.preventDefault();
-
-        let households = $(this).data('households');
-
-        let html = '';
-
-        households.split('||').forEach(function(item){
-            html += '<li>' + item + '</li>';
-        });
-
-        $('#householdsList').html(html);
-
+        const items = String($(this).data('households')).split('||');
+        $('#householdsList').empty().append(items.map(n => $('<li class="list-group-item">').text(n)));
         $('#householdsModal').modal('show');
     });
 
-
-    // Clear Filters for Export
-
-    $('#clearAllWorkshopsFiltersButton').on('click', function() {
-
-
-
-        $('.selectpicker').prop('selectedIndex', 0);
-
-        $('.selectpicker').selectpicker('refresh');
-
-        $('#filterByCompletedDateExport').val(' ');
-
+    $('#allWorkshopTable').on('click', '.updateAllWorkshops', function () {
+        location.href = "{{ url('all-workshop') }}/" + $(this).data('id') + '/edit';
     });
 
-
-
-    $(function () {
-
-        var urlParams = new URLSearchParams(window.location.search);
-
-        var filterByCommunity = urlParams.get('filterByCommunity');
-
-
-        if (filterByCommunity) {
-
-            $('#filterByCommunity').val(filterByCommunity);
-        }
-
-
-
-        DataTableContent();
-
-        $('#filterByCommunity').on('change', function() {
-
-            table.ajax.reload(); 
-
-        });
-        $('#filterByTown').on('change', function() {
-
-            table.ajax.reload(); 
-
-        });
-
-        $('#filterByCoverage').on('change', function() {
-
-            table.ajax.reload(); 
-
-        });
-
-        $('#filterByWorkshopType').on('change', function() {
-
-            table.ajax.reload(); 
-
-        });
-
-        $('#filterByDate').on('change', function() {
-
-            table.ajax.reload(); 
-
-        });
-
-
-
-        // Clear Filter
-
-        $('#clearFiltersButton').on('click', function() {
-
-
-
-            $('.selectpicker').prop('selectedIndex', 0);
-
-            $('.selectpicker').selectpicker('refresh');
-
-            $('#filterByDate').val(' ');
-
-            if ($.fn.DataTable.isDataTable('.data-table-all-workshop')) {
-
-                $('.data-table-all-workshop').DataTable().destroy();
-
-            }
-
-            DataTableContent();
-
-        });
-
-
-        // View record details
-        $('#allWorkshopTable').on('click', '.viewAllWorkshops',function() {
-
-            var id = $(this).data('id');
-    
-
-            // AJAX request
-            $.ajax({
-                url: 'all-workshop/' + id,
-                type: 'get',
-                dataType: 'json',
-                success: function(response) {
-
-                    $('#allWorkshopModalTitle').html(" ");
-                    $('#workshopCommunity').html(" ");
-                    $('#communityOrTown').html(" ");
-
-                    if (response['community']) {
-
-                        $('#allWorkshopModalTitle').html(response['community'].english_name);
-                        $('#workshopCommunity').html(response['community'].english_name);
-                        $('#communityOrTown').html("Community");
-
-                    } else if (response['town']) {
-
-                        $('#allWorkshopModalTitle').html(response['town'].english_name);
-                        $('#workshopCommunity').html(response['town'].english_name);
-                        $('#communityOrTown').html("Town");
-
-                    } else if (response['communities'] && response['communities'].length > 0) {
-
-                        $('#communityOrTown').html("Communities");
-
-                        response['communities'].forEach(function (community) {
-                            $('#workshopCommunity').append(
-                                '<ul><li>' + community.english_name + '</li></ul>'
-                            );
-                        });
-
-                    } else if (response['towns'] && response['towns'].length > 0) {
-
-                        $('#communityOrTown').html("Towns");
-
-                        response['towns'].forEach(function (town) {
-                            $('#workshopCommunity').append(
-                                '<ul><li>' + town.english_name + '</li></ul>'
-                            );
-                        });
-                    }
-
-                    $('#workshopType').html(" ");
-                    $('#workshopType').html(response['workshopType'].english_name);
-
-                    $('#workshopPlace').html(" ");
-                    $('#workshopPlace').html(response['allWorkshop'].workshop_place);
-                    
-
-                    $('#workshopAdult').html(" ");
-                    $('#workshopAdult').html(response['allWorkshop'].number_of_youth);
-
-                    $('#workshopMale').html(" ");
-                    $('#workshopMale').html(response['allWorkshop'].number_of_male);
-
-                    $('#workshopFemale').html(" ");
-                    $('#workshopFemale').html(response['allWorkshop'].number_of_female);
-
-                    $('#workshopDate').html(" ");
-                    $('#workshopDate').html(response['allWorkshop'].date);
-
-                    $('#workshopHours').html(" ");
-                    $('#workshopHours').html(response['allWorkshop'].number_of_hours);
-
-                    $('#workshopLeadBy').html(" ");
-                    $('#workshopLeadBy').html(response['leadBy'].name);
-
-                    $('#workshopAgricultureType').html(" ");
-                    if(response['workshopIndividualType']) $('#workshopAgricultureType').html(response['workshopIndividualType'].english_name);
- 
-                    $('#workshopLawyer').html('');
-                    $('#workshopLawyer').html(response['allWorkshop'].lawyer);
-
-                    $('#workshopNotes').html('');
-                    $('#workshopNotes').html(response['allWorkshop'].notes);
-                    $('#workshopStories').html('');
-                    $('#workshopStories').html(response['allWorkshop'].stories);
-
-                    $('#workshopCoTrainers').html('');
-                    if(response['coTrainers']) {
-
-                        for (var i = 0; i < response['coTrainers'].length; i++) {
-                            $("#workshopCoTrainers").append(
-                                '<ul><li>'+ response['coTrainers'][i].name + '</li> </ul>'
-                            );
-                        }
-                    }
-
-                    $('#workshopHousehold').html('');
-                    if(response['household']) $('#workshopHousehold').html(response['household'].english_name);
-
-                    $('#workshopPhotos').html('');
-
-                    // Check if photos exist
-                    if (response['workshopCommunityPhotos'].length > 0) {
-
-                        response['workshopCommunityPhotos'].forEach(function(photo) {
-
-                            let photoUrl = '/workshops/' + photo.name; // adjust if needed
-
-                            let imgElement = `
-                                <img src="${photoUrl}" 
-                                    class="img-thumbnail me-2 mb-2" 
-                                    style="max-width: 250px;" 
-                                    alt="Workshop Photo">
-                            `;
-
-                            $('#workshopPhotos').append(imgElement);
-                        });
-                    } else {
-
-                        $('#workshopPhotos').html('<p>No photos available.</p>');
-                    }
-                }
-            });
-        });
-
-
-        // View record
-        $('#allWorkshopTable').on('click', '.updateAllWorkshops',function() {
-
-            var id = $(this).data('id');
-            var url = window.location.href; 
-
-            url = url +'/'+ id +'/edit';
-            window.open(url, "_self"); 
+    $('#allWorkshopTable').on('click', '.viewAllWorkshops', function () {
+        $.getJSON("{{ url('all-workshop') }}/" + $(this).data('id'), function (r) {
+            const w = r.allWorkshop;
+            const names = list => (list || []).map(x => esc(x.english_name || x.name)).join('<br>');
+            const single = r.community || r.town;
+            const many = r.communities.length ? r.communities : r.towns;
+            const title = single ? single.english_name : many.map(x => x.english_name).join(', ');
+            const fields = {
+                allWorkshopModalTitle: esc(title),
+                communityOrTown: r.community || r.communities.length ? 'Community' : 'Town',
+                workshopCommunity: single ? esc(single.english_name) : names(many),
+                workshopType: esc(r.workshopType?.english_name),
+                workshopAgricultureType: esc(r.agricultureType?.english_name),
+                workshopLeadBy: esc(r.leadBy?.name),
+                workshopCoTrainers: names(r.coTrainers),
+                workshopHousehold: esc(r.household?.english_name),
+                workshopDate: esc(w.date), workshopPlace: esc(w.workshop_place),
+                workshopHours: esc(w.number_of_hours), workshopMale: esc(w.number_of_male),
+                workshopFemale: esc(w.number_of_female), workshopAdult: esc(w.number_of_youth),
+                workshopLawyer: esc(w.lawyer), workshopNotes: esc(w.notes), workshopStories: esc(w.stories)
+            };
+            Object.entries(fields).forEach(([id, html]) => $('#' + id).html(html || '—'));
+
+            const photos = r.workshopCommunityPhotos.map(p => $('<img class="img-thumbnail me-2 mb-2">')
+                .attr({src: "{{ url('workshops') }}/" + p.name, alt: 'Workshop photo'}).css('max-width', '250px'));
+            $('#workshopPhotos').empty().append(photos.length ? photos : 'No photos available.');
         });
     });
-
+});
 </script>
 @endsection
