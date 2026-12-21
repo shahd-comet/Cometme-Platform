@@ -892,7 +892,7 @@
 
 @endsection
 
-@section('page-script')
+@push('page-scripts')
 <script>
 // Global utility functions
 window.showUpdateSection = function(sectionId) {
@@ -1390,4 +1390,4 @@ $(document).ready(function() {
 });
 </script>
 
-@endsection 
+@endpush 

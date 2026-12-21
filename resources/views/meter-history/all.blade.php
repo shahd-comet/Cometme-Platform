@@ -308,7 +308,7 @@
 
 @endsection
 
-@section('page-script')
+@push('page-scripts')
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
 <script>
@@ -342,26 +342,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const editBtn = e.target.closest('.js-edit-history-btn');
         if (editBtn) {
             e.preventDefault();
-            const editUrl = editBtn.getAttribute('data-edit-url');
-
-            if (typeof Swal !== 'undefined') {
-                Swal.fire({
-                    title: 'Edit this history record?',
-                    icon: 'question',
-                    showCancelButton: true,
-                    confirmButtonText: 'Yes, edit',
-                    cancelButtonText: 'Cancel'
-                }).then(function (result) {
-                    if (result.isConfirmed) {
-                        redirectToEdit(editUrl);
-                    }
-                });
-            } else {
-                if (confirm('Edit this history record?')) {
-                    redirectToEdit(editUrl);
-                }
-            }
-
+            redirectToEdit(editBtn.getAttribute('data-edit-url'));
             return;
         }
 
@@ -374,4 +355,4 @@ document.addEventListener('DOMContentLoaded', function () {
     
 
 </script>
-@endsection
+@endpush

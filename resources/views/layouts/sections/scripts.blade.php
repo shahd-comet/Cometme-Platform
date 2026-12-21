@@ -21,4 +21,8 @@
 
 <!-- BEGIN: Page JS-->
 @yield('page-script')
+{{-- Pages that @include('layouts.all') lose their own page-script section
+     (that file defines it first, and the first definition wins), so they
+     push their scripts here instead. --}}
+@stack('page-scripts')
 <!-- END: Page JS-->
