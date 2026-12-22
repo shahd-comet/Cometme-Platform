@@ -57,7 +57,7 @@ use Artisan;
 use PDF;
 
 
-class HomeController extends Controller
+class HomeController extends Controller 
 {
 
     /**
@@ -1113,35 +1113,69 @@ class HomeController extends Controller
     }
 
 
-
-
-
     /**
-
      * Show the application dashboard.
-
      *
-
      * @return \Illuminate\Contracts\Support\Renderable
-
      */
-
     public function showMainPage()
+    {
+        $settings = Setting::all();
+        $images = HomePhoto::all();
+        // Archived users are never loaded
+        $users = User::with('Role')->where('is_archived', 0)->get();
 
-    { 
+        // Category order on the page
+        $order = [
+            'General Manager', 'Operations Manager', 'Managers', 'Database Team',
+            'Organizational & Resource Development', 'Technicians',
+            'Workshop Facilitators', 'Other Team Members',
+        ];
 
-        $settings = Setting::get();
+        $grouped = $users
+            ->sortBy(function ($user) {
+                return $this->teamPlace($user)[1];
+            })
+            ->groupBy(function ($user) {
+                return $this->teamPlace($user)[0];
+            });
 
-        $teamMembers = User::get();
+        $teamGroups = [];
+        foreach ($order as $title) {
+            if ($grouped->has($title)) {
+                $teamGroups[$title] = $grouped[$title];
+            }
+        }
 
-        $images = HomePhoto::get();
-
-
-
-        return view('welcome', compact('settings', 'teamMembers', 'images'));
-
+        return view('welcome', compact('settings', 'images', 'teamGroups'));
     }
 
+    // Returns [category, position inside the category] based on the role name
+    private function teamPlace($user)
+    {
+        $role = strtolower(optional($user->Role)->name ?? '');
+        $has = function ($word) use ($role) {
+            return strpos($role, $word) !== false;
+        };
+
+        if ($has('general manager')) return ['General Manager', 0];
+        if ($has('operations manager') || $has('operation manager')) return ['Operations Manager', 0];
+        if ($has('database') || $has('software')) return ['Database Team', $has('manager') ? 0 : 1];
+        if ($has('manager')) return ['Managers', 0];
+        if ($has('organizational development')) return ['Organizational & Resource Development', 0];
+        if ($has('resource development')) return ['Organizational & Resource Development', 1];
+
+        if ($has('technician')) {
+            foreach (['electric', 'water', 'internet', 'agricultur'] as $position => $field) {
+                if ($has($field)) return ['Technicians', $position];
+            }
+            return ['Technicians', 4];
+        }
+
+        if ($has('workshop')) return ['Workshop Facilitators', 0];
+
+        return ['Other Team Members', 0];
+    }
  
 
     /**
