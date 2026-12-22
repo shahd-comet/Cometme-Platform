@@ -18,6 +18,12 @@ class ActivityRecorder
 
     public static function save(EmployeeActivity $activity): EmployeeActivity
     {
+        // The mobile app / API (no employee): the whole request is written as one summary line.
+        if (!ActivityBatch::active() && $activity->source === 'api' && !$activity->user_id
+            && !app()->runningInConsole()) {
+            ActivityBatch::beginApiRequest();
+        }
+
         // An import or a "get data" button is a deliberate bulk action, even when called with GET.
         if (ActivityBatch::active()) {
             ActivityBatch::collect($activity);
