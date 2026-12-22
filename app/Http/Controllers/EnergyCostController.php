@@ -94,66 +94,10 @@ class EnergyCostController extends Controller
     public function index(Request $request)
     { 
 
-        $allEnergySystems = EnergySystem::where('is_archived', 0)->get();
-
-        foreach($allEnergySystems as $allEnergySystem) {
-
-            $number = 0;
-            $gridCommunityCompound = GridCommunityCompound::where('energy_system_id', $allEnergySystem->id)->first();
-            if($gridCommunityCompound) {
-
-                $compoundHousehold = CompoundHousehold::where('compound_id', $gridCommunityCompound->compound_id)->count();
-
-                $number = $compoundHousehold;
-                $allEnergySystem->number_of_families = $number;
-                $allEnergySystem->save();
-            } else {
-
-                $household = DB::table('households')
-                    ->where('households.is_archived', 0)
-                    ->where('households.community_id', $allEnergySystem->community_id)
-                    ->whereNotExists(function ($query) {
-                        $query->select(DB::raw(1))
-                            ->from('compound_households') 
-                            ->whereRaw('compound_households.household_id = households.id');
-                    })
-                    ->count();
-                  
-                $allEnergySystem->number_of_families = $household;
-                $allEnergySystem->save();
-            }
-        }
-
-
-        $energySystems = EnergySystem::where('is_archived', 0)->get();
-
-        foreach($energySystems as $energySystem) {
-
-            $number = 0;
-            $gridCommunityCompound = GridCommunityCompound::where('energy_system_id', $energySystem->id)->first();
-
-            if($gridCommunityCompound) {
-
-                $compoundHousehold = CompoundHousehold::where('compound_id', $gridCommunityCompound->compound_id)->count();
-
-                $number = $compoundHousehold;
- 
-                $exisitRefrigeratorCost = EnergySystemRefrigeratorCost::where('energy_system_id', $energySystem->id)->first();
-                if($exisitRefrigeratorCost) {
-
-                    $exisitRefrigeratorCost->unit = $number;
-                    $exisitRefrigeratorCost->save();
-                } else {
-
-                    $refrigeratorCost = new EnergySystemRefrigeratorCost();
-                    $refrigeratorCost->energy_system_id = $energySystem->id;
-                    $refrigeratorCost->unit = $number;
-                    $refrigeratorCost->save();
-                }
-            }
-            
-        }
-
+        // number_of_families and the refrigerator units are no longer recounted here each time the page
+        // opens: App\Support\EnergySystemFamilies recounts them when households change, nightly and
+        // before the export. This page only reads them.
+
         // total_costs is no longer recalculated here: it is updated when a component cost is saved
         // (App\Support\EnergySystemCost). This page only reads it.
 
@@ -1170,6 +1114,9 @@ class EnergyCostController extends Controller
     public function export(Request $request) 
     {
                 
+        // The export divides by number_of_families: make sure it is up to date (not logged).
+        \App\Support\EnergySystemFamilies::recalculateAll();
+
         return Excel::download(new EnergyCostExport($request), 'energy_costs.xlsx');
     }
 }
