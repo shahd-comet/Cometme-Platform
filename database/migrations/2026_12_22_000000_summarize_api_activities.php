@@ -2,7 +2,7 @@
 
 use App\Models\EmployeeActivity;
 use App\Support\ActivityArchive;
-use App\Support\ActivityBatch;
+use App\Support\ApiActivityDay;
 use App\Support\AgricultureComponentChanges;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration
 {
     /** Marks the lines written here, so a rollback removes only them. */
-    private const MERGED = 'Synced records (merged from earlier lines).';
+    private const MERGED = ApiActivityDay::MERGED;
 
     public function up()
     {
@@ -64,26 +64,24 @@ return new class extends Migration
                 return (array) $row;
             }, $rows))->all();
 
-            $summary = ActivityBatch::apiSummary($items);
+            $summary = ApiActivityDay::summary($items);
             $last = end($rows);
 
             DB::transaction(function () use ($table, $removed, $rows, $summary, $last) {
-                if ($summary) {
-                    DB::table($table)->insert([
-                        'user_id' => null,
-                        'employee_name' => null,
-                        'action' => 'sync',
-                        'section' => $summary->section,
-                        'description' => self::MERGED,
-                        'subject_type' => $summary->subject_type,
-                        'subject_id' => null,
-                        'subject_name' => $summary->subject_name,
-                        'old_values' => null,
-                        'new_values' => json_encode($summary->new_values, JSON_UNESCAPED_UNICODE),
-                        'source' => 'api',
-                        'created_at' => $last->created_at,
-                    ]);
-                }
+                DB::table($table)->insert([
+                    'user_id' => null,
+                    'employee_name' => null,
+                    'action' => 'sync',
+                    'section' => $summary->section,
+                    'description' => self::MERGED,
+                    'subject_type' => $summary->subject_type,
+                    'subject_id' => null,
+                    'subject_name' => $summary->subject_name,
+                    'old_values' => null,
+                    'new_values' => json_encode($summary->new_values, JSON_UNESCAPED_UNICODE),
+                    'source' => 'api',
+                    'created_at' => $last->created_at,
+                ]);
                 ActivityArchive::moveIds($table, $removed, array_column($rows, 'id'));
             });
         }

@@ -38,8 +38,8 @@ class ActivityBatch
     private static bool $apiRequest = false;
 
     /**
-     * Everything one API request (mobile app, outside sync) changes becomes ONE line,
-     * written when the request ends, instead of one line per record.
+     * What an API request (mobile app, outside sync) changes is collected and written when the
+     * request ends into ONE line per day (see ApiActivityDay), instead of one line per record.
      */
     public static function beginApiRequest(): void
     {
@@ -88,10 +88,12 @@ class ActivityBatch
 
         try {
             if ($apiRequest) {
-                $summary = self::apiSummary($items);
-            } else {
-                $summary = $syncType ? self::syncSummary($items, (string) $label, $syncType) : self::summary($items, $label);
+                // One line per day for the mobile app / API, folded into today's line.
+                ApiActivityDay::write($items);
+
+                return;
             }
+            $summary = $syncType ? self::syncSummary($items, (string) $label, $syncType) : self::summary($items, $label);
             if ($summary) {
                 ActivityRecorder::write($summary);
             }
@@ -200,77 +202,6 @@ class ActivityBatch
             'old_values' => null,
             'new_values' => $values,
             'source' => $source,
-            'created_at' => now(),
-        ]);
-
-        return $summary;
-    }
-
-    /**
-     * One line for an API request: "Mobile app synced 25 records: 13 internet users and 12 other records",
-     * with a count per record type and action, and only the names of the records it ADDED.
-     * What each record changed is not listed.
-     *
-     * @param  EmployeeActivity[]  $items
-     */
-    public static function apiSummary(array $items): ?EmployeeActivity
-    {
-        if (!$items) {
-            return null;
-        }
-
-        $verbs = ['create' => 'added', 'update' => 'updated', 'archive' => 'archived',
-            'restore' => 'restored', 'delete' => 'deleted'];
-        $counts = [];
-        $perType = [];
-        $sections = [];
-        $added = [];
-        foreach ($items as $item) {
-            $type = (string) $item->subject_type;
-            $perType[$type] = ($perType[$type] ?? 0) + 1;
-            $sections[$item->section] = ($sections[$item->section] ?? 0) + 1;
-            $key = Str::ucfirst(Str::plural(ActivityCatalog::label($type) ?: 'record'))
-                . ' ' . ($verbs[$item->action] ?? $item->action);
-            $counts[$key] = ($counts[$key] ?? 0) + 1;
-            if ($item->action === 'create') {
-                $added[(string) ($item->subject_name ?: '#' . $item->subject_id)] = true;
-            }
-        }
-
-        arsort($perType);
-        arsort($sections);
-        $mainType = (string) array_key_first($perType);
-        $mainCount = $perType[$mainType];
-        $total = count($items);
-
-        $what = $mainCount . ' ' . Str::plural(ActivityCatalog::label($mainType) ?: 'record', $mainCount);
-        if ($total > $mainCount) {
-            $other = $total - $mainCount;
-            $what .= ' and ' . $other . ' other ' . Str::plural('record', $other);
-        }
-
-        $values = $counts;
-        if ($added) {
-            $names = array_keys($added);
-            $listed = array_slice($names, 0, self::SYNC_NAMES);
-            $values['Added'] = implode(', ', $listed)
-                . (count($names) > count($listed) ? ' and ' . (count($names) - count($listed)) . ' more' : '');
-        }
-
-        $summary = new EmployeeActivity();
-        $summary->setConnection($items[0]->getConnectionName());
-        $summary->fill([
-            'user_id' => null,
-            'employee_name' => null,
-            'action' => 'sync',
-            'section' => (string) array_key_first($sections),
-            'description' => mb_substr('Synced ' . $total . ' ' . Str::plural('record', $total) . '.', 0, 255),
-            'subject_type' => $mainType ?: null,
-            'subject_id' => null,
-            'subject_name' => mb_substr($what, 0, 255),
-            'old_values' => null,
-            'new_values' => $values,
-            'source' => 'api',
             'created_at' => now(),
         ]);
 
