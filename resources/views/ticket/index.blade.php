@@ -513,8 +513,9 @@
 
             // AJAX request
             $.ajax({
-                url: 'api/ticket',
-                type: 'get',
+                url: "{{ route('maintenance-ticket.sync') }}",
+                type: 'post',
+                headers: {'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')},
                 dataType: 'json',
                 success: function(response) {
 

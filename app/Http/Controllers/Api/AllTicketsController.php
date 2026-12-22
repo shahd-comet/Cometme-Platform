@@ -65,6 +65,10 @@ use App\Models\EnergyTurbineCommunity;
 
 use App\Models\EnergyGeneratorCommunity;
 
+use App\Support\ActivityBatch;
+
+use Illuminate\Support\Facades\Auth;
+
 use Carbon\Carbon;
 
 use Illuminate\Support\Facades\DB;
@@ -89,6 +93,22 @@ class AllTicketsController extends Controller
 
         return $this->getTickets();
 
+    }
+
+    /**
+     * The "Get Latest Tickets" button on the platform (web route, so the employee who pressed it
+     * is known). The whole sync is logged in Employee Activities as ONE line:
+     * "Ahmad synced maintenance tickets: 12 new".
+     */
+    public function syncFromPlatform()
+    {
+        if (!Auth::guard('user')->user()) {
+            return response()->json(['error' => 'Please login to access this page.'], 401);
+        }
+
+        return ActivityBatch::sync('maintenance tickets', AllMaintenanceTicket::class, function () {
+            return $this->getTickets();
+        });
     }
 
     public function getTickets()
