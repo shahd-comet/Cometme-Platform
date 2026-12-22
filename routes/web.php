@@ -276,6 +276,8 @@ Route::post('internet-user-export', [App\Http\Controllers\InternetUserController
 Route::get('internet-user/{id}/editpage', [App\Http\Controllers\InternetUserController::class, 'editPage']);
 Route::get('/delete-internetDonor', [App\Http\Controllers\InternetUserController::class, 'deleteInternetDonor'])->name('deleteInternetDonor');
 Route::get('/delete-internet-user', [App\Http\Controllers\InternetUserController::class, 'deleteInternetHolder'])->name('deleteInternetHolder');
+Route::post('/maintenance-ticket/sync', [App\Http\Controllers\Api\AllTicketsController::class, 'syncFromPlatform'])->name('maintenance-ticket.sync');
+Route::post('/internet-user/sync-holders', [App\Http\Controllers\Api\InternetHolderController::class, 'syncFromPlatform'])->name('internet-user.sync-holders');
 Route::get('internet-user/get_by_household/{household_public_id}/{is_household}', [App\Http\Controllers\InternetUserController::class, 'getDetailsByHouseholdPublic']);
 Route::get('internet-user/get_by_community/{community_id}/{is_household}', [App\Http\Controllers\InternetUserController::class, 'getHousholdsPublicByCommunity']);
 
