@@ -2,6 +2,7 @@
 
 namespace App\Exports\Displaced;
 
+use App\Services\CommunityStatusSync;
 use App\Services\DisplacedHouseholdInsights;
 use App\Services\DisplacedMeterSync;
 use Maatwebsite\Excel\Concerns\Exportable;
@@ -27,6 +28,9 @@ class DisplacedHouseholdExport implements WithMultipleSheets
         // Reconnected records with an empty new meter / energy system take them from all_energy_meters
         // (and are saved) before any sheet reads the data.
         (new DisplacedMeterSync())->run();
+
+        // Communities become Active / Displaced from the status of their households.
+        (new CommunityStatusSync())->syncAll();
 
         $insights = DisplacedHouseholdInsights::fromRequest($this->request);
 
