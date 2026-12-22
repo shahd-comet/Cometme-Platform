@@ -18,6 +18,7 @@ class AppServiceProvider extends ServiceProvider
 
         // Keep energy_systems.total_costs in step with the component costs
         \App\Support\EnergySystemCost::listen();
+        \App\Support\EnergySystemFamilies::listen();
 
         // Keep community household / people counts and camera service in step with their sources
         \App\Support\CommunityCounts::listen();
