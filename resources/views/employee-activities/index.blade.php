@@ -139,12 +139,12 @@
 
     @if($inArchive)
         <div class="alert alert-warning d-flex justify-content-between align-items-center flex-wrap gap-2" role="alert">
-            <span><i class="bx bx-archive me-1"></i> You are looking at <strong>archived</strong> activities (older than {{ $archiveMonths }} months).</span>
+            <span><i class="bx bx-archive me-1"></i> You are looking at <strong>archived</strong> activities.</span>
             <a href="{{ $link([], ['archive']) }}" class="btn btn-sm btn-outline-warning">Back to recent activities</a>
         </div>
     @elseif($archiveNotice)
         <div class="alert alert-info d-flex justify-content-between align-items-center flex-wrap gap-2" role="alert">
-            <span><i class="bx bx-info-circle me-1"></i> Activities older than {{ $archiveMonths }} months are kept in the archive.</span>
+            <span><i class="bx bx-info-circle me-1"></i> Some activities from these dates are kept in the archive.</span>
             <a href="{{ $link(['archive' => '1']) }}" class="btn btn-sm btn-outline-info">Show archived activities</a>
         </div>
     @endif
