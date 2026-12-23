@@ -119,18 +119,47 @@ class MonthlyReportTest extends TestCase
 
     // --- Teams ----------------------------------------------------------------------
 
-    public function test_teams_follow_the_job_title(): void
+    public function test_teams_follow_the_job_title_name(): void
     {
-        $this->assertSame('Water', EmployeeTeams::teamOf(11));
-        $this->assertSame('Water', EmployeeTeams::teamOf(16));
-        $this->assertSame('Internet & Cameras', EmployeeTeams::teamOf(17));
-        $this->assertSame('IT', EmployeeTeams::teamOf(24));
-        $this->assertSame('Other employees', EmployeeTeams::teamOf(2));
+        $this->assertSame('Water', EmployeeTeams::teamOf('Water Project Manager'));
+        $this->assertSame('Water', EmployeeTeams::teamOf('  water installation   TECHNICIAN '));
+        $this->assertSame('Internet & Cameras', EmployeeTeams::teamOf('Internet Technician'));
+        $this->assertSame('Agriculture', EmployeeTeams::teamOf('Agriculture Manager'));
+        $this->assertSame('IT', EmployeeTeams::teamOf('Software Engineer'));
+        $this->assertSame('Other employees', EmployeeTeams::teamOf('Community Outreach Coordinator'));
+        $this->assertSame('Other employees', EmployeeTeams::teamOf('Super Admin'));
         $this->assertSame('Other employees', EmployeeTeams::teamOf(null));
         $this->assertSame(
             ['Energy', 'Internet & Cameras', 'Water', 'Agriculture', 'IT', 'Other employees'],
             EmployeeTeams::names()
         );
+    }
+
+    public function test_job_title_ids_do_not_matter(): void
+    {
+        // On the server the ids differ from other copies of the database: only the name counts.
+        DB::table('user_types')->insert(['id' => 30, 'name' => 'Agriculture Manager']);
+        $ibraheem = $this->makeUser(30, 'Ibraheem');
+
+        $this->assertSame('Agriculture', EmployeeTeams::forUsers([$ibraheem->id])[$ibraheem->id]['team']);
+        $this->assertSame('Water', EmployeeTeams::forUsers([$this->people['amer']->id])[$this->people['amer']->id]['team']);
+    }
+
+    public function test_named_people_come_before_their_job_title(): void
+    {
+        config(['employee_activities.monthly_report.people' => [
+            'IT' => ['shahd fakhouri'],
+            'Water' => [$this->people['admin']->id],
+        ]]);
+        DB::table('user_types')->insert(['id' => 1, 'name' => 'Super Admin']);
+        $shahd = $this->makeUser(1, 'Shahd Fakhouri');
+
+        $teams = EmployeeTeams::forUsers([$shahd->id, $this->people['admin']->id, $this->people['ali']->id]);
+
+        $this->assertSame('IT', $teams[$shahd->id]['team']);
+        $this->assertSame('Super Admin', $teams[$shahd->id]['job']);
+        $this->assertSame('Water', $teams[$this->people['admin']->id]['team'], 'By user id.');
+        $this->assertSame('Energy', $teams[$this->people['ali']->id]['team']);
     }
 
     public function test_the_month_is_grouped_by_team_with_employees_only(): void
