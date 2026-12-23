@@ -62,7 +62,7 @@ class ExportTest extends TestCase
             ->from('/employee-activities')
             ->get('/employee-activities/export?from=2026-12-01&to=2026-12-10')
             ->assertRedirect('/employee-activities')
-            ->assertSessionHasErrors('employee');
+            ->assertSessionHasErrorsIn('export', 'employee');
     }
 
     public function test_period_longer_than_a_year_is_refused(): void
@@ -70,7 +70,7 @@ class ExportTest extends TestCase
         Excel::fake();
         $this->asVerified($this->makeUser(1, 'Admin'))
             ->get('/employee-activities/export?employee=1&from=2025-01-01&to=2026-12-10')
-            ->assertSessionHasErrors('from');
+            ->assertSessionHasErrorsIn('export', 'from');
     }
 
     public function test_report_holds_only_the_chosen_employee_in_the_period(): void

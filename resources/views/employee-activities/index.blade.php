@@ -80,13 +80,10 @@
             <h4 class="mb-1">Employee Activities</h4>
             <p class="text-muted mb-0">What employees added, changed, archived or deleted on the platform. Times are Palestine time.</p>
         </div>
-        {{-- Sends the employee and dates chosen below; the report covers every section and the sign-ins. --}}
-        <div class="text-end">
-            <button type="submit" form="act-filters" formaction="{{ route('employee-activities.export') }}" class="btn btn-success">
-                <i class="bx bx-download me-1"></i> Export employee report
-            </button>
-            <div class="small text-muted mt-1">Choose an employee and dates below. Excel, up to one year.</div>
-        </div>
+        {{-- The report has its own window and choices; it does not use the filters below. --}}
+        <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#act-export">
+            <i class="bx bx-download me-1"></i> Export employee report
+        </button>
     </div>
 
     @if($errors->any())
@@ -172,6 +169,19 @@
             <form id="act-filters" method="GET" action="{{ route($route) }}">
                 <input type="hidden" name="tab" value="{{ $filters['tab'] }}">
                 @if($inArchive)<input type="hidden" name="archive" value="1">@endif
+                <div class="input-group input-group-merge act-search mb-3">
+                    <span class="input-group-text"><i class="bx bx-search"></i></span>
+                    <input type="search" name="q" value="{{ $filters['q'] ?? '' }}" maxlength="100" class="form-control"
+                           placeholder="Search by employee, record name (family, community, system…) or record number"
+                           aria-label="Search activities">
+                    <button type="submit" class="btn btn-primary">Search</button>
+                </div>
+                @if(($filters['q'] ?? '') !== '')
+                    <div class="mb-3 small">
+                        Showing results for <strong>“{{ $filters['q'] }}”</strong>
+                        <a href="{{ $link([], ['q']) }}" class="ms-2"><i class="bx bx-x"></i> Clear search</a>
+                    </div>
+                @endif
                 <div class="row g-3 align-items-end">
                     <div class="col-lg-4">
                         <label class="form-label d-block">Date</label>
@@ -275,14 +285,129 @@
         @else
             <div class="act-empty">
                 <i class="bx bx-search-alt" style="font-size: 2.5rem;"></i>
-                <p class="mt-2 mb-3">No activities found for these filters.</p>
+                <p class="mt-2 mb-3">
+                    @if(($filters['q'] ?? '') !== '')
+                        Nothing matches “{{ $filters['q'] }}” with these filters.
+                    @else
+                        No activities found for these filters.
+                    @endif
+                </p>
                 <a href="{{ route($route, ['tab' => $filters['tab']]) }}" class="btn btn-sm btn-outline-primary">Clear filters</a>
             </div>
         @endif
     </div>
 </div>
 
+{{-- Export window: its own employee and dates, separate from the page filters. --}}
+@php
+    $exportErrors = $errors->getBag('export');
+    $pageEmployee = preg_match('/^[1-9][0-9]*$/', (string) ($filters['employee'] ?? '')) ? (string) $filters['employee'] : '';
+    $exportEmployee = (string) old('employee', $pageEmployee);
+    $exportFrom = old('from', $filters['from']);
+    $exportTo = old('to', $filters['to']);
+@endphp
+<div class="modal fade" id="act-export" tabindex="-1" aria-labelledby="act-export-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" id="act-export-form" method="GET" action="{{ route('employee-activities.export') }}">
+            <div class="modal-header">
+                <h5 class="modal-title" id="act-export-title"><i class="bx bx-download me-1"></i> Export employee report</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                @if($exportErrors->any())
+                    <div class="alert alert-danger" role="alert">
+                        @foreach($exportErrors->all() as $error)<div>{{ $error }}</div>@endforeach
+                    </div>
+                @endif
+
+                <div class="mb-3">
+                    <label for="act-export-employee" class="form-label">Employee</label>
+                    <select id="act-export-employee" name="employee" class="form-select {{ $exportErrors->has('employee') ? 'is-invalid' : '' }}" required>
+                        <option value="">Choose an employee…</option>
+                        @foreach($employees as $employee)
+                            <option value="{{ $employee->user_id }}" @selected($exportEmployee === (string) $employee->user_id)>
+                                {{ $employee->employee_name ?: 'Unnamed employee' }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <label class="form-label d-block">Period</label>
+                <div class="d-flex flex-wrap gap-2 mb-2">
+                    @foreach($exportPeriods as $label => [$periodFrom, $periodTo])
+                        <button type="button" class="btn btn-sm btn-outline-primary act-export-period"
+                                data-from="{{ $periodFrom }}" data-to="{{ $periodTo }}">{{ $label }}</button>
+                    @endforeach
+                </div>
+                <div class="d-flex gap-2 align-items-center mb-1">
+                    <input id="act-export-from" name="from" type="date" class="form-control {{ $exportErrors->has('from') ? 'is-invalid' : '' }}"
+                           value="{{ $exportFrom }}" max="{{ $todayDate }}" aria-label="From" required>
+                    <span class="text-muted">to</span>
+                    <input id="act-export-to" name="to" type="date" class="form-control {{ $exportErrors->has('to') ? 'is-invalid' : '' }}"
+                           value="{{ $exportTo }}" max="{{ $todayDate }}" aria-label="To" required>
+                </div>
+                <div class="form-text mb-3">Up to one year.</div>
+
+                <div class="bg-lighter rounded p-3 small text-muted">
+                    <div class="fw-semibold text-body mb-1">The Excel file includes:</div>
+                    <ul class="mb-0 ps-3">
+                        <li>Every change the employee made, in all sections</li>
+                        <li>Their sign-ins and sign-outs</li>
+                        <li>Archived activities too, when the period goes back that far</li>
+                    </ul>
+                    <div class="mt-2">The search and filters on this page are not applied.</div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-success"><i class="bx bx-download me-1"></i> Download Excel</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <script>
+(function () {
+    var modal = document.getElementById('act-export');
+    var form = document.getElementById('act-export-form');
+    if (!modal || !form) return;
+    var from = document.getElementById('act-export-from');
+    var to = document.getElementById('act-export-to');
+
+    function markPeriod() {
+        modal.querySelectorAll('.act-export-period').forEach(function (button) {
+            var on = button.getAttribute('data-from') === from.value && button.getAttribute('data-to') === to.value;
+            button.classList.toggle('btn-primary', on);
+            button.classList.toggle('btn-outline-primary', !on);
+        });
+    }
+    modal.querySelectorAll('.act-export-period').forEach(function (button) {
+        button.addEventListener('click', function () {
+            from.value = button.getAttribute('data-from');
+            to.value = button.getAttribute('data-to');
+            markPeriod();
+        });
+    });
+    from.addEventListener('change', markPeriod);
+    to.addEventListener('change', markPeriod);
+    markPeriod();
+
+    // The file downloads while the page stays: close the window once it is sent.
+    form.addEventListener('submit', function () {
+        if (window.bootstrap && bootstrap.Modal.getInstance(modal)) {
+            setTimeout(function () { bootstrap.Modal.getInstance(modal).hide(); }, 300);
+        }
+    });
+
+    // The report was refused (no employee, period too long…): open the window again with the reason.
+    @if($exportErrors->any())
+    window.addEventListener('load', function () {
+        if (window.bootstrap) bootstrap.Modal.getOrCreateInstance(modal).show();
+    });
+    @endif
+})();
+
+
 // "Show details" tables are loaded the first time they are opened.
 document.addEventListener('toggle', function (event) {
     var details = event.target;
