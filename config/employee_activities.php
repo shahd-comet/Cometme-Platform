@@ -49,14 +49,25 @@ return [
     |
     */
     'monthly_report' => [
-        // Team => job titles (user_types ids). Anyone whose job title is not listed is in 'other_team'.
+        // Team => job titles, written as in the user_types table (capital letters do not matter).
+        // Names, not ids: the ids are not the same in every copy of the database.
+        // Anyone whose job title is not listed is in 'other_team'.
         'teams' => [
-            'Energy' => [13, 15],                 // Energy Installations Manager, Electricity Technician
-            'Internet & Cameras' => [12, 17],     // Internet Project Manager, Internet Technician
-            'Water' => [11, 14, 16],              // Water Project / Installations Manager, Water Installation Technician
-            'Agriculture' => [23, 25],            // Agriculture Manager, Agriculture Technician
-            'IT' => [19, 24],                     // Database Manager, Software Engineer
+            'Energy' => ['Energy Installations Manager', 'Electricity Technician'],
+            'Internet & Cameras' => ['Internet Project Manager', 'Internet Technician'],
+            'Water' => ['Water Project Manager', 'Water Installations Manager', 'Water Installation Technician'],
+            'Agriculture' => ['Agriculture Manager', 'Agriculture Technician'],
+            'IT' => ['Database Manager', 'Software Engineer'],
         ],
+
+        // People whose job title on the platform is not their team (admins have the title
+        // "Super Admin" or "Admin" for their permissions): team => names as in users.name, or user ids.
+        // This comes before the job title.
+        'people' => [
+            'Energy' => ['Dahham Abu Aram'],
+            'IT' => ['Shahd Fakhouri', 'Leqa Daghameen'],
+        ],
+
         'other_team' => 'Other employees',
 
         // Dropbox folder; each month gets its own folder inside it ("…/2026-12").
