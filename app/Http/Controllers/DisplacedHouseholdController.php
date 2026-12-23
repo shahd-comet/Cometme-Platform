@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Providers\RouteServiceProvider;
 use App\Services\DisplacedHouseholdInsights;
 use App\Services\SharedMeterService;
+use App\Services\CommunityStatusSync;
 use Illuminate\Foundation\Auth\AuthenticatesUsers;
 use Auth;
 use DB;
@@ -204,13 +205,8 @@ class DisplacedHouseholdController extends Controller
 
         // dd($request->households[0]);
 
-        $oldCommunity = Community::findOrFail($request->old_community_id);
-
-        if($oldCommunity) {
-
-            $oldCommunity->community_status_id = 5;
-            $oldCommunity->save();
-        }
+        // Must exist. The community status (Active / Displaced) is set at the end, from its households.
+        Community::findOrFail($request->old_community_id);
 
         if($request->households) {
 
@@ -219,11 +215,6 @@ class DisplacedHouseholdController extends Controller
                 $households = Household::where("community_id", $request->old_community_id)
                     ->where("is_archived", 0)
                     ->get();
-
-                $communityStatus = CommunityStatus::where('name', "Displaced")->first();
-                $community = Community::findOrFail($request->old_community_id);
-                $community->community_status_id = $communityStatus->id;
-                $community->save();
 
                 $communityDisplacedYear = DisplacedCommunity::firstOrCreate(
 
@@ -455,6 +446,9 @@ class DisplacedHouseholdController extends Controller
                 }
             }
         }
+
+        // Displaced only when no active household is left; Active when at least one is.
+        app(CommunityStatusSync::class)->syncMany([$request->old_community_id, $request->new_community_id]);
 
         return redirect()->back()->with('message', 'New Displaced Households Inserted Successfully!');
     }
@@ -699,6 +693,20 @@ class DisplacedHouseholdController extends Controller
             'reconnection_date.required' => 'Enter the reconnection date when the status is Reconnected.',
         ]);
 
+        // Communities whose Active / Displaced status can change with this save.
+        $communityIds = [
+            $displacedHousehold->old_community_id,
+            $displacedHousehold->new_community_id,
+            $request->new_community_id,
+            Household::where('id', $householdId)->value('community_id'),
+        ];
+        if (!$isShared) {
+            $sharedIds = HouseholdMeter::where('is_archived', 0)
+                ->whereIn('energy_user_id', AllEnergyMeter::where('household_id', $householdId)->where('is_archived', 0)->pluck('id'))
+                ->pluck('household_id');
+            $communityIds = array_merge($communityIds, Household::whereIn('id', $sharedIds)->pluck('community_id')->all());
+        }
+
         DB::transaction(function () use (
             $request, $displacedHousehold, $statusId, $reconnected,
             $isCurrent, $touchesMeter, $isShared, $mainMeter, $service, $householdId
@@ -836,6 +844,8 @@ class DisplacedHouseholdController extends Controller
             }
         });
 
+        app(CommunityStatusSync::class)->syncMany($communityIds);
+
         return redirect('/displaced-summary')->with('message', 'Displaced Household Updated Successfully!');
     }
 
@@ -948,6 +958,11 @@ class DisplacedHouseholdController extends Controller
 
             $displacedHousehold->is_archived = 1;
             $displacedHousehold->save();
+
+            app(CommunityStatusSync::class)->syncMany([
+                $displacedHousehold->old_community_id,
+                $displacedHousehold->new_community_id,
+            ]);
 
             $response['success'] = 1;
             $response['msg'] = 'Displaced Household Deleted successfully';

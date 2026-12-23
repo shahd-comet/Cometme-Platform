@@ -23,7 +23,8 @@ use App\Http\Controllers\AgricultureAnalysisController;
 use App\Http\Controllers\AgricultureMonitoringSurveyController;
 use App\Http\Controllers\EnergySystemController;
 use App\Http\Controllers\WaterSystemUpgradeController;
-
+use Illuminate\Support\Facades\Auth;
+use App\Services\CommunityStatusSync;
 /*
 |--------------------------------------------------------------------------
 | Web Routes
@@ -1307,3 +1308,18 @@ Route::get('/energy-systems-api-preview', function (\Illuminate\Http\Request $re
         ->index($request);
 
 })->middleware('auth:user');
+
+
+
+
+Route::get('/run-community-status-sync', function () {
+    
+    abort_unless(Auth::guard('user')->check(), 403);
+
+    $changed = app(CommunityStatusSync::class)->syncAll();
+
+    return response()->json([
+        'updated'     => count($changed),
+        'communities' => $changed, // community id => new status (3 = Active, 5 = Displaced)
+    ]);
+});

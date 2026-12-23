@@ -69,6 +69,7 @@ use App\Helpers\SequenceHelper;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
 use App\Services\SharedMeterService;
+use App\Services\CommunityStatusSync;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Image;
@@ -1176,7 +1177,10 @@ class AllEnergyController extends Controller
 
         $shared = app(SharedMeterService::class);
 
-        DB::transaction(function () use ($request, $id, $shared) {
+        // Communities whose Active / Displaced status can change with this save.
+        $communityIds = [];
+
+        DB::transaction(function () use ($request, $id, $shared, &$communityIds) {
 
             $energyUser = AllEnergyMeter::findOrFail($id);
 
@@ -1186,6 +1190,16 @@ class AllEnergyController extends Controller
                 'energy_system_id' => $energyUser->energy_system_id,
                 'community_id'     => $energyUser->community_id,
             ];
+
+            // The meter's community before the save, and the communities of the households on this meter.
+            $communityIds[] = $energyUser->community_id;
+            $communityIds[] = $request->community_id;
+            if ($energyUser->household_id) {
+                $communityIds[] = Household::where('id', $energyUser->household_id)->value('community_id');
+            }
+            $linkedIds = HouseholdMeter::where('energy_user_id', $energyUser->id)->where('is_archived', 0)
+                ->whereNotNull('household_id')->pluck('household_id');
+            $communityIds = array_merge($communityIds, Household::whereIn('id', $linkedIds)->pluck('community_id')->all());
 
             // ---- cycle year and system status ----------------------------------------------
             if ($request->energy_system_cycle_id) {
@@ -1317,6 +1331,9 @@ class AllEnergyController extends Controller
                 );
             }
         });
+
+        // Served households (meter case changed) can make a displaced community Active again.
+        app(CommunityStatusSync::class)->syncMany($communityIds);
 
         return redirect('/all-meter')->with('message', 'Energy Holder Updated Successfully!');
     }

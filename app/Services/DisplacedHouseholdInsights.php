@@ -70,7 +70,7 @@ class DisplacedHouseholdInsights
     public const ISSUES = [
         // Sheet 1: Reconnected status discrepancy
         'reconnected_no_date' => [
-            'sheet' => 1, 'severity' => 'Medium',
+            'sheet' => 1, 'severity' => 'High',
             'label' => 'Reconnected but no reconnection date',
             'action' => 'Add the reconnection date',
             'fields' => 'reconnection_date (the updated date of the meter in all_energy_meters)',
