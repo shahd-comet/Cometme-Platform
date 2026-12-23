@@ -267,4 +267,54 @@ class DashboardTest extends TestCase
                     && $filters['from'] === $today->copy()->subDays(6)->toDateString();
             });
     }
+
+    // --- Search -------------------------------------------------------------
+
+    public function test_search_matches_record_name_description_and_number(): void
+    {
+        $admin = $this->makeUser(1);
+        $this->seedActivity('web', $admin->id, ['subject_name' => 'Abu Khaled family', 'subject_id' => '501']);
+        $this->seedActivity('web', $admin->id, ['subject_name' => 'Other', 'description' => 'Moved to Khalet Taha.']);
+        $this->seedActivity('web', $admin->id, ['subject_name' => 'Unrelated', 'subject_id' => '7']);
+
+        $this->asVerified($admin)->get('/employee-activities?q=khal')
+            ->assertViewHas('items', $this->countItems(2))
+            ->assertSee('Showing results for');
+
+        $this->asVerified($admin)->get('/employee-activities?q=501')
+            ->assertViewHas('items', $this->countItems(1));
+
+        $this->asVerified($admin)->get('/employee-activities?q=nothing-like-this')
+            ->assertViewHas('items', $this->countItems(0));
+    }
+
+    public function test_search_matches_the_employees_current_name(): void
+    {
+        $admin = $this->makeUser(1, 'Admin');
+        $sara = $this->makeUser(2, 'Sara');
+        // Stored under an old name: the current one is still found.
+        $this->seedActivity('web', $sara->id, ['employee_name' => 'Old name']);
+        $this->seedActivity('web', $admin->id);
+
+        $this->asVerified($admin)->get('/employee-activities?q=sara')
+            ->assertViewHas('items', $this->countItems(1));
+    }
+
+    public function test_search_treats_wildcards_as_text(): void
+    {
+        $admin = $this->makeUser(1);
+        $this->seedActivity('web', $admin->id, ['subject_name' => 'Anything']);
+
+        $this->asVerified($admin)->get('/employee-activities?q=' . urlencode('%'))
+            ->assertViewHas('items', $this->countItems(0));
+    }
+
+    public function test_export_has_its_own_form(): void
+    {
+        $admin = $this->makeUser(1);
+
+        $this->asVerified($admin)->get('/employee-activities')
+            ->assertSee('id="act-export-form"', false)
+            ->assertDontSee('formaction=', false);
+    }
 }

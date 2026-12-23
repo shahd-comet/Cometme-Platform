@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -53,6 +54,7 @@ class EmployeeActivityController extends Controller
             'tab' => $request->query('tab', 'changes'),
             'from' => $request->query('from') ?: $today->copy()->subDays(6)->toDateString(),
             'to' => $request->query('to') ?: $todayDate,
+            'q' => $request->query('q'),
             'employee' => $request->query('employee'),
             'section' => $request->query('section'),
             'action' => $request->query('action'),
@@ -64,6 +66,7 @@ class EmployeeActivityController extends Controller
             'tab' => ['required', Rule::in(['changes', 'logins'])],
             'from' => ['required', 'date_format:Y-m-d', 'before_or_equal:to'],
             'to' => ['required', 'date_format:Y-m-d'],
+            'q' => ['nullable', 'string', 'max:100'],
             'employee' => ['nullable', 'regex:/^(system|[1-9][0-9]*)$/'],
             'section' => ['nullable', 'string', 'max:100'],
             'action' => ['nullable', 'string', 'max:50'],
@@ -73,6 +76,7 @@ class EmployeeActivityController extends Controller
             'page' => ['required', 'integer', 'min:1'],
         ], [
             'from.before_or_equal' => 'The "From" date must be before the "To" date.',
+            'q.max' => 'The search can be at most 100 characters.',
         ])->validate();
 
         [$start, $end] = $this->range($filters['from'], $filters['to'], $storageTimezone);
@@ -117,6 +121,7 @@ class EmployeeActivityController extends Controller
                 ? array_intersect_key($this->actionLabels(), array_flip(['login', 'logout']))
                 : array_diff_key($this->actionLabels(), array_flip(['login', 'logout'])),
             'sources' => ['web' => 'Platform'] + ActivityPresenter::SOURCES,
+            'exportPeriods' => $this->exportPeriods($today),
             'moreFiltersOpen' => ($filters['action'] ?? '') !== ''
                 || ($filters['source'] ?? '') !== ''
                 || $filters['show_system'] === '1',
@@ -138,7 +143,8 @@ class EmployeeActivityController extends Controller
 
     /**
      * Excel report of everything one employee did in a period: changes in every section and sign-ins,
-     * from recent and archived activities. The section and action filters on the page are not applied.
+     * from recent and archived activities. It has its own form on the page: the page's filters are not applied.
+     * Errors go to the "export" error bag so the page shows them in the export window, not with the filters.
      */
     public function export(Request $request)
     {
@@ -157,13 +163,13 @@ class EmployeeActivityController extends Controller
             'employee.required' => 'Choose an employee to export their report.',
             'employee.regex' => 'Choose an employee to export their report.',
             'from.before_or_equal' => 'The "From" date must be before the "To" date.',
-        ])->validate();
+        ])->validateWithBag('export');
 
         $days = Carbon::parse($filters['from'])->diffInDays(Carbon::parse($filters['to'])) + 1;
         if ($days > self::EXPORT_MAX_DAYS) {
             throw ValidationException::withMessages([
                 'from' => 'A report can cover at most one year. Choose a shorter period.',
-            ]);
+            ])->errorBag('export');
         }
 
         [$start, $end] = $this->range($filters['from'], $filters['to'], $storageTimezone);
@@ -235,6 +241,8 @@ class EmployeeActivityController extends Controller
 
     private function applyFilters(Builder $query, array $filters): void
     {
+        $this->applySearch($query, trim((string) ($filters['q'] ?? '')));
+
         // Sign-ins live on their own tab.
         if ($filters['tab'] === 'logins') {
             $query->where('section', 'authentication');
@@ -266,6 +274,44 @@ class EmployeeActivityController extends Controller
             // System activities (automatic syncs, commands) are hidden unless asked for.
             $this->withoutSystem($query);
         }
+    }
+
+    /**
+     * Search box: matches the employee (current or stored name), the record name, the description,
+     * or the record's number.
+     */
+    private function applySearch(Builder $query, string $search): void
+    {
+        if ($search === '') {
+            return;
+        }
+        $like = '%' . addcslashes($search, '\\%_') . '%';
+
+        $query->where(function ($q) use ($search, $like) {
+            $q->where('subject_name', 'like', $like)
+                ->orWhere('description', 'like', $like)
+                ->orWhere('employee_name', 'like', $like)
+                ->orWhereIn('user_id', DB::table('users')->select('id')->where('name', 'like', $like));
+            if (ctype_digit($search)) {
+                $q->orWhere('subject_id', $search);
+            }
+        });
+    }
+
+    /**
+     * Ready-made periods for the export window, in Palestine days.
+     */
+    private function exportPeriods(Carbon $today): array
+    {
+        $lastMonth = $today->copy()->startOfMonth()->subMonth();
+
+        return [
+            'This month' => [$today->copy()->startOfMonth()->toDateString(), $today->toDateString()],
+            'Last month' => [$lastMonth->toDateString(), $lastMonth->copy()->endOfMonth()->toDateString()],
+            'Last 30 days' => [$today->copy()->subDays(29)->toDateString(), $today->toDateString()],
+            'Last 3 months' => [$today->copy()->subMonthsNoOverflow(3)->addDay()->toDateString(), $today->toDateString()],
+            'This year' => [$today->copy()->startOfYear()->toDateString(), $today->toDateString()],
+        ];
     }
 
     private function withoutSystem(Builder $query): Builder

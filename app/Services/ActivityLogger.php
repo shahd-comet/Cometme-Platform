@@ -24,6 +24,9 @@ class ActivityLogger
     public function created(Model $model): void
     {
         $this->safely($model, function () use ($model) {
+            if ($this->surveyAnswers($model, 'create', [], $this->values($model, $model->getAttributes()))) {
+                return;
+            }
             $values = ActivityChanges::withoutEmpty($this->values($model, $model->getAttributes()));
             $this->write($model, 'create', [], $values);
         });
@@ -40,7 +43,7 @@ class ActivityLogger
 
             // Skip saves with no real change (timestamps only, null → '', 1.50 → 1.5).
             [$old, $new] = ActivityChanges::onlyReal($old, $new);
-            if ($new === []) {
+            if ($new === [] || $this->surveyAnswers($model, 'update', $old, $new)) {
                 return;
             }
 
@@ -68,6 +71,9 @@ class ActivityLogger
     public function deleted(Model $model): void
     {
         $this->safely($model, function () use ($model) {
+            if ($this->surveyAnswers($model, 'delete', $this->values($model, $model->getAttributes()), [])) {
+                return;
+            }
             $values = ActivityChanges::withoutEmpty($this->values($model, $model->getAttributes()));
             $this->write($model, 'delete', $values, []);
         });
@@ -82,6 +88,21 @@ class ActivityLogger
         $this->safely($parent, function () use ($parent, $label, $before, $after) {
             $this->write($parent, 'update', [$label => $before], [$label => $after]);
         });
+    }
+
+    /**
+     * A household's survey answers (cisterns, structures, house in town…) go into the household's
+     * own line, not a line of their own. True when the change was handled here.
+     */
+    private function surveyAnswers(Model $model, string $action, array $old, array $new): bool
+    {
+        if (!\App\Support\HouseholdSurveyChanges::handles($model)) {
+            return false;
+        }
+        [$user, $source] = $this->context();
+        \App\Support\HouseholdSurveyChanges::add($model, $action, $old, $new, $user, $source);
+
+        return true;
     }
 
     private function write(Model $model, string $action, array $old, array $new): void
