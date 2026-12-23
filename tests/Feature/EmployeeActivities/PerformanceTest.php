@@ -316,7 +316,7 @@ class PerformanceTest extends TestCase
 
         $this->asVerified($admin)->get('/employee-activities?from=' . $from)
             ->assertOk()
-            ->assertSeeText('Activities older than 6 months are kept in the archive.')
+            ->assertSeeText('Some activities from these dates are kept in the archive.')
             ->assertDontSeeText('Archived Person');
 
         $this->asVerified($admin)->get('/employee-activities?archive=1&from=' . $from)

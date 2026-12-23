@@ -2,7 +2,6 @@
 
 namespace App\Exports\EmployeeActivities;
 
-use App\Support\ActivityPresenter;
 use Carbon\Carbon;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 
@@ -13,7 +12,7 @@ use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 class EmployeeActivityReport implements WithMultipleSheets
 {
     /** Change actions, in the order they are counted. */
-    private const CHANGE_ACTIONS = ['create', 'update', 'archive', 'restore', 'delete', 'import', 'sync'];
+    private const CHANGE_ACTIONS = ReportRows::CHANGE_ACTIONS;
 
     private string $employeeName;
     private string $from;
@@ -161,21 +160,9 @@ class EmployeeActivityReport implements WithMultipleSheets
         return new ReportSheet('Sign in - out', $rows, ['A' => 12, 'B' => 11, 'C' => 8, 'D' => 12, 'E' => 11]);
     }
 
-    /**
-     * "Household status: Initial → Approved", one change per line;
-     * for added / deleted / imported records, the values they had.
-     */
     private function details(array $item): string
     {
-        $lines = [];
-        foreach ($item['changes'] as $change) {
-            $lines[] = $change['label'] . ': ' . $change['old'] . ' → ' . $change['new'];
-        }
-        foreach ($item['snapshot'] as $value) {
-            $lines[] = $value['label'] . ': ' . $value['value'];
-        }
-
-        return implode("\n", $lines);
+        return ReportRows::details($item);
     }
 
     /**
@@ -185,30 +172,16 @@ class EmployeeActivityReport implements WithMultipleSheets
      */
     private function days(): array
     {
-        $all = array_merge($this->changes, $this->logins);
-        usort($all, function ($a, $b) {
-            return [$a['day'], $a['time'], $a['id']] <=> [$b['day'], $b['time'], $b['id']];
-        });
-
-        $days = [];
-        foreach ($all as $item) {
-            if ($item['day'] !== '') {
-                $days[$item['day']][] = $item;
-            }
-        }
-
-        return $days;
+        return ReportRows::days($this->changes, $this->logins);
     }
 
     private function countAction(array $items, string $action): int
     {
-        return count(array_filter($items, function ($item) use ($action) {
-            return $item['action'] === $action;
-        }));
+        return ReportRows::countAction($items, $action);
     }
 
     private function label(string $action): string
     {
-        return ActivityPresenter::ACTIONS[$action]['label'] ?? ucfirst($action);
+        return ReportRows::label($action);
     }
 }

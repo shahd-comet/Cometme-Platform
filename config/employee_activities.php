@@ -35,6 +35,44 @@ return [
     // --restore moves them back.
     'removed_table' => 'employee_activities_removed',
 
+    /*
+    |--------------------------------------------------------------------------
+    | Monthly team reports
+    |--------------------------------------------------------------------------
+    |
+    | On the 1st of each month, php artisan employee-activities:monthly-report
+    | writes last month's reports (one Excel file per team, and a summary for
+    | management) and uploads them to Dropbox. Once every file is confirmed in
+    | Dropbox, the activities before last month are moved to the archive, so
+    | last month stays on the page. If anything fails, nothing is archived and
+    | the people in 'notify' get an email.
+    |
+    */
+    'monthly_report' => [
+        // Team => job titles (user_types ids). Anyone whose job title is not listed is in 'other_team'.
+        'teams' => [
+            'Energy' => [13, 15],                 // Energy Installations Manager, Electricity Technician
+            'Internet & Cameras' => [12, 17],     // Internet Project Manager, Internet Technician
+            'Water' => [11, 14, 16],              // Water Project / Installations Manager, Water Installation Technician
+            'Agriculture' => [23, 25],            // Agriculture Manager, Agriculture Technician
+            'IT' => [19, 24],                     // Database Manager, Software Engineer
+        ],
+        'other_team' => 'Other employees',
+
+        // Dropbox folder; each month gets its own folder inside it ("…/2026-12").
+        'dropbox_folder' => env('EMPLOYEE_ACTIVITY_REPORT_FOLDER', '/Employee Activity Reports'),
+
+        // Who is emailed when a report fails, comma separated.
+        'notify' => array_values(array_filter(array_map('trim', explode(',', (string) env('EMPLOYEE_ACTIVITY_REPORT_NOTIFY', ''))))),
+    ],
+
+    // Dropbox app used to upload the monthly reports (see docs in App\Support\Dropbox).
+    'dropbox' => [
+        'app_key' => env('DROPBOX_APP_KEY'),
+        'app_secret' => env('DROPBOX_APP_SECRET'),
+        'refresh_token' => env('DROPBOX_REFRESH_TOKEN'),
+    ],
+
     // Section names shown in filters and badges.
     'sections' => [
         'communities' => 'Communities',

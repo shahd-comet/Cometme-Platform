@@ -69,6 +69,36 @@ class ActivityArchive
     }
 
     /**
+     * Archive every activity before this moment (stored timezone, "Y-m-d H:i:s").
+     * Used by the monthly report: what is before last month leaves the page.
+     *
+     * @return array{0: int, 1: int} [moved, skipped]
+     */
+    public static function archiveBefore(string $before): array
+    {
+        return self::move(self::mainTable(), self::table(), $before);
+    }
+
+    /**
+     * The time of the newest archived activity (stored timezone), or null when the archive is empty.
+     * Kept for a few minutes: the page asks on every visit.
+     */
+    public static function newest(): ?string
+    {
+        if (!self::exists()) {
+            return null;
+        }
+
+        return \Illuminate\Support\Facades\Cache::remember(self::NEWEST_CACHE, 600, function () {
+            $newest = self::connection()->table(self::table())->max('created_at');
+
+            return $newest ? (string) $newest : null;
+        });
+    }
+
+    private const NEWEST_CACHE = 'employee-activities:archive-newest';
+
+    /**
      * Move the given rows (by id) from one activity table to another, in chunks.
      *
      * @param  int[]  $ids
@@ -95,6 +125,7 @@ class ActivityArchive
      */
     private static function move(string $from, string $to, ?string $before): array
     {
+        \Illuminate\Support\Facades\Cache::forget(self::NEWEST_CACHE);
         $db = self::connection();
         $columns = self::sharedColumns($from, $to);
         $moved = 0;
@@ -121,6 +152,8 @@ class ActivityArchive
             $moved += $m;
             $skipped += $s;
         }
+        // Again at the end: a page may have read the archive while rows were moving.
+        \Illuminate\Support\Facades\Cache::forget(self::NEWEST_CACHE);
 
         return [$moved, $skipped];
     }

@@ -113,7 +113,6 @@ class EmployeeActivityController extends Controller
             ),
             'inArchive' => $inArchive,
             'archiveNotice' => !$inArchive && $archiveExists && $this->reachesArchive($filters['from'], $storageTimezone),
-            'archiveMonths' => (int) config('employee_activities.archive_after_months', 6),
             'todayDate' => $todayDate,
             'employees' => $this->employees(),
             'sections' => config('employee_activities.sections'),
@@ -213,7 +212,7 @@ class EmployeeActivityController extends Controller
     }
 
     /**
-     * Activities, or archived activities (older than the archive limit).
+     * Activities, or archived activities (moved there by the monthly report or the daily archive run).
      */
     private function newQuery(bool $inArchive): Builder
     {
@@ -226,17 +225,18 @@ class EmployeeActivityController extends Controller
     }
 
     /**
-     * Does the chosen "From" date go back far enough that some activities may be archived?
+     * Does the archive hold activities from the chosen "From" date on?
+     * (The monthly report archives everything before last month, so this is not a fixed age.)
      */
     private function reachesArchive(string $from, string $storageTimezone): bool
     {
-        $months = (int) config('employee_activities.archive_after_months', 6);
-        if ($months <= 0) {
+        $newest = ActivityArchive::newest();
+        if ($newest === null) {
             return false;
         }
         [$start] = $this->range($from, $from, $storageTimezone);
 
-        return $start < ActivityArchive::cutoff($months)->format('Y-m-d H:i:s');
+        return $start <= $newest;
     }
 
     private function applyFilters(Builder $query, array $filters): void
