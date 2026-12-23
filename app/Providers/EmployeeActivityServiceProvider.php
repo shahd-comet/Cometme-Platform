@@ -62,6 +62,7 @@ class EmployeeActivityServiceProvider extends ServiceProvider
         $this->app->terminating(function () {
             \App\Support\AgricultureComponentChanges::flush();
             ActivityBatch::flush();
+            \App\Support\HouseholdSurveyChanges::forget();
         });
 
         if (self::$importsHooked || !class_exists(Reader::class)) {

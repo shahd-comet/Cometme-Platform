@@ -93,6 +93,8 @@ class EmployeeActivityLogger
             'created_at' => now(),
         ]);
         \App\Support\ActivityRecorder::save($activity);
+        // The survey answers saved right after (cisterns, structures…) are added to this line.
+        \App\Support\HouseholdSurveyChanges::remember($activity);
 
         return $activity;
     }
