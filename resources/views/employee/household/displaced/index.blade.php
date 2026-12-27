@@ -43,6 +43,19 @@
     .dh-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; min-width: 0; }
     .dh-colbar { width: 100%; max-width: 34px; background: #696cff; border-radius: 4px 4px 0 0; min-height: 2px; }
 
+    /* Displacement by year / quarter, reconnection status by area */
+    .dh-period { padding: .7rem 0; border-bottom: 1px solid rgba(133,146,163,.25); }
+    .dh-period:first-child { padding-top: 0; }
+    .dh-period-bar { height: 8px; border-radius: 4px; background: #696cff; margin: .4rem 0; }
+    .dh-name { display: inline-block; padding: .1rem .55rem; margin: .15rem .25rem 0 0; border: 0; border-radius: .375rem;
+               background: rgba(133,146,163,.16); color: inherit; font-size: .8rem; }
+    button.dh-name { background: transparent; color: var(--bs-primary); font-weight: 600; }
+    .dh-areas { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .75rem; }
+    .dh-area { padding: .75rem .9rem; border-radius: .5rem; background: rgba(133,146,163,.1); }
+    .dh-area-pct { font-size: 1.4rem; font-weight: 600; line-height: 1.2; min-width: 4.2rem; }
+    .dh-area-track { flex: 1; height: 8px; border-radius: 4px; background: rgba(133,146,163,.28); overflow: hidden; }
+    .dh-area-track > div { height: 100%; border-radius: 4px; }
+
     #dhRegionTable td.details-control { width: 44px; cursor: pointer; }
     #dhRegionTable .dh-mini { height: 6px; border-radius: 3px; background: rgba(133,146,163,.18); overflow: hidden; min-width: 70px; }
     #dhRegionTable .dh-mini > div { height: 100%; background: #71dd37; }
@@ -208,6 +221,11 @@
                 </a>
             </li>
             <li class="nav-item">
+                <a class="nav-link" data-bs-toggle="tab" href="#dh-incidents" role="tab">
+                    <i class="bx bx-pulse me-2"></i>Incidents by community
+                </a>
+            </li>
+            <li class="nav-item">
                 <a class="nav-link" data-bs-toggle="tab" href="#dh-families" role="tab">
                     <i class="bx bx-group me-2"></i>Displaced families
                     <span id="displacedCount" class="badge ms-2" style="background-color: #d6f7fa; color: #00cfdd;"></span>
@@ -219,6 +237,12 @@
 
             {{-- Overview --}}
             <div class="tab-pane fade show active" id="dh-overview" role="tabpanel">
+                {{-- Filled by incidents.blade.php once the incident data has loaded --}}
+                <div id="dhIncidentLine" class="d-none mb-4">
+                    <i class="bx bx-pulse text-primary me-1"></i>
+                    <span class="me-2"></span>
+                    <button type="button" class="btn btn-link btn-sm p-0 fw-semibold">See each community <i class="bx bx-right-arrow-alt"></i></button>
+                </div>
                 <div class="row g-4">
                     <div class="col-lg-5">
                         <h6 class="mb-3">Where families stand</h6>
@@ -232,6 +256,31 @@
                     <div class="col-lg-3">
                         <h6 class="mb-3">System retrieved</h6>
                         <div id="dhRetrieved"></div>
+                    </div>
+                </div>
+
+                <hr class="my-4">
+
+                <div class="row g-4">
+                    <div class="col-lg-6">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h6 class="mb-0">Displacement by <span id="dhPeriodName">year</span></h6>
+                            <div class="btn-group btn-group-sm" role="group" aria-label="Period" id="dhPeriodSwitch">
+                                <button type="button" class="btn btn-outline-primary active" data-value="year">Year</button>
+                                <button type="button" class="btn btn-outline-primary" data-value="quarter">Quarter</button>
+                            </div>
+                        </div>
+                        <div id="dhPeriods"></div>
+                    </div>
+                    <div class="col-lg-6">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h6 class="mb-0">Reconnection status by area <small class="text-muted fw-normal">(old community)</small></h6>
+                            <div class="btn-group btn-group-sm" role="group" aria-label="Area" id="dhAreaSwitch">
+                                <button type="button" class="btn btn-outline-primary active" data-value="regions">Region</button>
+                                <button type="button" class="btn btn-outline-primary" data-value="sub_regions">Sub region</button>
+                            </div>
+                        </div>
+                        <div id="dhAreas"></div>
                     </div>
                 </div>
 
@@ -311,6 +360,11 @@
                 </div>
             </div>
 
+            {{-- Incidents before / after displacement, community by community --}}
+            <div class="tab-pane fade" id="dh-incidents" role="tabpanel">
+                @include('employee.household.displaced.incidents')
+            </div>
+
             {{-- Families --}}
             <div class="tab-pane fade" id="dh-families" role="tabpanel">
                 @if(!in_array(Auth::guard('user')->user()->user_type_id, [7, 11]))
@@ -352,6 +406,7 @@ $(function () {
     const DH = {
         data: @json($dashboard),
         url: "{{ route('displaced-summary.index') }}",
+        period: 'year', area: 'regions', allAreas: false, allPeriods: false, openPeriods: {},
         statusColors: {1: '#03c3ec', 2: '#ffab00', 3: '#fd7e14', 4: '#71dd37', 5: '#ff3e1d'},
         sevTone: {High: 'danger', Medium: 'warning', Low: 'info', Info: 'secondary'},
     };
@@ -512,6 +567,65 @@ $(function () {
             </div>`).join(''));
     }
 
+    // One block per year / quarter, newest first, with the names of the communities that were emptied.
+    function renderPeriods(d) {
+        const TOP = 5, NAMES = 6;
+        const {periods, outside} = d.periods[DH.period];
+        const list = periods.slice().reverse();
+        const shown = DH.allPeriods ? list : list.slice(0, TOP);
+        const max = Math.max(...periods.map(p => p.households), 1);
+        const count = (n, one, many) => `<strong>${num(n)}</strong> ${n === 1 ? one : many}`;
+
+        const notes = [`${num(d.periods.full_communities)} of ${num(d.periods.communities)} communities are fully displaced (no household left), listed when the last household left.`];
+        if (d.periods.no_date) notes.push(`${num(d.periods.no_date)} records without a displacement date are not counted.`);
+        if (outside) notes.push(`${num(outside)} records are older than this list or dated in the future.`);
+
+        $('#dhPeriodName').text(DH.period);
+        $('#dhPeriods').html('<div>' + shown.map(p => {
+            const names = DH.openPeriods[p.label] ? p.names : p.names.slice(0, NAMES);
+            return `
+            <div class="dh-period">
+                <div class="d-flex flex-wrap align-items-baseline gap-2">
+                    <span class="fs-5 fw-semibold">${esc(p.label)}</span>
+                    ${p.households || p.communities
+                        ? `<span>${count(p.households, 'household', 'households')}${p.communities ? `, ${count(p.communities, 'full community', 'full communities')}` : ''}</span>`
+                        : '<span class="text-muted">No displacement recorded</span>'}
+                </div>
+                ${p.households ? `<div class="dh-period-bar" style="width:${Math.max(1, p.households / max * 100)}%"></div>` : ''}
+                ${names.map(n => `<span class="dh-name">${esc(n)}</span>`).join('')}${p.names.length > NAMES
+                    ? `<button type="button" class="dh-name" data-period="${esc(p.label)}">${DH.openPeriods[p.label] ? 'Show fewer' : `+${p.names.length - NAMES} more`}</button>` : ''}
+            </div>`;
+        }).join('') + '</div>' +
+            (list.length > TOP ? `<button type="button" class="btn btn-link btn-sm px-0 mt-1" id="dhPeriodsMore">${DH.allPeriods ? 'Show fewer' : `Show all ${list.length} ${DH.period}s`}</button>` : '') +
+            `<small class="text-muted d-block mt-2">${notes.join(' ')}</small>`);
+    }
+
+    // One card per region / sub region of the old community, largest first.
+    function renderAreas(d) {
+        const TOP = 6;
+        const rows = d[DH.area];
+        const shown = DH.allAreas ? rows : rows.slice(0, TOP);
+
+        $('#dhAreas').html(!rows.length ? '<small class="text-muted">No records in this selection.</small>' :
+            '<div class="dh-areas">' + shown.map(r => {
+                const pending = r.pending_old + r.pending_new;
+                const none = r.total - r.reconnected - r.grid - pending - r.unknown;
+                const rest = [[pending, 'pending'], [r.grid, 'on grid'], [r.unknown, 'unknown'], [none, 'without status']]
+                    .filter(([n]) => n > 0).map(([n, label]) => `${num(n)} ${label}`).join(', ');
+                return `
+                <div class="dh-area" title="Pending (old system): ${num(r.pending_old)}, pending (new system): ${num(r.pending_new)}">
+                    <div class="fw-semibold">${esc(r.name === '-' ? 'Not set' : r.name)}</div>
+                    <div class="d-flex align-items-center gap-2 my-1">
+                        <span class="dh-area-pct">${r.reconnected_pct}%</span>
+                        <div class="dh-area-track"><div style="width:${r.reconnected_pct}%;background:${color(4)}"></div></div>
+                    </div>
+                    <small class="d-block">${num(r.reconnected)} of ${num(r.total)} reconnected</small>
+                    <small class="d-block text-muted">${rest}</small>
+                </div>`;
+            }).join('') + '</div>' +
+            (rows.length > TOP ? `<button type="button" class="btn btn-link btn-sm px-0 mt-2" id="dhAreasMore">${DH.allAreas ? 'Show fewer' : `Show all ${num(rows.length)}`}</button>` : ''));
+    }
+
     function renderOldest(d) {
         const body = d.oldest_open.length ? d.oldest_open.map(r => `
             <tr>
@@ -633,6 +747,8 @@ $(function () {
         renderBuckets(d);
         renderRetrieved(d);
         renderIssues(d);
+        renderPeriods(d);
+        renderAreas(d);
         renderTrend(d);
         renderOldest(d);
         refreshWorkTable();
@@ -640,6 +756,7 @@ $(function () {
     }
 
     function load() {
+        $(document).trigger('dh:reload'); // the "Incidents by community" tab reloads itself
         $('#dhBody, #dhKpis').addClass('dh-loading');
         $.getJSON(DH.url, filters())
             .done(d => {
@@ -655,6 +772,20 @@ $(function () {
     // ---- Events -------------------------------------------------------
     $('#filterByOldCommunity, #filterBySubRegion, #filterByNewCommunity').on('change', load);
     $('#dhRefresh').on('click', load);
+
+    $('#dhPeriodSwitch, #dhAreaSwitch').on('click', 'button', function () {
+        $(this).addClass('active').siblings().removeClass('active');
+        DH[this.parentNode.id === 'dhPeriodSwitch' ? 'period' : 'area'] = $(this).data('value');
+        renderPeriods(DH.data);
+        renderAreas(DH.data);
+    });
+    $('#dhPeriods').on('click', '#dhPeriodsMore', () => { DH.allPeriods = !DH.allPeriods; renderPeriods(DH.data); });
+    $('#dhPeriods').on('click', 'button.dh-name', function () {
+        const label = $(this).data('period');
+        DH.openPeriods[label] = !DH.openPeriods[label];
+        renderPeriods(DH.data);
+    });
+    $('#dhAreas').on('click', '#dhAreasMore', () => { DH.allAreas = !DH.allAreas; renderAreas(DH.data); });
 
     $('#clearFiltersButton').on('click', function () {
         DH.incomplete = '';

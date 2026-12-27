@@ -316,6 +316,7 @@ class DisplacedHouseholdInsights
             ->leftJoin('meter_cases as mc', 'mc.id', '=', 'm.meter_case_id')
             ->leftJoin('regions as orr', 'orr.id', '=', 'oc.region_id')
             ->leftJoin('regions as nr', 'nr.id', '=', 'nc.region_id')
+            ->leftJoin('sub_regions as ocsr', 'ocsr.id', '=', 'oc.sub_region_id')
             ->leftJoin('sub_regions as osr', 'osr.id', '=', 'dh.sub_region_id')
             ->leftJoin('sub_regions as nsr', 'nsr.id', '=', 'nc.sub_region_id')
             ->where('dh.is_archived', 0)
@@ -372,6 +373,7 @@ class DisplacedHouseholdInsights
                 'nr.english_name as new_region',
                 'osr.english_name as old_sub_region',
                 'nsr.english_name as new_sub_region',
+                'ocsr.english_name as old_community_sub_region',
                 DB::raw('(SELECT COUNT(*) FROM displaced_households d2
                           WHERE d2.household_id = dh.household_id AND d2.is_archived = 0) as times_displaced'),
                 // Which displacement this record is for the household: 1 = first, 2 = second ...
@@ -695,6 +697,93 @@ class DisplacedHouseholdInsights
         return $this->groupSummary($this->rows()->where('old_region', $region), 'old_community');
     }
 
+    /**
+     * Communities of this selection that lost ALL their households: every household has a displacement
+     * record from the community and nobody else is registered there now. The date is the day the last one left.
+     *
+     * Reads all displacement records of the community, not only the filtered ones, so a filter on the
+     * new community cannot make a community look empty or full.
+     *
+     * @return Collection of ['name' => string, 'date' => ?Carbon]
+     */
+    protected function fullyDisplacedCommunities(): Collection
+    {
+        $names = $this->rows()->pluck('old_community', 'old_community_id');
+        $left  = [];
+        $last  = [];
+
+        $records = DB::table('displaced_households')->where('is_archived', 0)
+            ->whereIn('old_community_id', $names->keys())
+            ->get(['household_id', 'old_community_id', 'displacement_date']);
+        foreach ($records as $record) {
+            $left[$record->old_community_id][$record->household_id] = true;
+            $date = $this->toDate($record->displacement_date);
+            if ($date && (!isset($last[$record->old_community_id]) || $date->gt($last[$record->old_community_id]))) {
+                $last[$record->old_community_id] = $date;
+            }
+        }
+
+        $stillThere = [];
+        $households = DB::table('households')->where('is_archived', 0)
+            ->whereIn('community_id', $names->keys())->get(['id', 'community_id']);
+        foreach ($households as $household) {
+            if (!isset($left[$household->community_id][$household->id])) {
+                $stillThere[$household->community_id] = true;
+            }
+        }
+
+        return $names->reject(fn ($name, $id) => isset($stillThere[$id]))
+            ->map(fn ($name, $id) => ['name' => $name, 'date' => $last[$id] ?? null]);
+    }
+
+    /**
+     * Households and full communities displaced, per year and per quarter (the last 12 of each).
+     * A household is counted once per period; one displaced in two different years counts in both.
+     */
+    public function displacementPeriods(): array
+    {
+        $dated = $this->rows()->filter(fn ($r) => $r->displaced_on);
+        $full  = $this->fullyDisplacedCommunities();
+        $today = Carbon::today();
+
+        $build = function (callable $index, callable $label) use ($dated, $full, $today) {
+            $households  = $dated->groupBy(fn ($r) => $index($r->displaced_on))
+                ->map(fn ($g) => $g->pluck('household_id')->unique()->count());
+            $communities = $full->filter(fn ($c) => $c['date'])->groupBy(fn ($c) => $index($c['date']))
+                ->map(fn ($g) => $g->pluck('name')->sort()->values());
+
+            $end     = $index($today);
+            $start   = max($end - 11, min($households->keys()->push($end)->min(), $end));
+            $periods = [];
+            for ($i = $start; $i <= $end; $i++) {
+                $names     = $communities->get($i, collect());
+                $periods[] = [
+                    'label'       => $label($i),
+                    'households'  => (int) $households->get($i, 0),
+                    'communities' => $names->count(),
+                    'names'       => $names->all(),
+                ];
+            }
+
+            return [
+                'periods' => $periods,
+                // Records older than the first period or dated in the future: said under the chart.
+                'outside' => $dated->filter(fn ($r) => $index($r->displaced_on) < $start || $index($r->displaced_on) > $end)->count(),
+            ];
+        };
+
+        return [
+            'year'    => $build(fn (Carbon $d) => $d->year, fn (int $i) => (string) $i),
+            'quarter' => $build(
+                fn (Carbon $d) => $d->year * 4 + $d->quarter - 1,
+                fn (int $i) => 'Q' . ($i % 4 + 1) . ' ' . substr((string) intdiv($i, 4), -2)
+            ),
+            'no_date'          => $this->rows()->count() - $dated->count(),
+            'full_communities' => $full->count(),
+            'communities'      => $this->rows()->pluck('old_community_id')->unique()->count(),
+        ];
+    }
+
     /** Everything the dashboard and the Overview sheet need. */
     public function dashboard(): array
     {
@@ -802,6 +891,8 @@ class DisplacedHouseholdInsights
             'buckets'      => $buckets,
             'retrieved'    => $retrieved,
             'regions'      => $this->groupSummary($rows, 'old_region'),
+            'sub_regions'  => $this->groupSummary($rows, 'old_community_sub_region'),
+            'periods'      => $this->displacementPeriods(),
             'months'       => $months,
             'issue_counts' => $issueCounts,
             'issue_summary' => $issueSummary,

@@ -424,6 +424,130 @@ class DisplacedIncidentCorrelation
     }
 
     // ------------------------------------------------------------------
+    // Community by community (chart on the index page)
+    // ------------------------------------------------------------------
+
+    /**
+     * One entry per displaced community, lined up on its FIRST displacement date (day 0).
+     *
+     * Months: -12 .. -1 are the 12 months before, 1 .. 6 the 6 months after. An incident on the
+     * displacement day itself counts as "before", so -12 .. -1 always adds up to 'incidents'.
+     * A month is null when there is nothing to show for it: before incident logging started, or not over yet.
+     */
+    public function communityMap(): array
+    {
+        $records = $this->rows()->groupBy('old_community_id');
+
+        $communities = $this->events()->map(function (array $event) use ($records) {
+            $id    = $event['community_id'];
+            $day   = $event['day'];
+            $group = $records->get($id, collect());
+            $dated = $group->filter(fn ($r) => $r['displacement_date']);
+
+            // Every displacement date of the community, with the families that left on it.
+            $waves = $dated->groupBy('displacement_date')->map(fn (Collection $g, $date) => [
+                'date'       => (string) $date,
+                'day'        => $this->dayNumber($date) - $day,
+                'households' => $g->pluck('household_id')->unique()->count(),
+            ])->sortBy('day')->values();
+
+            // Incidents that touched at least one of the displaced families directly.
+            $touched = [];
+            foreach ($group->pluck('household_id')->unique() as $householdId) {
+                foreach ($this->byHousehold[(int) $householdId] ?? [] as $item) {
+                    $touched[$item['id']] = ($touched[$item['id']] ?? 0) + 1;
+                }
+            }
+
+            $from   = -self::LOOKBACK_DAYS;
+            $to     = $waves->max('day') + (int) ceil(self::TIMELINE_TO * self::MONTH_DAYS);
+            $counts = [];
+            $legal  = [];
+            $items  = [];
+            $last   = null;
+
+            foreach ($this->byCommunity[$id] ?? [] as $item) {
+                $offset = $item['day'] - $day;               // 0 or less = on or before the displacement
+                if ($offset <= 0) {
+                    $last = $offset;                         // the list is sorted by date
+                }
+                if ($offset < $from || $offset > $to) {
+                    continue;
+                }
+
+                $isLegal = $item['type_id'] === self::LEGAL_INCIDENT_ID;
+                $month   = $offset <= 0
+                    ? -((int) floor(-$offset / self::MONTH_DAYS) + 1)
+                    : (int) ceil($offset / self::MONTH_DAYS);
+
+                if ($month <= self::TIMELINE_TO) {
+                    $counts[$month] = ($counts[$month] ?? 0) + 1;
+                    if ($isLegal) {
+                        $legal[$month] = ($legal[$month] ?? 0) + 1;
+                    }
+                }
+
+                $items[] = [
+                    'date'    => $item['date'],
+                    'day'     => $offset,
+                    'type'    => $item['type'],
+                    'legal'   => $isLegal,
+                    'touched' => $touched[$item['id']] ?? 0,
+                ];
+            }
+
+            $months = [];
+            foreach (range(self::TIMELINE_FROM, self::TIMELINE_TO) as $month) {
+                if ($month === 0) {
+                    continue;
+                }
+                $known = $month < 0
+                    ? $this->firstDay !== null && ($day + $month * self::MONTH_DAYS) >= $this->firstDay - 1
+                    : ($day + $month * self::MONTH_DAYS) <= $this->today;
+
+                $months[] = [
+                    'month'    => $month,
+                    'count'    => $counts[$month] ?? ($known ? 0 : null),
+                    'legal'    => $legal[$month] ?? 0,
+                    'complete' => $known,
+                ];
+            }
+
+            $classes = $group->countBy('class');
+
+            return [
+                'id'              => $id,
+                'community'       => $event['community'],
+                'region'          => $event['region'],
+                'date'            => $event['date'],
+                'households'      => $event['households'],
+                'size'            => $event['size'],
+                'incidents'       => $event['incidents'],
+                'per100'          => $event['per100'],
+                'main_type'       => $event['main_type'],
+                'after'           => $event['after'],
+                'after_complete'  => $event['after_complete'],
+                'covered'         => $event['covered'],
+                'days_since_last' => $last === null ? null : -$last,
+                'waves'           => $waves,
+                'months'          => $months,
+                'patterns'        => collect(array_merge(self::CLASSES, [self::CLASS_NO_DATE]))
+                    ->map(fn ($label) => (int) ($classes[$label] ?? 0))->all(),
+                'items'           => $items,
+            ];
+        })->values();
+
+        return [
+            'today'          => gmdate('Y-m-d', $this->today * 86400),
+            'first_incident' => $this->firstDay !== null ? gmdate('Y-m-d', $this->firstDay * 86400) : null,
+            'classes'        => array_merge(self::CLASSES, [self::CLASS_NO_DATE]),
+            'communities'    => $communities,
+            // Displaced communities that cannot be drawn: none of their records has a displacement date.
+            'without_date'   => $records->keys()->filter()->diff($communities->pluck('id'))->count(),
+        ];
+    }
+
+    // ------------------------------------------------------------------
     // Summary for the dashboard and the Overview sheet
     // ------------------------------------------------------------------
 
