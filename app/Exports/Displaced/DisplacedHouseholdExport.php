@@ -40,6 +40,7 @@ class DisplacedHouseholdExport implements WithMultipleSheets
             $sheets[] = new DisplacedActionItems($insights, $number);
         }
 
+        $sheets[] = new DisplacedIncidentCorrelationSheet($insights);
         $sheets[] = new DisplacedCommunitySummary($this->request);
         $sheets[] = new DisplacedHouseholdAll($insights);
 
