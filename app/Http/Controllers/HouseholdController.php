@@ -194,8 +194,6 @@ class HouseholdController extends Controller
 
                 ->get();
 
-            $households = Household::paginate();
-
             $regions = Region::where('is_archived', 0)->get();
 
             $subregions = SubRegion::where('is_archived', 0)->get();
@@ -204,35 +202,19 @@ class HouseholdController extends Controller
 
             $householdRecords = Household::where('is_archived', 0)->count();
 
-            $householdsInitial = Household::where("household_status_id", 1)
-
-                ->where('is_archived', 0)
-
-                ->get();
-
+            // Only the counts are shown on the page; loading the full row sets
+            // (Initial / AC / Served) here was pure overhead.
             $householdInitial = Household::where("household_status_id", 1)
 
                 ->where('is_archived', 0)
 
                 ->count();
 
-            $householdsAC = Community::where("community_status_id", 2)
-
-                ->where('is_archived', 0)
-
-                ->get();
-
             $householdAC = Community::where("community_status_id", 2)
 
                 ->where('is_archived', 0)
 
                 ->count();
-
-            $householdsServed = Household::where("household_status_id", 4)
-
-                ->where('is_archived', 0)
-
-                ->get();
 
             $householdServed = Household::where("household_status_id", 4)
 
@@ -300,11 +282,11 @@ class HouseholdController extends Controller
 
                     
 
+                     // all_energy_meters is already joined above; joining it a
+                     // second time (as energy_meters) multiplied every row.
                      $data->leftJoin('refrigerator_holders', 'households.id', 'refrigerator_holders.household_id')
 
                         ->leftJoin('refrigerator_holder_receive_numbers', 'refrigerator_holders.id', 'refrigerator_holder_receive_numbers.refrigerator_holder_id')
-
-                        ->leftJoin('all_energy_meters as energy_meters', 'households.id', 'energy_meters.household_id')
 
                         ->select(
 
@@ -326,15 +308,11 @@ class HouseholdController extends Controller
 
                             'refrigerator_holder_receive_numbers.receive_number',
 
-                            'energy_meters.is_main', 'energy_meters.meter_number'
+                            'all_energy_meters.is_main', 'all_energy_meters.meter_number'
 
                         )
 
-                        ->distinct()
-
-                        ->groupBy('households.id')
-
-                        ->latest();
+                        ->groupBy('households.id');
 
                 } else {
 
@@ -362,9 +340,7 @@ class HouseholdController extends Controller
 
                     )
 
-                    ->groupBy('households.id')
-
-                    ->latest();
+                    ->groupBy('households.id');
 
                 }
 
@@ -434,13 +410,24 @@ class HouseholdController extends Controller
 
 
 
-                $data = $data->get();
+                // Newest first unless the table asked for a specific order.
+                if (empty($request->input('order'))) {
 
+                    $data->orderBy('households.created_at', 'desc');
+                }
 
-
+                // Hand the query builder (not ->get()) to DataTables so the
+                // database returns only the current page (LIMIT/OFFSET) instead
+                // of every household on each request.
                 return Datatables::of($data)
 
                     ->addIndexColumn()
+
+                    // These columns are built in PHP, so sort them by real columns
+                    // (or not at all) instead of letting SQL see unknown names.
+                    ->orderColumn('statusLabel', 'household_statuses.status $1')
+
+                    ->blacklist(['action', 'icon', 'checkStatus'])
 
                     ->addColumn('action', function($row) {
 
@@ -651,13 +638,13 @@ class HouseholdController extends Controller
 
 
 
-            return view('employee.household.index', compact('communities', 'regions', 
+            return view('employee.household.index', compact('communities', 'regions',
 
-                'households', 'subregions', 'householdsInitial', 'householdInitial', 
+                'subregions', 'householdInitial',
 
-                'householdsServed', 'householdServed', 'householdRecords',
+                'householdServed', 'householdRecords',
 
-                'householdsAC', 'householdAC', 'householdWater', 'householdInternet',
+                'householdAC', 'householdWater', 'householdInternet',
 
                 'publicCategories', 'donors', 'energySystemTypes', 'householdStatuses'))
 
