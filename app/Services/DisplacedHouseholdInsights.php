@@ -208,6 +208,7 @@ class DisplacedHouseholdInsights
     protected array $filters;
     protected ?Collection $rows = null;
     protected ?Collection $issueList = null;
+    protected ?DisplacedIncidentCorrelation $correlation = null;
 
     public function __construct(array $filters = [])
     {
@@ -262,6 +263,18 @@ class DisplacedHouseholdInsights
         return $parts ? implode(', ', $parts) : 'none (all displaced households)';
     }
 
+    /** Incidents before / after the displacement (shared by the export and the dashboard). */
+    public function correlation(): DisplacedIncidentCorrelation
+    {
+        return $this->correlation ??= new DisplacedIncidentCorrelation($this);
+    }
+
+    /** Summary figures of the incident / displacement link. Heavier than dashboard(): cache it on the screen. */
+    public function incidentLink(): array
+    {
+        return $this->correlation()->summary();
+    }
+
     /** 1 => "1st", 2 => "2nd", 3 => "3rd", 4 => "4th", 11 => "11th", 21 => "21st" ... */
     public static function ordinal(int $n): string
     {
@@ -314,6 +327,7 @@ class DisplacedHouseholdInsights
             ->select([
                 'dh.id',
                 'dh.household_id',
+                'dh.old_community_id',
                 DB::raw('COALESCE(h.english_name, dh.household_name) as household'),
                 'h.phone_number',
                 'h.number_of_male',
