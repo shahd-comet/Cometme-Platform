@@ -1323,3 +1323,7 @@ Route::get('/run-community-status-sync', function () {
         'communities' => $changed, // community id => new status (3 = Active, 5 = Displaced)
     ]);
 });
+
+
+Route::get('displaced-incidents/communities', \App\Http\Controllers\DisplacedIncidentMapController::class)
+    ->name('displaced-incidents.communities');
