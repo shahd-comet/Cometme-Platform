@@ -119,6 +119,65 @@ class EnergySystemComponents
         return self::all()[$type] ?? null;
     }
 
+    /**
+     * Component types for a component form (upgrades, system edit): label, icon and,
+     * for catalog types, the active models plus any archived model that $used
+     * (type => ids) still points to.
+     */
+    public static function formCatalog(array $used = []): array
+    {
+        $catalog = [];
+
+        foreach (self::all() as $type => $c) {
+            $models = [];
+
+            if ($c['catalog'] !== null) {
+                $keep = $used[$type] ?? [];
+
+                $models = \Illuminate\Support\Facades\DB::table($c['table'])
+                    ->select('id', $c['model'] . ' as model', $c['brand'] . ' as brand')
+                    ->where(function ($q) use ($keep) {
+                        $q->where('is_archived', 0)->orWhereNull('is_archived');
+                        if ($keep) {
+                            $q->orWhereIn('id', $keep);
+                        }
+                    })
+                    ->orderBy($c['model'])
+                    ->get()->map(fn ($m) => [
+                        'id'    => $m->id,
+                        'model' => $m->model,
+                        'brand' => $m->brand,
+                    ])->all();
+            }
+
+            $catalog[$type] = [
+                'label'   => $c['label'],
+                'icon'    => $c['icon'],
+                'catalog' => $c['catalog'] !== null,
+                'models'  => $models,
+            ];
+        }
+
+        return $catalog;
+    }
+
+    /** The Eloquent model of a type's installation table (EnergySystemBattery, ...), or null. */
+    public static function pivotModel(string $type): ?string
+    {
+        static $byTable = null;
+
+        if ($byTable === null) {
+            $byTable = [];
+            foreach (EnergySystemCost::COMPONENTS as $class) {
+                $byTable[(new $class)->getTable()] = $class;
+            }
+        }
+
+        $c = self::get($type);
+
+        return $c ? ($byTable[$c['pivot']] ?? null) : null;
+    }
+
     /** Short "Battery 200Ah · Victron" text for an upgrade item, used in logs. */
     public static function describe(string $type, ?object $catalogRow): string
     {

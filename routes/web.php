@@ -192,6 +192,7 @@ Route::post('energy-safety-import', [App\Http\Controllers\EnergySafetyController
 
 Route::resource('energy-system', App\Http\Controllers\EnergySystemController::class);
 Route::get('energy-system/{id}/editpage', [App\Http\Controllers\EnergySystemController::class, 'editPage']);
+Route::post('energy-system/{id}/components', [App\Http\Controllers\EnergySystemController::class, 'addComponents'])->name('energy-system.add-components');
 Route::resource('energy-component', App\Http\Controllers\EnergyComponentController::class);
 Route::get('energy-system/{id}/showPage', [App\Http\Controllers\EnergySystemController::class, 'showPage']);
 Route::get('/delete-energy-system', [App\Http\Controllers\EnergySystemController::class, 'deleteEnergySystem'])->name('deleteEnergySystem');

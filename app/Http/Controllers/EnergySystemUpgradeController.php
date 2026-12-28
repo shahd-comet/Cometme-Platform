@@ -263,44 +263,9 @@ class EnergySystemUpgradeController extends Controller
         }, [EnergySystemUpgradeItem::class]);
     }
 
-    /**
-     * Component types for the form: label, icon and (for catalog types) the active models,
-     * plus any archived model that $used (type => ids) still points to.
-     */
+    /** Component types for the form, with the models to choose from. */
     private function catalog(array $used = []): array
     {
-        $catalog = [];
-
-        foreach (EnergySystemComponents::all() as $type => $c) {
-            $models = [];
-
-            if ($c['catalog'] !== null) {
-                $keep = $used[$type] ?? [];
-
-                $models = DB::table($c['table'])
-                    ->select('id', $c['model'] . ' as model', $c['brand'] . ' as brand')
-                    ->where(function ($q) use ($keep) {
-                        $q->where('is_archived', 0)->orWhereNull('is_archived');
-                        if ($keep) {
-                            $q->orWhereIn('id', $keep);
-                        }
-                    })
-                    ->orderBy($c['model'])
-                    ->get()->map(fn ($m) => [
-                    'id'    => $m->id,
-                    'model' => $m->model,
-                    'brand' => $m->brand,
-                ])->all();
-            }
-
-            $catalog[$type] = [
-                'label'   => $c['label'],
-                'icon'    => $c['icon'],
-                'catalog' => $c['catalog'] !== null,
-                'models'  => $models,
-            ];
-        }
-
-        return $catalog;
+        return EnergySystemComponents::formCatalog($used);
     }
 }

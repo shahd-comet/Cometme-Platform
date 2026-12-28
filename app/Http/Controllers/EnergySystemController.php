@@ -80,6 +80,8 @@ use App\Models\EnergySystemElectricityBosRoom;
 use App\Models\EnergySystemRefrigeratorCost;
 use App\Models\EnergySystemGrid;
 use App\Models\EnergySystemCable;
+use App\Support\EnergySystemComponentSerials;
+use App\Support\EnergySystemNewComponents;
 use Carbon\Carbon;
 use Auth;
 use DataTables;
@@ -1137,6 +1139,10 @@ $validated = $request->validate([
     'pfc_value' => 'nullable|numeric|min:0',
     'pfc_unit' => 'nullable|required_with:pfc_value|in:A,kA',
 ]);
+        // Checked before anything is saved, stored after the system is saved
+        $serialPlan = EnergySystemComponentSerials::validate($energySystem, $request->input('component_serials'));
+        $newComponents = EnergySystemNewComponents::validate($energySystem, $request->input('new_components'));
+
         if($request->name) $energySystem->name = $request->name;
         if($request->installation_year) $energySystem->installation_year = $request->installation_year;
         if($request->energy_system_cycle_id) $energySystem->energy_system_cycle_id = $request->energy_system_cycle_id;
@@ -1181,386 +1187,33 @@ $energySystem->pfc_unit =
 }
         $energySystem->save();
 
-        // Battery  
-        if ($request->battery_ids) {
-            for ($cnq = 0; $cnq < count($request->battery_ids); $cnq++) {
+        EnergySystemComponentSerials::sync($energySystem, $serialPlan);
 
-                $internetBattery = new EnergySystemBattery();
-                $internetBattery->battery_type_id = $request->battery_ids[$cnq];
-                $internetBattery->energy_system_id = $id;
-                $internetBattery->battery_units = $request->input("battery_units.$cnq.subject") ?? 0;
-                $internetBattery->cost = $request->input("battery_costs.$cnq.subject") ?? 0;
-        
-                $internetBattery->save();
-            }
-        }
-
-        // Battery Mount
-        if ($request->battery_mount_ids) {
-            for ($btm = 0; $btm < count($request->battery_mount_ids); $btm++) {
-
-                $energyBatteryMount = new EnergySystemBatteryMount();
-                $energyBatteryMount->energy_battery_mount_id = $request->battery_mount_ids[$btm];
-                $energyBatteryMount->energy_system_id = $id;
-                $energyBatteryMount->unit = $request->input("battery_mount_units.$btm.subject") ?? 0;
-                $energyBatteryMount->cost = $request->input("battery_mount_costs.$btm.subject") ?? 0;
-        
-                $energyBatteryMount->save();
-            }
-        }
-
-        // Solar Panel
-        if ($request->pv_ids) {
-            for ($pv = 0; $pv < count($request->pv_ids); $pv++) {
-
-                $energyPv = new EnergySystemPv();
-                $energyPv->pv_type_id = $request->pv_ids[$pv];
-                $energyPv->energy_system_id = $id;
-                $energyPv->pv_units = $request->input("pv_units.$pv.subject") ?? 0;
-                $energyPv->cost = $request->input("pv_costs.$pv.subject") ?? 0;
-        
-                $energyPv->save();
-            }
-        }
-
-        // Solar Panel Mount
-        if ($request->pv_mount_ids) {
-            for ($pvm = 0; $pvm < count($request->pv_mount_ids); $pvm++) {
-
-                $energyPvMount = new EnergySystemPvMount();
-                $energyPvMount->energy_pv_mount_id = $request->pv_mount_ids[$pvm];
-                $energyPvMount->energy_system_id = $id;
-                $energyPvMount->unit = $request->input("pv_mount_units.$pvm.subject") ?? 0;
-                $energyPvMount->cost = $request->input("pv_mount_costs.$pvm.subject") ?? 0;
-        
-                $energyPvMount->save();
-            }
-        }
-
-        // Controller
-        if ($request->controller_ids) {
-            for ($contr = 0; $contr < count($request->controller_ids); $contr++) {
-
-                $energyController = new EnergySystemChargeController();
-                $energyController->energy_charge_controller_id = $request->controller_ids[$contr];
-                $energyController->energy_system_id = $id;
-                $energyController->controller_units = $request->input("controller_units.$contr.subject") ?? 0;
-                $energyController->cost = $request->input("controller_costs.$contr.subject") ?? 0;
-        
-                $energyController->save();
-            }
-        }
-
-        // Inverter
-        if ($request->inverter_ids) {
-            for ($invr = 0; $invr < count($request->inverter_ids); $invr++) {
-
-                $energyInverter = new EnergySystemInverter();
-                $energyInverter->energy_inverter_id = $request->inverter_ids[$invr];
-                $energyInverter->energy_system_id = $id;
-                $energyInverter->inverter_units = $request->input("inverter_units.$invr.subject") ?? 0;
-                $energyInverter->cost = $request->input("inverter_costs.$invr.subject") ?? 0;
-        
-                $energyInverter->save();
-            }
-        }
-
-        // Relay Driver
-        if ($request->relay_driver_ids) {
-            for ($invr = 0; $invr < count($request->relay_driver_ids); $invr++) {
-
-                $energyRelayDriver = new EnergySystemRelayDriver();
-                $energyRelayDriver->relay_driver_type_id = $request->relay_driver_ids[$invr];
-                $energyRelayDriver->energy_system_id = $id;
-                $energyRelayDriver->relay_driver_units = $request->input("relay-driver_units.$invr.subject") ?? 0;
-                $energyRelayDriver->cost = $request->input("relay-driver_costs.$invr.subject") ?? 0;
-        
-                $energyRelayDriver->save();
-            }
-        }
-
-        // Load Relay
-        if ($request->load_relay_ids) {
-            for ($i = 0; $i < count($request->load_relay_ids); $i++) {
-
-                $energyLoadRelay = new EnergySystemLoadRelay();
-                $energyLoadRelay->energy_load_relay_id = $request->load_relay_ids[$i];
-                $energyLoadRelay->energy_system_id = $id;
-                $energyLoadRelay->load_relay_units = $request->input("load-relay-units.$i.subject") ?? 0;
-                $energyLoadRelay->cost = $request->input("load-relay-costs.$i.subject") ?? 0;
-                $energyLoadRelay->save();
-            }
-        }
-
-        // BSP Status Processor
-        if ($request->bsp_ids) {
-            for ($bspr = 0; $bspr < count($request->bsp_ids); $bspr++) {
-
-                $energyBsp = new EnergySystemBatteryStatusProcessor();
-                $energyBsp->energy_battery_status_processor_id = $request->bsp_ids[$bspr];
-                $energyBsp->energy_system_id = $id;
-                $energyBsp->bsp_units = $request->input("bsp_units.$bspr.subject") ?? 0;
-                $energyBsp->cost = $request->input("bsp_costs.$bspr.subject") ?? 0;
-        
-                $energyBsp->save();
-            }
-        }
-
-        // Logger
-        if ($request->logger_ids) {
-            for ($logr = 0; $logr < count($request->logger_ids); $logr++) {
-
-                $energyLogger = new EnergySystemMonitoring();
-                $energyLogger->energy_monitoring_id = $request->logger_ids[$logr];
-                $energyLogger->energy_system_id = $id;
-                $energyLogger->monitoring_units = $request->input("logger_units.$logr.subject") ?? 0;
-                $energyLogger->cost = $request->input("logger_costs.$logr.subject") ?? 0;
-        
-                $energyLogger->save();
-            }
-        }
-
-        // BTS
-        if ($request->bts_ids) {
-            for ($bspr = 0; $bspr < count($request->bts_ids); $bspr++) {
-
-                $energyBts = new EnergySystemBatteryTemperatureSensor();
-                $energyBts->energy_battery_temperature_sensor_id = $request->bts_ids[$bspr];
-                $energyBts->energy_system_id = $id;
-                $energyBts->bts_units = $request->input("bts_units.$bspr.subject") ?? 0;
-                $energyBts->cost = $request->input("bts_costs.$bspr.subject") ?? 0;
-        
-                $energyBts->save();
-            }
-        }
-
-        // Remote Control Center
-        if ($request->rcc_ids) {
-            for ($rccc = 0; $rccc < count($request->rcc_ids); $rccc++) {
-
-                $energyRcc = new EnergySystemRemoteControlCenter();
-                $energyRcc->energy_remote_control_center_id = $request->rcc_ids[$rccc];
-                $energyRcc->energy_system_id = $id;
-                $energyRcc->rcc_units = $request->input("rcc_units.$rccc.subject") ?? 0;
-                $energyRcc->cost = $request->input("rcc_costs.$rccc.subject") ?? 0;
-        
-                $energyRcc->save();
-            }
-        }
-
-        // Generator
-        if ($request->generator_ids) {
-            for ($gnidx = 0; $gnidx < count($request->generator_ids); $gnidx++) {
-
-                $energyGenerator = new EnergySystemGenerator();
-                $energyGenerator->energy_generator_id = $request->generator_ids[$gnidx];
-                $energyGenerator->energy_system_id = $id;
-                $energyGenerator->generator_units = $request->input("generator_units.$gnidx.subject") ?? 0;
-                $energyGenerator->cost = $request->input("generator_costs.$gnidx.subject") ?? 0;
-        
-                $energyGenerator->save();
-            }
-        }
-
-        // Wind Turbine
-        if ($request->turbine_ids) {
-            for ($turr = 0; $turr < count($request->turbine_ids); $turr++) {
-
-                $energyTurbine = new EnergySystemWindTurbine();
-                $energyTurbine->energy_wind_turbine_id = $request->turbine_ids[$turr];
-                $energyTurbine->energy_system_id = $id;
-                $energyTurbine->turbine_units = $request->input("turbine_units.$turr.subject") ?? 0;
-                $energyTurbine->cost = $request->input("turbine_costs.$turr.subject") ?? 0;
-        
-                $energyTurbine->save();
-            }
-        }
-
-        // Solar Panel MCB
-        if ($request->mcb_pv_ids) {
-            for ($mcbpv = 0; $mcbpv < count($request->mcb_pv_ids); $mcbpv++) {
-
-                $energyMcbPv = new EnergySystemMcbPv();
-                $energyMcbPv->energy_mcb_pv_id = $request->mcb_pv_ids[$mcbpv];
-                $energyMcbPv->energy_system_id = $id;
-                $energyMcbPv->mcb_pv_units = $request->input("mcb_pv_units.$mcbpv.subject") ?? 0;
-                $energyMcbPv->cost = $request->input("mcb_pv_costs.$mcbpv.subject") ?? 0;
-        
-                $energyMcbPv->save();
-            }
-        }
-
-        // Charge Controllers MCB
-        if ($request->mcb_controller_ids) {
-            for ($mcbcon = 0; $mcbcon < count($request->mcb_controller_ids); $mcbcon++) {
-
-                $energyMcbController = new EnergySystemMcbChargeController();
-                $energyMcbController->energy_mcb_charge_controller_id = $request->mcb_controller_ids[$mcbcon];
-                $energyMcbController->energy_system_id = $id;
-                $energyMcbController->mcb_controller_units = $request->input("mcb_controller_units.$mcbcon.subject") ?? 0;
-                $energyMcbController->cost = $request->input("mcb_controller_costs.$mcbcon.subject") ?? 0;
-        
-                $energyMcbController->save();
-            }
-        }
-
-        // Inverter MCB
-        if ($request->mcb_inverter_ids) {
-            for ($mcbin = 0; $mcbin < count($request->mcb_inverter_ids); $mcbin++) {
-
-                $energyMcbInverter = new EnergySystemMcbInverter();
-                $energyMcbInverter->energy_mcb_inverter_id = $request->mcb_inverter_ids[$mcbin];
-                $energyMcbInverter->energy_system_id = $id;
-                $energyMcbInverter->mcb_inverter_units = $request->input("mcb_inverter_units.$mcbin.subject") ?? 0;
-                $energyMcbInverter->cost = $request->input("mcb_inverter_costs.$mcbin.subject") ?? 0;
-        
-                $energyMcbInverter->save();
-            }
-        }
-
-        // Air Conditioner
-        if ($request->conditioner_ids) {
-            for ($airc = 0; $airc < count($request->conditioner_ids); $airc++) {
-
-                $internetConditioner = new EnergySystemAirConditioner();
-                $internetConditioner->energy_air_conditioner_id = $request->conditioner_ids[$airc];
-                $internetConditioner->energy_system_id = $id;
-                $internetConditioner->energy_air_conditioner_units = $request->input("conditioner_units.$airc.subject") ?? 0;
-                $internetConditioner->cost = $request->input("conditioner_costs.$airc.subject") ?? 0;
-        
-                $internetConditioner->save();
-            }
-        }
-
-        // Wiring House
-        if ($request->wiring_house_units) {
-
-            $existing = EnergySystemWiringHouse::where('energy_system_id', $id)->exists();
-
-            if(!$existing) {
-                for ($airc = 0; $airc < count($request->wiring_house_units); $airc++) {
-    
-                    $wiringHouse = new EnergySystemWiringHouse();
-                    $wiringHouse->energy_system_id = $id;
-                    if($energySystem->energy_system_type_id == 2) {
-    
-                        $allEnergyMetersCount = AllEnergyMeter::where("is_archived", 0)
-                            ->where("energy_system_id", $id)
-                            ->where("energy_system_type_id", 2)
-                            ->count();
-                        $wiringHouse->unit = $allEnergyMetersCount;
-                    } else {
-    
-                        $wiringHouse->unit = $request->input("wiring_house_units.$airc.subject") ?? 0;
-                    }
-                    $wiringHouse->cost = $request->input("wiring_house_costs.$airc.subject") ?? 0;
-            
-                    $wiringHouse->save();
-                }
-            }
-        }
-
-        // Electricity Room
-        if ($request->electricity_room_units) {
-            // Check if already inserted
-            $existing = EnergySystemElectricityRoom::where('energy_system_id', $id)->exists();
-        
-            if (!$existing) {
-                for ($elcro = 0; $elcro < count($request->electricity_room_units); $elcro++) {
-
-                    $electricityRoom = new EnergySystemElectricityRoom();
-                    $electricityRoom->energy_system_id = $id;
-        
-                    if ($energySystem->energy_system_type_id != 2) {
-                        
-                        $electricityRoom->unit = $request->input("electricity_room_units.$elcro.subject") ?? 0;
-                    }
-        
-                    $electricityRoom->cost = $request->input("electricity_room_costs.$elcro.subject") ?? 0;
-                    $electricityRoom->save();
-                }
-            }
-        }
-        
-
-        // Electricity BOS Room
-        if ($request->electricity_bos_room_units) {
-            // Check if BOS room data already exists for this energy system
-            $existingBos = EnergySystemElectricityBosRoom::where('energy_system_id', $id)->exists();
-
-            if (!$existingBos) {
-                for ($elcbr = 0; $elcbr < count($request->electricity_bos_room_units); $elcbr++) {
-                    $electricityBosRoom = new EnergySystemElectricityBosRoom();
-                    $electricityBosRoom->energy_system_id = $id;
-
-                    if ($energySystem->energy_system_type_id != 2) {
-                        
-                        $electricityBosRoom->unit = $request->input("electricity_bos_room_units.$elcbr.subject") ?? 0;
-                    }
-
-                    $electricityBosRoom->cost = $request->input("electricity_bos_room_costs.$elcbr.subject") ?? 0;
-
-                    $electricityBosRoom->save();
-                }
-            }
-        }
-
-        // Grid
-        if ($request->grid_units) {
-
-            $existingGrid = EnergySystemGrid::where('energy_system_id', $id)->exists();
-
-            if (!$existingGrid) {
-
-                for ($enrg = 0; $enrg < count($request->grid_units); $enrg++) {
-
-                    $energyGrid = new EnergySystemGrid();
-                    $energyGrid->energy_system_id = $id;
-
-                    if ($energySystem->energy_system_type_id != 2) {
-
-                        $energyGrid->unit = $request->input("grid_units.$enrg.subject") ?? 0;
-                    }
-
-                    $energyGrid->cost = $request->input("grid_costs.$enrg.subject") ?? 0;
-
-                    $energyGrid->save();
-                }
-            }
-        }
-
-        // Refrigerator
-        if ($request->refrigerator_units) {
-
-            $existingRefrigerator = EnergySystemRefrigeratorCost::where('energy_system_id', $id)->exists();
-
-            if (!$existingRefrigerator) {
-
-                for ($enrg = 0; $enrg < count($request->refrigerator_units); $enrg++) {
-
-                    $energyRefrigerator = new EnergySystemRefrigeratorCost();
-                    $energyRefrigerator->energy_system_id = $id;
-
-                    if ($energySystem->energy_system_type_id == 2) {
-
-                        $allEnergyMetersCount = AllEnergyMeter::where("is_archived", 0)
-                            ->where("energy_system_id", $id)
-                            ->where("energy_system_type_id", 2)
-                            ->count();
-                        $energyRefrigerator->unit = $allEnergyMetersCount;
-                    } else {
-
-                        $energyRefrigerator->unit = $request->input("refrigerator_units.$enrg.subject") ?? 0;
-                    }
-
-                    $energyRefrigerator->cost = $request->input("refrigerator_costs.$enrg.subject") ?? 0;
-
-                    $energyRefrigerator->save();
-                }
-            }
-        }
+        // Components added in the "Add components" list
+        EnergySystemNewComponents::create($energySystem, $newComponents);
 
         return redirect('/energy-system-summary')->with('message', 'Energy System Updated Successfully!');
+    }
+
+    /**
+     * "Save components" on the edit page: add the listed components right away (JSON),
+     * without saving the rest of the form. Returns the types that can still be added.
+     */
+    public function addComponents(Request $request, $id)
+    {
+        $energySystem = EnergySystem::findOrFail($id);
+
+        $rows = EnergySystemNewComponents::validate($energySystem, $request->input('new_components'));
+        if (!$rows) {
+            return response()->json(['message' => 'Add at least one component first.'], 422);
+        }
+
+        DB::transaction(fn () => EnergySystemNewComponents::create($energySystem, $rows));
+
+        return response()->json([
+            'saved' => count($rows),
+            'types' => EnergySystemNewComponents::formTypes($energySystem),
+        ]);
     }
 
     /**
