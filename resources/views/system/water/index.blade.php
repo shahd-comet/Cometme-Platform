@@ -129,6 +129,136 @@
     </div>
 
 
+    <!-- Tabs Navigation -->
+    <ul class="nav nav-tabs" role="tablist">
+        <li class="nav-item">
+            <a class="nav-link active" data-ws-tab href="#ws-pane-summary" role="tab">
+                <i class='fas fa-list-alt me-2'></i>
+                Summary
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" data-ws-tab href="#ws-pane-systems" role="tab">
+                <i class='fas fa-tint me-2'></i>
+                Water Systems
+                <span class="badge ms-2" style="background-color: #d6f7fa; color: #00cfdd;">
+                    {{ number_format($systemsCount) }}
+                </span>
+            </a>
+        </li>
+    </ul>
+
+    <!-- Tab Content -->
+    <div class="tab-content bg-white p-4 shadow-sm" style="border-radius: 0 0 .5rem .5rem;">
+
+    <!-- Summary Tab -->
+    <div class="tab-pane show active" id="ws-pane-summary" role="tabpanel">
+
+        <h5 class="card-title">Summary of Water Systems</h5>
+        @php
+            $typeColors = ['bg-primary', 'bg-info', 'bg-success', 'bg-warning', 'bg-secondary', 'bg-danger', 'bg-dark'];
+        @endphp
+        <div class="row">
+            @foreach($systemsByType as $index => $item)
+                <div class="col-md-4">
+                    <div class="card text-white {{ $typeColors[$index % count($typeColors)] }} mb-3 text-center">
+                        <div class="card-body">
+                            <h5 class="card-title text-white">Total {{ $item->type }} Systems</h5>
+                            <p class="card-text display-2">{{ number_format($item->number) }}</p>
+                        </div>
+                    </div>
+                </div>
+            @endforeach
+        </div>
+        <hr>
+
+        <h5 class="card-title">Summary of Water Holders</h5>
+        <div class="row text-center">
+            <div class="col-md-3">
+                <div class="card text-white bg-primary mb-3">
+                    <div class="card-body">
+                        <h5 class="card-title text-white" style="font-size: 1rem;">Total Water Holders</h5>
+                        <p class="card-text" style="font-size: 1.5rem;">{{ number_format($summaryHolders['total_holders']) }}</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card text-white bg-info mb-3">
+                    <div class="card-body">
+                        <h5 class="card-title text-white" style="font-size: 1rem;">H2O Holders</h5>
+                        <p class="card-text" style="font-size: 1.5rem;">{{ number_format($summaryHolders['h2o_users']) }}</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card text-white bg-success mb-3">
+                    <div class="card-body">
+                        <h5 class="card-title text-white" style="font-size: 1rem;">Grid Integration Holders</h5>
+                        <p class="card-text" style="font-size: 1.5rem;">{{ number_format($summaryHolders['grid_users']) }}</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card text-white bg-dark mb-3">
+                    <div class="card-body">
+                        <h5 class="card-title text-white" style="font-size: 1rem;">Network Holders</h5>
+                        <p class="card-text" style="font-size: 1.5rem;">{{ number_format($summaryHolders['network_users']) }}</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card text-white bg-secondary mb-3">
+                    <div class="card-body">
+                        <h5 class="card-title text-white" style="font-size: 1rem;">H2O Systems Installed</h5>
+                        <p class="card-text" style="font-size: 1.5rem;">{{ number_format($summaryHolders['h2o_systems']) }}</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card text-white bg-warning mb-3">
+                    <div class="card-body">
+                        <h5 class="card-title text-white" style="font-size: 1rem;">Grid Large</h5>
+                        <p class="card-text" style="font-size: 1.5rem;">{{ number_format($summaryHolders['grid_large']) }}</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card text-white bg-danger mb-3">
+                    <div class="card-body">
+                        <h5 class="card-title text-white" style="font-size: 1rem;">Grid Small</h5>
+                        <p class="card-text" style="font-size: 1.5rem;">{{ number_format($summaryHolders['grid_small']) }}</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <hr>
+
+        <h5 class="card-title">Summary of Water Incidents</h5>
+        <div class="row g-2 mb-0">
+            @foreach([
+                ['label' => 'Total Incidents',           'value' => $summaryIncidents['total'],            'color' => 'danger',    'icon' => 'bx bx-error'],
+                ['label' => 'System Incidents',          'value' => $summaryIncidents['systems'],          'color' => 'warning',   'icon' => 'bx bx-water'],
+                ['label' => 'Holder Incidents',          'value' => $summaryIncidents['holders'],          'color' => 'info',      'icon' => 'bx bx-home'],
+                ['label' => 'Systems Affected',          'value' => $summaryIncidents['systems_affected'], 'color' => 'secondary', 'icon' => 'bx bx-cog'],
+            ] as $stat)
+                <div class="col-md-3">
+                    <div class="card shadow-sm mb-0">
+                        <div class="card-body py-2 d-flex align-items-center">
+                            <span class="ws-head-icon bg-label-{{ $stat['color'] }}"><i class="{{ $stat['icon'] }}"></i></span>
+                            <div class="ms-3">
+                                <h6 class="mb-1 text-muted">{{ $stat['label'] }}</h6>
+                                <h3 class="mb-0">{{ number_format($stat['value']) }}</h3>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            @endforeach
+        </div>
+    </div>
+
+    <!-- Water Systems Tab -->
+    <div class="tab-pane" id="ws-pane-systems" role="tabpanel">
+
     {{-- Systems list --}}
     <div class="card mb-4">
 
@@ -172,6 +302,9 @@
             </table>
         </div>
     </div>
+    </div>{{-- /Water Systems Tab --}}
+
+    </div>{{-- /tab-content --}}
 </div>
 
 @include('system.water.system_holder')
@@ -180,12 +313,15 @@
 
     $(function () {
 
-        //  table 
-        var table = $('.data-table-water-system').DataTable({
+        //  table (created the first time the Water Systems tab is opened)
+        var table = null;
+        function initWaterSystemTable() {
+        if (table) return;
+        table = $('.data-table-water-system').DataTable({
             processing: true,
             serverSide: true,
             pageLength: 10,
-            order: [[0, 'asc']],
+            order: [[3, 'desc']], // newest first (by year)
             dom: 'rt<"d-flex flex-wrap justify-content-between align-items-center"lip>',
             language: {
                 emptyTable: 'No water systems found.',
@@ -208,21 +344,35 @@
                 {data: 'action', name: 'action', orderable: false, searchable: false, className: 'text-end text-nowrap'}
             ]
         });
+        }
 
-        //  filters 
+        // Switch tabs (handled here, not by Bootstrap: the page loads several Bootstrap
+        // versions that fight over the tab classes). Only the opened pane stays visible.
+        $('a[data-ws-tab]').on('click', function (e) {
+            e.preventDefault();
+            var target = $(this).attr('href');
+
+            $(this).closest('.nav').find('.nav-link').removeClass('active');
+            $(this).addClass('active');
+            $(target).addClass('show active').siblings('.tab-pane').removeClass('show active');
+
+            if (target == '#ws-pane-systems') initWaterSystemTable();
+        });
+
+        //  filters
         var searchTimer;
         $('#systemSearch').on('input', function () {
             clearTimeout(searchTimer);
-            searchTimer = setTimeout(function () { table.draw(); }, 300);
+            searchTimer = setTimeout(function () { if (table) table.draw(); }, 300);
         });
 
-        $('#typeFilter, #upgradedFilter').on('change', function () { table.draw(); });
+        $('#typeFilter, #upgradedFilter').on('change', function () { if (table) table.draw(); });
 
         $('#clearFilters').on('click', function () {
             $('#systemSearch').val('');
             $('#typeFilter').val('');
             $('#upgradedFilter').prop('checked', false);
-            table.draw();
+            if (table) table.draw();
         });
 
         //  chart (drawn the first time the panel is opened) 

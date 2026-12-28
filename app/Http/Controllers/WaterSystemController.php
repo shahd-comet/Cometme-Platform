@@ -136,6 +136,8 @@ class WaterSystemController extends Controller
                     })
                     ->orderColumn('systemName', 'water_systems.name $1')
                     ->orderColumn('upgrades', 'upgrades_count $1')
+                    // same year: the most recently added system first; no year: last
+                    ->orderColumn('year', "(water_systems.year IS NULL OR water_systems.year = ''), water_systems.year $1, water_systems.id $1")
                     ->filter(function ($instance) use ($request, $upgradesCountSql) {
 
                         $search = $request->get('search');
@@ -203,9 +205,43 @@ class WaterSystemController extends Controller
             $upgradesCount = WaterSystemUpgrade::count();
             $upgradedSystems = WaterSystemUpgrade::distinct()->count('water_system_id');
             $waterSystemTypes = WaterSystemType::orderBy('type', 'ASC')->get();
-    
+
+            // Summary tab: water systems per type (types with no system show 0)
+            $systemsByType = DB::table('water_system_types')
+                ->leftJoin('water_systems', 'water_systems.water_system_type_id', 'water_system_types.id')
+                ->select('water_system_types.id', 'water_system_types.type',
+                    DB::raw('COUNT(water_systems.id) as number'))
+                ->groupBy('water_system_types.id', 'water_system_types.type')
+                ->orderBy('water_system_types.type')
+                ->get();
+
+            // Summary tab: water holders
+            $summaryHolders = [
+                'total_holders'   => AllWaterHolder::where('is_archived', 0)->count(),
+                'h2o_users'       => H2oUser::where('is_archived', 0)->count(),
+                'h2o_systems'     => (int) H2oUser::where('is_archived', 0)->sum('number_of_h20'),
+                'grid_users'      => GridUser::where('is_archived', 0)->count(),
+                'grid_large'      => (int) GridUser::where('is_archived', 0)->sum('grid_integration_large'),
+                'grid_small'      => (int) GridUser::where('is_archived', 0)->sum('grid_integration_small'),
+                'network_users'   => WaterNetworkUser::where('is_archived', 0)->count(),
+            ];
+
+            // Summary tab: water incidents
+            $waterIncidents = DB::table('all_water_incidents')
+                ->join('all_incidents', 'all_water_incidents.all_incident_id', 'all_incidents.id')
+                ->where('all_incidents.is_archived', 0);
+
+            $summaryIncidents = [
+                'total'   => (clone $waterIncidents)->count(),
+                'systems' => (clone $waterIncidents)->whereNotNull('all_water_incidents.water_system_id')->count(),
+                'holders' => (clone $waterIncidents)->whereNotNull('all_water_incidents.all_water_holder_id')->count(),
+                'systems_affected' => (clone $waterIncidents)->whereNotNull('all_water_incidents.water_system_id')
+                    ->distinct()->count('all_water_incidents.water_system_id'),
+            ];
+
             return view('system.water.index', compact('h2oIncidentsNumber', 'systemsCount',
-                'upgradesCount', 'upgradedSystems', 'waterSystemTypes'))
+                'upgradesCount', 'upgradedSystems', 'waterSystemTypes', 'systemsByType',
+                'summaryHolders', 'summaryIncidents'))
             ->with(
                 'waterSystemTypeData', json_encode($waterArray))
             ->with('h2oIncidents', json_encode($arrayIncidents));
