@@ -68,7 +68,7 @@
     <div class="hero">
         <div class="slides" id="slides">
             @forelse($images as $photo)
-                <img src="{{ asset('images/'.$photo->image) }}" alt="" @if(!$loop->first) loading="lazy" @endif>
+                <img src="{{ asset('images/'.$photo->slug) }}" alt="" @if(!$loop->first) loading="lazy" @endif>
             @empty
                 <img src="{{ asset('images/home.jpg') }}" alt="">
             @endforelse

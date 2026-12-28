@@ -1121,7 +1121,11 @@ class HomeController extends Controller
     public function showMainPage()
     {
         $settings = Setting::all();
-        $images = HomePhoto::all();
+        // Carousel: home_photos.slug is the file name in public/images.
+        // Rows whose file is missing are skipped, so no broken image shows.
+        $images = HomePhoto::orderBy('id')->get()
+            ->filter(fn ($photo) => $photo->slug && is_file(public_path('images/' . $photo->slug)))
+            ->values();
         // Archived users are never loaded
         $users = User::with('Role')->where('is_archived', 0)->get();
 
