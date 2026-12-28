@@ -18,6 +18,19 @@
         vertical-align: middle;
     }
 
+    .component-serial-inputs {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        max-height: 160px;
+        overflow-y: auto;
+    }
+
+    .component-serial-inputs label,
+    .component-serial-inputs input {
+        margin-top: 0;
+    }
+
     .component-serial-list {
         display: flex;
         flex-wrap: wrap;
@@ -50,6 +63,17 @@
     <span class="text-muted fw-light">Edit </span> {{$energySystem->name}}
     <span class="text-muted fw-light">Information </span> 
 </h4> 
+
+@if($errors->has('component_serials') || $errors->has('new_components'))
+    <div class="alert alert-danger">
+        <strong>Nothing was saved. Please fix the following:</strong>
+        <ul class="mb-0">
+            @foreach(array_merge($errors->get('new_components'), $errors->get('component_serials')) as $componentError)
+                <li>{{ $componentError }}</li>
+            @endforeach
+        </ul>
+    </div>
+@endif
 
 <div class="card">
     <div class="card-content collapse show">
@@ -433,10 +457,15 @@
                     </div>
                 </div>
 
-                <hr class="mt-4">
-                <h5>Batteries</h5>
+                @include('system.energy.partials.add-components')
+
+                {{-- Replaced after "Save components" (see add-components partial) --}}
+                <div id="installedComponents">
+                <h5 class="mt-4 mb-0">Installed components</h5>
 
                 @if(count($battarySystems) > 0)
+                <hr class="mt-4">
+                <h5>Batteries</h5>
                     <table class="table table-striped my-2" id="batteryTable">
                         <thead>
                             <tr>
@@ -466,54 +495,18 @@
                                     <td>
                                         <a class="btn deleteBattery" data-id="{{ $battery->id }}"><i class="fa fa-trash text-danger"></i></a>
                                     </td>
-                                    <td class="component-serial-cell">
-                                        <div class="component-serial-list">
-                                            @forelse($componentSerialNumbers->get('battery:' . $battery->id, collect()) as $serial)
-                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
-                                            @empty
-                                                <span class="text-muted small">Not available</span>
-                                            @endforelse
-                                        </div>
-                                    </td>
+                                    @include('system.energy.partials.component-serial-inputs', ['type' => 'battery', 'row' => $battery])
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
                 @endif
 
-                {{-- Add More Battery --}}
-                <h6>Add New Battery</h6>
-                <table class="table table-bordered" id="addRemoveBattery">
-                    <thead>
-                        <tr>
-                            <th>Battery Model</th>
-                            <th>Units</th>
-                            <th>Cost per Unit</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>
-                                <select name="battery_ids[]" class="selectpicker form-control" data-live-search="true">
-                                    <option disabled selected>Choose one...</option>
-                                    @foreach($batteries as $battery)
-                                        <option value="{{ $battery->id }}">{{ $battery->battery_model }}</option>
-                                    @endforeach
-                                </select>
-                            </td>
-                            <td><input type="number" step="any" name="battery_units[0][subject]" class="form-control" data-id="0"></td>
-                            <td><input type="number" step="any" name="battery_costs[0][subject]" class="form-control" data-id="0"></td>
-                            <td><button type="button" class="btn btn-outline-primary" id="addRemoveBatteryButton">Add Battery</button></td>
-                        </tr>
-                    </tbody>
-                </table>
 
-
-                <hr class="mt-4">
-                <h5>Battery Mounts</h5>
 
                 @if(count($battaryMountSystems) > 0)
+                <hr class="mt-4">
+                <h5>Battery Mounts</h5>
                     <table class="table table-striped my-2" id="batteryMountTable">
                         <thead>
                             <tr>
@@ -543,54 +536,18 @@
                                     <td>
                                         <a class="btn deleteBatteryMount" data-id="{{ $battery->id }}"><i class="fa fa-trash text-danger"></i></a>
                                     </td>
-                                    <td class="component-serial-cell">
-                                        <div class="component-serial-list">
-                                            @forelse($componentSerialNumbers->get('battery_mount:' . $battery->id, collect()) as $serial)
-                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
-                                            @empty
-                                                <span class="text-muted small">Not available</span>
-                                            @endforelse
-                                        </div>
-                                    </td>
+                                    @include('system.energy.partials.component-serial-inputs', ['type' => 'battery_mount', 'row' => $battery])
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
                 @endif
 
-                {{-- Add More Battery Mounts--}}
-                <h6>Add New Battery Mounts</h6>
-                <table class="table table-bordered" id="addRemoveBatteryMount">
-                    <thead>
-                        <tr>
-                            <th>Battery MountModel</th>
-                            <th>Units</th>
-                            <th>Cost per Unit</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>
-                                <select name="battery_mount_ids[]" class="selectpicker form-control" data-live-search="true">
-                                    <option disabled selected>Choose one...</option>
-                                    @foreach($batteryMounts as $batteryMount)
-                                        <option value="{{ $batteryMount->id }}">{{ $batteryMount->model }}</option>
-                                    @endforeach
-                                </select>
-                            </td>
-                            <td><input type="number"step="any" name="battery_mount_units[0][subject]" class="form-control" data-id="0"></td>
-                            <td><input type="number"step="any" name="battery_mount_costs[0][subject]" class="form-control" data-id="0"></td>
-                            <td><button type="button" class="btn btn-outline-primary" id="addRemoveBatteryMountButton">Add Battery Mount</button></td>
-                        </tr>
-                    </tbody>
-                </table>
 
-
-                <hr class="mt-4">
-                <h5>Solar Panels</h5>
 
                 @if(count($pvSystems) > 0)
+                <hr class="mt-4">
+                <h5>Solar Panels</h5>
                     <table class="table table-striped my-2" id="pvTable">
                         <thead>
                             <tr>
@@ -620,54 +577,18 @@
                                     <td>
                                         <a class="btn deletePv" data-id="{{ $pv->id }}"><i class="fa fa-trash text-danger"></i></a>
                                     </td>
-                                    <td class="component-serial-cell">
-                                        <div class="component-serial-list">
-                                            @forelse($componentSerialNumbers->get('pv:' . $pv->id, collect()) as $serial)
-                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
-                                            @empty
-                                                <span class="text-muted small">Not available</span>
-                                            @endforelse
-                                        </div>
-                                    </td>
+                                    @include('system.energy.partials.component-serial-inputs', ['type' => 'pv', 'row' => $pv])
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
                 @endif
 
-                {{-- Add More Solar Panels --}}
-                <h6>Add New Solar Panels</h6>
-                <table class="table table-bordered" id="addRemovePv">
-                    <thead>
-                        <tr>
-                            <th>PV Model</th>
-                            <th>Units</th>
-                            <th>Cost per Unit</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>
-                                <select name="pv_ids[]" class="selectpicker form-control" data-live-search="true">
-                                    <option disabled selected>Choose one...</option>
-                                    @foreach($pvs as $pv)
-                                        <option value="{{ $pv->id }}">{{ $pv->pv_model }}</option>
-                                    @endforeach
-                                </select>
-                            </td>
-                            <td><input type="number" step="any"name="pv_units[0][subject]" class="form-control" data-id="0"></td>
-                            <td><input type="number" step="any"name="pv_costs[0][subject]" class="form-control" data-id="0"></td>
-                            <td><button type="button" class="btn btn-outline-primary" id="addRemovePvButton">Add PV</button></td>
-                        </tr>
-                    </tbody>
-                </table>
 
-
-                <hr class="mt-4">
-                <h5>Solar Panel Mounts</h5>
 
                 @if(count($pvMountSystems) > 0)
+                <hr class="mt-4">
+                <h5>Solar Panel Mounts</h5>
                     <table class="table table-striped my-2" id="pvMountTable">
                         <thead>
                             <tr>
@@ -697,53 +618,17 @@
                                     <td>
                                         <a class="btn deletePvMount" data-id="{{ $pv->id }}"><i class="fa fa-trash text-danger"></i></a>
                                     </td>
-                                    <td class="component-serial-cell">
-                                        <div class="component-serial-list">
-                                            @forelse($componentSerialNumbers->get('pv_mount:' . $pv->id, collect()) as $serial)
-                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
-                                            @empty
-                                                <span class="text-muted small">Not available</span>
-                                            @endforelse
-                                        </div>
-                                    </td>
+                                    @include('system.energy.partials.component-serial-inputs', ['type' => 'pv_mount', 'row' => $pv])
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
                 @endif
 
-                {{-- Add More PV Mounts--}}
-                <h6>Add New PV Mounts</h6>
-                <table class="table table-bordered" id="addRemovePvMount">
-                    <thead>
-                        <tr>
-                            <th>PV Mount Model</th>
-                            <th>Units</th>
-                            <th>Cost per Unit</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>
-                                <select name="pv_mount_ids[]" class="selectpicker form-control" data-live-search="true">
-                                    <option disabled selected>Choose one...</option>
-                                    @foreach($pvMounts as $pvMount)
-                                        <option value="{{ $pvMount->id }}">{{ $pvMount->model }}</option>
-                                    @endforeach
-                                </select>
-                            </td>
-                            <td><input type="number" step="any"name="pv_mount_units[0][subject]" class="form-control" data-id="0"></td>
-                            <td><input type="number" step="any"name="pv_mount_costs[0][subject]" class="form-control" data-id="0"></td>
-                            <td><button type="button" class="btn btn-outline-primary" id="addRemovePvMountButton">Add PV Mount</button></td>
-                        </tr>
-                    </tbody>
-                </table>
-
-                <hr class="mt-4">
-                <h5>Controlles</h5>
 
                 @if(count($controllerSystems) > 0)
+                <hr class="mt-4">
+                <h5>Controlles</h5>
                     <table class="table table-striped my-2" id="controllerTable">
                         <thead>
                             <tr>
@@ -773,54 +658,18 @@
                                     <td>
                                         <a class="btn deleteController" data-id="{{ $controller->id }}"><i class="fa fa-trash text-danger"></i></a>
                                     </td>
-                                    <td class="component-serial-cell">
-                                        <div class="component-serial-list">
-                                            @forelse($componentSerialNumbers->get('charge_controller:' . $controller->id, collect()) as $serial)
-                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
-                                            @empty
-                                                <span class="text-muted small">Not available</span>
-                                            @endforelse
-                                        </div>
-                                    </td>
+                                    @include('system.energy.partials.component-serial-inputs', ['type' => 'charge_controller', 'row' => $controller])
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
                 @endif
 
-                {{-- Add More Controllers --}}
-                <h6>Add New Controllers</h6>
-                <table class="table table-bordered" id="addRemoveController">
-                    <thead>
-                        <tr>
-                            <th>Controller Model</th>
-                            <th>Units</th>
-                            <th>Cost per Unit</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>
-                                <select name="controller_ids[]" class="selectpicker form-control" data-live-search="true">
-                                    <option disabled selected>Choose one...</option>
-                                    @foreach($controllers as $controller)
-                                        <option value="{{ $controller->id }}">{{ $controller->charge_controller_model }}</option>
-                                    @endforeach
-                                </select>
-                            </td>
-                            <td><input type="number" step="any" name="controller_units[0][subject]" class="form-control" data-id="0"></td>
-                            <td><input type="number" step="any" name="controller_costs[0][subject]" class="form-control" data-id="0"></td>
-                            <td><button type="button" class="btn btn-outline-primary" id="addRemoveControllerButton">Add Controller</button></td>
-                        </tr>
-                    </tbody>
-                </table>
 
-
-                <hr class="mt-4">
-                <h5>Inverter</h5>
 
                 @if(count($inverterSystems) > 0)
+                <hr class="mt-4">
+                <h5>Inverter</h5>
                     <table class="table table-striped my-2" id="inverterTable">
                         <thead>
                             <tr>
@@ -850,54 +699,18 @@
                                     <td>
                                         <a class="btn deleteInverter" data-id="{{ $inverter->id }}"><i class="fa fa-trash text-danger"></i></a>
                                     </td>
-                                    <td class="component-serial-cell">
-                                        <div class="component-serial-list">
-                                            @forelse($componentSerialNumbers->get('inverter:' . $inverter->id, collect()) as $serial)
-                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
-                                            @empty
-                                                <span class="text-muted small">Not available</span>
-                                            @endforelse
-                                        </div>
-                                    </td>
+                                    @include('system.energy.partials.component-serial-inputs', ['type' => 'inverter', 'row' => $inverter])
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
                 @endif
 
-                {{-- Add More Inverters --}}
-                <h6>Add New Inverters</h6>
-                <table class="table table-bordered" id="addRemoveInverter">
-                    <thead>
-                        <tr>
-                            <th>Inverter Model</th>
-                            <th>Units</th>
-                            <th>Cost per Unit</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>
-                                <select name="inverter_ids[]" class="selectpicker form-control" data-live-search="true">
-                                    <option disabled selected>Choose one...</option>
-                                    @foreach($inverters as $inverter)
-                                        <option value="{{ $inverter->id }}">{{ $inverter->inverter_model }}</option>
-                                    @endforeach
-                                </select>
-                            </td>
-                            <td><input type="number" step="any" name="inverter_units[0][subject]" class="form-control" data-id="0"></td>
-                            <td><input type="number" step="any"  name="inverter_costs[0][subject]" class="form-control" data-id="0"></td>
-                            <td><button type="button" class="btn btn-outline-primary" id="addRemoveInverterButton">Add Inverter</button></td>
-                        </tr>
-                    </tbody>
-                </table>
 
-
-                <hr class="mt-4">
-                <h5>Relay Drivers</h5>
 
                 @if(count($relayDriverSystems) > 0)
+                <hr class="mt-4">
+                <h5>Relay Drivers</h5>
                     <table class="table table-striped my-2" id="relayDriverTable">
                         <thead>
                             <tr>
@@ -927,55 +740,19 @@
                                     <td>
                                         <a class="btn deleteRelayDriver" data-id="{{ $relayDriver->id }}"><i class="fa fa-trash text-danger"></i></a>
                                     </td>
-                                    <td class="component-serial-cell">
-                                        <div class="component-serial-list">
-                                            @forelse($componentSerialNumbers->get('relay_driver:' . $relayDriver->id, collect()) as $serial)
-                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
-                                            @empty
-                                                <span class="text-muted small">Not available</span>
-                                            @endforelse
-                                        </div>
-                                    </td>
+                                    @include('system.energy.partials.component-serial-inputs', ['type' => 'relay_driver', 'row' => $relayDriver])
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
                 @endif
 
-                {{-- Add More Relay Drivers --}}
-                <h6>Add New Relay Drivers</h6>
-                <table class="table table-bordered" id="addRemoveRelayDriver">
-                    <thead>
-                        <tr>
-                            <th>Relay Driver Model</th>
-                            <th>Units</th>
-                            <th>Cost per Unit</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>
-                                <select name="relay_driver_ids[]" class="selectpicker form-control" data-live-search="true">
-                                    <option disabled selected>Choose one...</option>
-                                    @foreach($relayDrivers as $relayDriver)
-                                        <option value="{{ $relayDriver->id }}">{{ $relayDriver->model }}</option>
-                                    @endforeach
-                                </select>
-                            </td>
-                            <td><input type="number" step="any" name="relay-driver_units[0][subject]" class="form-control" data-id="0"></td>
-                            <td><input type="number" step="any" name="relay-driver_costs[0][subject]" class="form-control" data-id="0"></td>
-                            <td><button type="button" class="btn btn-outline-primary" id="addRemoveRelayDriverButton">Add Relay Driver</button></td>
-                        </tr>
-                    </tbody>
-                </table>
 
 
-
-                <hr class="mt-4">
-                <h5>Load Relay</h5>
 
                 @if(count($loadRelaySystems) > 0)
+                <hr class="mt-4">
+                <h5>Load Relay</h5>
                     <table class="table table-striped my-2" id="loadRelayTable">
                         <thead>
                             <tr>
@@ -1011,15 +788,7 @@
                                         <i class="fa fa-trash text-danger"></i>
                                     </a>
                                 </td>
-                                <td class="component-serial-cell">
-                                    <div class="component-serial-list">
-                                        @forelse($componentSerialNumbers->get('load_relay:' . $loadRelay->id, collect()) as $serial)
-                                            <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
-                                        @empty
-                                            <span class="text-muted small">Not available</span>
-                                        @endforelse
-                                    </div>
-                                </td>
+                                @include('system.energy.partials.component-serial-inputs', ['type' => 'load_relay', 'row' => $loadRelay])
                             </tr>
                             @endforeach
 
@@ -1027,39 +796,11 @@
                     </table>
                 @endif
 
-                {{-- Add More Load Relays --}}
-                <h6>Add New Load Relays</h6>
-                <table class="table table-bordered" id="addRemoveLoadRelay">
-                    <thead>
-                        <tr>
-                            <th>Load Relay Model</th>
-                            <th>Units</th>
-                            <th>Cost per Unit</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>
-                                <select name="load_relay_ids[]" class="selectpicker form-control" data-live-search="true">
-                                    <option disabled selected>Choose one...</option>
-                                    @foreach($loadRelaies as $loadRelay)
-                                        <option value="{{ $loadRelay->id }}">{{ $loadRelay->load_relay_model }}</option>
-                                    @endforeach
-                                </select>
-                            </td>
-                            <td><input type="number" step="any" name="relay-driver_units[0][subject]" class="form-control" data-id="0"></td>
-                            <td><input type="number" step="any" name="relay-driver_costs[0][subject]" class="form-control" data-id="0"></td>
-                            <td><button type="button" class="btn btn-outline-primary" id="addRemoveLoadRelayButton">Add Load Relay</button></td>
-                        </tr>
-                    </tbody>
-                </table>
 
-
-                <hr class="mt-4">
-                <h5>Battery Proccessor</h5>
 
                 @if(count($bspSystems) > 0)
+                <hr class="mt-4">
+                <h5>Battery Proccessor</h5>
                     <table class="table table-striped my-2" id="bspTable">
                         <thead>
                             <tr>
@@ -1089,54 +830,18 @@
                                     <td>
                                         <a class="btn deleteBsp" data-id="{{ $bsp->id }}"><i class="fa fa-trash text-danger"></i></a>
                                     </td>
-                                    <td class="component-serial-cell">
-                                        <div class="component-serial-list">
-                                            @forelse($componentSerialNumbers->get('bsp:' . $bsp->id, collect()) as $serial)
-                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
-                                            @empty
-                                                <span class="text-muted small">Not available</span>
-                                            @endforelse
-                                        </div>
-                                    </td>
+                                    @include('system.energy.partials.component-serial-inputs', ['type' => 'bsp', 'row' => $bsp])
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
                 @endif
 
-                {{-- Add More Battery Proccessor --}}
-                <h6>Add New Battery Proccessor</h6>
-                <table class="table table-bordered" id="addRemoveBsp">
-                    <thead>
-                        <tr>
-                            <th>BSP Model</th>
-                            <th>Units</th>
-                            <th>Cost per Unit</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>
-                                <select name="bsp_ids[]" class="selectpicker form-control" data-live-search="true">
-                                    <option disabled selected>Choose one...</option>
-                                    @foreach($bsps as $bsp)
-                                        <option value="{{ $bsp->id }}">{{ $bsp->model }}</option>
-                                    @endforeach
-                                </select>
-                            </td>
-                            <td><input type="number" step="any" name="bsp_units[0][subject]" class="form-control" data-id="0"></td>
-                            <td><input type="number" step="any" name="bsp_costs[0][subject]" class="form-control" data-id="0"></td>
-                            <td><button type="button" class="btn btn-outline-primary" id="addRemoveBspButton">Add Battery Proccessor</button></td>
-                        </tr>
-                    </tbody>
-                </table>
 
-
-                <hr class="mt-4">
-                <h5>BTS</h5>
 
                 @if(count($btsSystems) > 0)
+                <hr class="mt-4">
+                <h5>BTS</h5>
                     <table class="table table-striped my-2" id="btsTable">
                         <thead>
                             <tr>
@@ -1166,54 +871,18 @@
                                     <td>
                                         <a class="btn deleteBts" data-id="{{ $bts->id }}"><i class="fa fa-trash text-danger"></i></a>
                                     </td>
-                                    <td class="component-serial-cell">
-                                        <div class="component-serial-list">
-                                            @forelse($componentSerialNumbers->get('bts:' . $bts->id, collect()) as $serial)
-                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
-                                            @empty
-                                                <span class="text-muted small">Not available</span>
-                                            @endforelse
-                                        </div>
-                                    </td>
+                                    @include('system.energy.partials.component-serial-inputs', ['type' => 'bts', 'row' => $bts])
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
                 @endif
 
-                {{-- Add More BTS --}}
-                <h6>Add New BTS</h6>
-                <table class="table table-bordered" id="addRemoveBts">
-                    <thead>
-                        <tr>
-                            <th>BTS Model</th>
-                            <th>Units</th>
-                            <th>Cost per Unit</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>
-                                <select name="bts_ids[]" class="selectpicker form-control" data-live-search="true">
-                                    <option disabled selected>Choose one...</option>
-                                    @foreach($btss as $bts)
-                                        <option value="{{ $bts->id }}">{{ $bts->BTS_model }}</option>
-                                    @endforeach
-                                </select>
-                            </td>
-                            <td><input type="number" step="any" name="bts_units[0][subject]" class="form-control" data-id="0"></td>
-                            <td><input type="number" step="any" name="bts_costs[0][subject]" class="form-control" data-id="0"></td>
-                            <td><button type="button" class="btn btn-outline-primary" id="addRemoveBtsButton">Add BTS</button></td>
-                        </tr>
-                    </tbody>
-                </table>
 
-
-                <hr class="mt-4">
-                <h5>Control Center</h5>
 
                 @if(count($rccSystems) > 0)
+                <hr class="mt-4">
+                <h5>Control Center</h5>
                     <table class="table table-striped my-2" id="rccTable">
                         <thead>
                             <tr>
@@ -1243,55 +912,19 @@
                                     <td>
                                         <a class="btn deleteRcc" data-id="{{ $rcc->id }}"><i class="fa fa-trash text-danger"></i></a>
                                     </td>
-                                    <td class="component-serial-cell">
-                                        <div class="component-serial-list">
-                                            @forelse($componentSerialNumbers->get('rcc:' . $rcc->id, collect()) as $serial)
-                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
-                                            @empty
-                                                <span class="text-muted small">Not available</span>
-                                            @endforelse
-                                        </div>
-                                    </td>
+                                    @include('system.energy.partials.component-serial-inputs', ['type' => 'rcc', 'row' => $rcc])
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
                 @endif
 
-                {{-- Add More Control Center --}}
-                <h6>Add New Control Center</h6>
-                <table class="table table-bordered" id="addRemoveRcc">
-                    <thead>
-                        <tr>
-                            <th>RCC Model</th>
-                            <th>Units</th>
-                            <th>Cost per Unit</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>
-                                <select name="rcc_ids[]" class="selectpicker form-control" data-live-search="true">
-                                    <option disabled selected>Choose one...</option>
-                                    @foreach($rccs as $rcc)
-                                        <option value="{{ $rcc->id }}">{{ $rcc->model }}</option>
-                                    @endforeach
-                                </select>
-                            </td>
-                            <td><input type="number" step="any" name="rcc_units[0][subject]" class="form-control" data-id="0"></td>
-                            <td><input type="number" step="any" name="rcc_costs[0][subject]" class="form-control" data-id="0"></td>
-                            <td><button type="button" class="btn btn-outline-primary" id="addRemoveRccButton">Add Control Center</button></td>
-                        </tr>
-                    </tbody>
-                </table>
 
 
-
-                <hr class="mt-4">
-                <h5>Logger</h5>
 
                 @if(count($loggerSystems) > 0)
+                <hr class="mt-4">
+                <h5>Logger</h5>
                     <table class="table table-striped my-2" id="loggerTable">
                         <thead>
                             <tr>
@@ -1321,54 +954,18 @@
                                     <td>
                                         <a class="btn deleteLogger" data-id="{{ $logger->id }}"><i class="fa fa-trash text-danger"></i></a>
                                     </td>
-                                    <td class="component-serial-cell">
-                                        <div class="component-serial-list">
-                                            @forelse($componentSerialNumbers->get('monitoring:' . $logger->id, collect()) as $serial)
-                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
-                                            @empty
-                                                <span class="text-muted small">Not available</span>
-                                            @endforelse
-                                        </div>
-                                    </td>
+                                    @include('system.energy.partials.component-serial-inputs', ['type' => 'monitoring', 'row' => $logger])
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
                 @endif
 
-                {{-- Add More Logger --}}
-                <h6>Add New Logger</h6>
-                <table class="table table-bordered" id="addRemoveLogger">
-                    <thead>
-                        <tr>
-                            <th>Logger Model</th>
-                            <th>Units</th>
-                            <th>Cost per Unit</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>
-                                <select name="logger_ids[]" class="selectpicker form-control" data-live-search="true">
-                                    <option disabled selected>Choose one...</option>
-                                    @foreach($loggers as $logger)
-                                        <option value="{{ $logger->id }}">{{ $logger->monitoring_model }}</option>
-                                    @endforeach
-                                </select>
-                            </td>
-                            <td><input type="number" step="any" name="logger_units[0][subject]" class="form-control" data-id="0"></td>
-                            <td><input type="number" step="any" name="logger_costs[0][subject]" class="form-control" data-id="0"></td>
-                            <td><button type="button" class="btn btn-outline-primary" id="addRemoveLoggerButton">Add Logger</button></td>
-                        </tr>
-                    </tbody>
-                </table>
 
-
-                <hr class="mt-4">
-                <h5>Generator</h5>
 
                 @if(count($generatorSystems) > 0)
+                <hr class="mt-4">
+                <h5>Generator</h5>
                     <table class="table table-striped my-2" id="generatorTable">
                         <thead>
                             <tr>
@@ -1398,54 +995,18 @@
                                     <td>
                                         <a class="btn deleteGenerator" data-id="{{ $generator->id }}"><i class="fa fa-trash text-danger"></i></a>
                                     </td>
-                                    <td class="component-serial-cell">
-                                        <div class="component-serial-list">
-                                            @forelse($componentSerialNumbers->get('generator:' . $generator->id, collect()) as $serial)
-                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
-                                            @empty
-                                                <span class="text-muted small">Not available</span>
-                                            @endforelse
-                                        </div>
-                                    </td>
+                                    @include('system.energy.partials.component-serial-inputs', ['type' => 'generator', 'row' => $generator])
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
                 @endif
 
-                {{-- Add More Generator --}}
-                <h6>Add New Generator</h6>
-                <table class="table table-bordered" id="addRemoveGenerator">
-                    <thead>
-                        <tr>
-                            <th>Generator Model</th>
-                            <th>Units</th>
-                            <th>Cost per Unit</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>
-                                <select name="generator_ids[]" class="selectpicker form-control" data-live-search="true">
-                                    <option disabled selected>Choose one...</option>
-                                    @foreach($generators as $generator)
-                                        <option value="{{ $generator->id }}">{{ $generator->generator_model }}</option>
-                                    @endforeach
-                                </select>
-                            </td>
-                            <td><input type="number" step="any" name="generator_units[0][subject]" class="form-control" data-id="0"></td>
-                            <td><input type="number" step="any" name="generator_costs[0][subject]" class="form-control" data-id="0"></td>
-                            <td><button type="button" class="btn btn-outline-primary" id="addRemoveGeneratorButton">Add Generator</button></td>
-                        </tr>
-                    </tbody>
-                </table>
 
-
-                <hr class="mt-4">
-                <h5>Wind Turbine</h5>
 
                 @if(count($turbineSystems) > 0)
+                <hr class="mt-4">
+                <h5>Wind Turbine</h5>
                     <table class="table table-striped my-2" id="turbineTable">
                         <thead>
                             <tr>
@@ -1475,53 +1036,17 @@
                                     <td>
                                         <a class="btn deleteTurbine" data-id="{{ $turbine->id }}"><i class="fa fa-trash text-danger"></i></a>
                                     </td>
-                                    <td class="component-serial-cell">
-                                        <div class="component-serial-list">
-                                            @forelse($componentSerialNumbers->get('wind_turbine:' . $turbine->id, collect()) as $serial)
-                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
-                                            @empty
-                                                <span class="text-muted small">Not available</span>
-                                            @endforelse
-                                        </div>
-                                    </td>
+                                    @include('system.energy.partials.component-serial-inputs', ['type' => 'wind_turbine', 'row' => $turbine])
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
                 @endif
 
-                {{-- Add More Wind Turbine --}}
-                <h6>Add New Wind Turbine</h6>
-                <table class="table table-bordered" id="addRemoveTurbine">
-                    <thead>
-                        <tr>
-                            <th>Wind Turbine Model</th>
-                            <th>Units</th>
-                            <th>Cost per Unit</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>
-                                <select name="turbine_ids[]" class="selectpicker form-control" data-live-search="true">
-                                    <option disabled selected>Choose one...</option>
-                                    @foreach($turbines as $turbine)
-                                        <option value="{{ $turbine->id }}">{{ $turbine->wind_turbine_model }}</option>
-                                    @endforeach
-                                </select>
-                            </td>
-                            <td><input type="number" step="any" name="turbine_units[0][subject]" class="form-control" data-id="0"></td>
-                            <td><input type="number" step="any" name="turbine_costs[0][subject]" class="form-control" data-id="0"></td>
-                            <td><button type="button" class="btn btn-outline-primary" id="addRemoveTurbineButton">Add Wind Turbine</button></td>
-                        </tr>
-                    </tbody>
-                </table>
-
-                <hr class="mt-4">
-                <h5>Solar Panel MCB</h5>
 
                 @if(count($pvMcbSystems) > 0)
+                <hr class="mt-4">
+                <h5>Solar Panel MCB</h5>
                     <table class="table table-striped my-2" id="mcbPvTable">
                         <thead>
                             <tr>
@@ -1551,54 +1076,18 @@
                                     <td>
                                         <a class="btn deleteMcbPv" data-id="{{ $mcbPv->id }}"><i class="fa fa-trash text-danger"></i></a>
                                     </td>
-                                    <td class="component-serial-cell">
-                                        <div class="component-serial-list">
-                                            @forelse($componentSerialNumbers->get('mcb_pv:' . $mcbPv->id, collect()) as $serial)
-                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
-                                            @empty
-                                                <span class="text-muted small">Not available</span>
-                                            @endforelse
-                                        </div>
-                                    </td>
+                                    @include('system.energy.partials.component-serial-inputs', ['type' => 'mcb_pv', 'row' => $mcbPv])
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
                 @endif
 
-                {{-- Add More Solar Panel MCB --}}
-                <h6>Add New Solar Panel MCB</h6>
-                <table class="table table-bordered" id="addRemoveMcbPv">
-                    <thead>
-                        <tr>
-                            <th>Solar Panel MCB Model</th>
-                            <th>Units</th>
-                            <th>Cost per Unit</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>
-                                <select name="mcb_pv_ids[]" class="selectpicker form-control" data-live-search="true">
-                                    <option disabled selected>Choose one...</option>
-                                    @foreach($mcbPvs as $mcbPv)
-                                        <option value="{{ $mcbPv->id }}">{{ $mcbPv->model }}</option>
-                                    @endforeach
-                                </select>
-                            </td>
-                            <td><input type="number" step="any" name="mcb_pv_units[0][subject]" class="form-control" data-id="0"></td>
-                            <td><input type="number" step="any" name="mcb_pv_costs[0][subject]" class="form-control" data-id="0"></td>
-                            <td><button type="button" class="btn btn-outline-primary" id="addRemoveMcbPvButton">Add Solar Panel MCB</button></td>
-                        </tr>
-                    </tbody>
-                </table>
 
-
-                <hr class="mt-4">
-                <h5>Charge Controller MCB</h5>
 
                 @if(count($controllerMcbSystems) > 0)
+                <hr class="mt-4">
+                <h5>Charge Controller MCB</h5>
                     <table class="table table-striped my-2" id="mcbControllerTable">
                         <thead>
                             <tr>
@@ -1628,55 +1117,19 @@
                                     <td>
                                         <a class="btn deleteMcbController" data-id="{{ $mcbController->id }}"><i class="fa fa-trash text-danger"></i></a>
                                     </td>
-                                    <td class="component-serial-cell">
-                                        <div class="component-serial-list">
-                                            @forelse($componentSerialNumbers->get('mcb_controller:' . $mcbController->id, collect()) as $serial)
-                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
-                                            @empty
-                                                <span class="text-muted small">Not available</span>
-                                            @endforelse
-                                        </div>
-                                    </td>
+                                    @include('system.energy.partials.component-serial-inputs', ['type' => 'mcb_controller', 'row' => $mcbController])
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
                 @endif
 
-                {{-- Add More Charge Controller MCB --}}
-                <h6>Add New Charge Controller MCB</h6>
-                <table class="table table-bordered" id="addRemoveMcbController">
-                    <thead>
-                        <tr>
-                            <th>Charge Controller MCB Model</th>
-                            <th>Units</th>
-                            <th>Cost per Unit</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>
-                                <select name="mcb_controller_ids[]" class="selectpicker form-control" data-live-search="true">
-                                    <option disabled selected>Choose one...</option>
-                                    @foreach($mcbControllers as $mcbController)
-                                        <option value="{{ $mcbController->id }}">{{ $mcbController->model }}</option>
-                                    @endforeach
-                                </select>
-                            </td>
-                            <td><input type="number" step="any" name="mcb_controller_units[0][subject]" class="form-control" data-id="0"></td>
-                            <td><input type="number" step="any" name="mcb_controller_costs[0][subject]" class="form-control" data-id="0"></td>
-                            <td><button type="button" class="btn btn-outline-primary" id="addRemoveMcbControllerButton">Add Charge Controller MCB</button></td>
-                        </tr>
-                    </tbody>
-                </table>
 
 
-
-                <hr class="mt-4">
-                <h5>Inverter MCB</h5>
 
                 @if(count($inventerMcbSystems) > 0)
+                <hr class="mt-4">
+                <h5>Inverter MCB</h5>
                     <table class="table table-striped my-2" id="mcbInverterTable">
                         <thead>
                             <tr>
@@ -1706,56 +1159,20 @@
                                     <td>
                                         <a class="btn deleteMcbInverter" data-id="{{ $mcbInventor->id }}"><i class="fa fa-trash text-danger"></i></a>
                                     </td>
-                                    <td class="component-serial-cell">
-                                        <div class="component-serial-list">
-                                            @forelse($componentSerialNumbers->get('mcb_inverter:' . $mcbInventor->id, collect()) as $serial)
-                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
-                                            @empty
-                                                <span class="text-muted small">Not available</span>
-                                            @endforelse
-                                        </div>
-                                    </td>
+                                    @include('system.energy.partials.component-serial-inputs', ['type' => 'mcb_inverter', 'row' => $mcbInventor])
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
                 @endif
 
-                {{-- Add More Inverter MCB --}}
-                <h6>Add New Inverter MCB</h6>
-                <table class="table table-bordered" id="addRemoveMcbInverter">
-                    <thead>
-                        <tr>
-                            <th>Inverter MCB Model</th>
-                            <th>Units</th>
-                            <th>Cost per Unit</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>
-                                <select name="mcb_inverter_ids[]" class="selectpicker form-control" data-live-search="true">
-                                    <option disabled selected>Choose one...</option>
-                                    @foreach($mcbInventors as $mcbInverter)
-                                        <option value="{{ $mcbInverter->id }}">{{ $mcbInverter->inverter_MCB_model }}</option>
-                                    @endforeach
-                                </select>
-                            </td>
-                            <td><input type="number" step="any" name="mcb_inverter_units[0][subject]" class="form-control" data-id="0"></td>
-                            <td><input type="number" step="any" name="mcb_inverter_costs[0][subject]" class="form-control" data-id="0"></td>
-                            <td><button type="button" class="btn btn-outline-primary" id="addRemoveMcbInverterButton">Add Inverter MCB</button></td>
-                        </tr>
-                    </tbody>
-                </table>
 
 
 
-
-                <hr class="mt-4">
-                <h5>Air Conditioner</h5>
 
                 @if(count($airConditionerSystems) > 0)
+                <hr class="mt-4">
+                <h5>Air Conditioner</h5>
                     <table class="table table-striped my-2" id="airConditionerTable">
                         <thead>
                             <tr>
@@ -1785,53 +1202,17 @@
                                     <td>
                                         <a class="btn deleteConditioner" data-id="{{ $conditioner->id }}"><i class="fa fa-trash text-danger"></i></a>
                                     </td>
-                                    <td class="component-serial-cell">
-                                        <div class="component-serial-list">
-                                            @forelse($componentSerialNumbers->get('air_conditioner:' . $conditioner->id, collect()) as $serial)
-                                                <span class="badge bg-label-primary component-serial-badge">{{ $serial }}</span>
-                                            @empty
-                                                <span class="text-muted small">Not available</span>
-                                            @endforelse
-                                        </div>
-                                    </td>
+                                    @include('system.energy.partials.component-serial-inputs', ['type' => 'air_conditioner', 'row' => $conditioner])
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
                 @endif
 
-                {{-- Add More Air Conditioners --}}
-                <h6>Add New Air Conditioners</h6>
-                <table class="table table-bordered" id="addRemoveAirConditioner">
-                    <thead>
-                        <tr>
-                            <th>Air Conditioner Model</th>
-                            <th>Units</th>
-                            <th>Cost per Unit</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td>
-                                <select name="conditioner_ids[]" class="selectpicker form-control" data-live-search="true">
-                                    <option disabled selected>Choose one...</option>
-                                    @foreach($airConditioners as $conditioner)
-                                        <option value="{{ $conditioner->id }}">{{ $conditioner->model }}</option>
-                                    @endforeach
-                                </select>
-                            </td>
-                            <td><input type="number" step="any" name="conditioner_units[0][subject]" class="form-control" data-id="0"></td>
-                            <td><input type="number" step="any" name="conditioner_costs[0][subject]" class="form-control" data-id="0"></td>
-                            <td><button type="button" class="btn btn-outline-primary" id="addRemoveAirConditionerButton">Add Conditioner</button></td>
-                        </tr>
-                    </tbody>
-                </table>
-
-                <hr class="mt-4">
-                <h5>Cables</h5>
 
                 @if(count($cables) > 0)
+                <hr class="mt-4">
+                <h5>Cables</h5>
                     <table class="table table-striped my-2" id="cableTable">
                         <thead>
                             <tr>
@@ -1874,10 +1255,9 @@
 
                 @if($energySystem->energy_system_type_id == 2) 
 
+                    @if(count($fbsCabinets) > 0)
                     <hr class="mt-4">
                     <h5>FBS Cabinets</h5>
-
-                    @if(count($fbsCabinets) > 0)
                         <table class="table table-striped my-2" id="fbsCabinetTable">
                             <thead>
                                 <tr>
@@ -1919,31 +1299,13 @@
                             </tbody>
                         </table>
 
-                    @else 
-                        {{-- Add More FBS Cabinets --}}
-                        <h6>Add New FBS Cabinets</h6>
-                        <table class="table table-bordered" id="addRemoveCabinet">
-                            <thead>
-                                <tr>
-                                    <th>Units</th>
-                                    <th>Cost per Unit</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td><input type="number"  step="any"name="cabinet_units[0][subject]" class="form-control" data-id="0"></td>
-                                    <td><input type="number"  step="any"name="cabinet_costs[0][subject]" class="form-control" data-id="0"></td>
-                                </tr>
-                            </tbody>
-                        </table>
                     @endif
 
                     
 
+                    @if(count($fbsFans) > 0)
                     <hr class="mt-4">
                     <h5>FBS Fans</h5>
-
-                    @if(count($fbsFans) > 0)
                         <table class="table table-striped my-2" id="fbsFanTable">
                             <thead>
                                 <tr>
@@ -1985,31 +1347,13 @@
                             </tbody>
                         </table>
 
-                    @else
-                        {{-- Add More FBS Fans --}}
-                        <h6>Add New FBS Fans</h6>
-                        <table class="table table-bordered" id="addRemoveFan">
-                            <thead>
-                                <tr>
-                                    <th>Units</th>
-                                    <th>Cost per Unit</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td><input type="number" step="any" name="fan_units[0][subject]" class="form-control" data-id="0"></td>
-                                    <td><input type="number" step="any" name="fan_costs[0][subject]" class="form-control" data-id="0"></td>
-                                </tr>
-                            </tbody>
-                        </table>
                     @endif
 
                     
 
+                    @if(count($fbsLocks) > 0)
                     <hr class="mt-4">
                     <h5>FBS Locks</h5>
-
-                    @if(count($fbsLocks) > 0)
                         <table class="table table-striped my-2" id="fbsLockTable">
                             <thead>
                                 <tr>
@@ -2051,29 +1395,11 @@
                             </tbody>
                         </table>
 
-                        @else
-                            {{-- Add More FBS Locks --}}
-                            <h6>Add New FBS Locks</h6>
-                            <table class="table table-bordered" id="addRemoveLock">
-                                <thead>
-                                    <tr>
-                                        <th>Units</th>
-                                        <th>Cost per Unit</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr>
-                                        <td><input type="number" step="any" name="lock_units[0][subject]" class="form-control" data-id="0"></td>
-                                        <td><input type="number" step="any" name="lock_costs[0][subject]" class="form-control" data-id="0"></td>
-                                    </tr>
-                                </tbody>
-                            </table>
                     @endif
 
+                    @if(count($fbsWirings) > 0)
                     <hr class="mt-4">
                     <h5>FBS Wirings</h5>
-
-                    @if(count($fbsWirings) > 0)
                         <table class="table table-striped my-2" id="fbsWiringTable">
                             <thead>
                                 <tr>
@@ -2115,31 +1441,13 @@
                             </tbody>
                         </table>
 
-                        @else
-                            {{-- Add More FBS Wirings --}}
-                            <h6>Add New FBS Wirings</h6>
-                            <table class="table table-bordered" id="addRemoveWiring">
-                                <thead>
-                                    <tr>
-                                        <th>Units</th>
-                                        <th>Cost per Unit</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr>
-                                        <td><input type="number" step="any" name="wiring_units[0][subject]" class="form-control" data-id="0"></td>
-                                        <td><input type="number" step="any" name="wiring_costs[0][subject]" class="form-control" data-id="0"></td>
-                                    </tr>
-                                </tbody>
-                            </table>
                     @endif
 
                 @endif
 
+                @if(count($houseWirings) > 0)
                 <hr class="mt-4">
                 <h5>House Wirings</h5>
-
-                @if(count($houseWirings) > 0)
                     <table class="table table-striped my-2" id="wiringHouseTable">
                         <thead>
                             <tr>
@@ -2181,30 +1489,12 @@
                         </tbody>
                     </table>
 
-                    @else
-                        {{-- Add More House Wirings --}}
-                        <h6>Add New House Wirings</h6>
-                        <table class="table table-bordered" id="addRemoveWiringHouse">
-                            <thead>
-                                <tr>
-                                    <th>Units</th>
-                                    <th>Cost per Unit</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td><input type="number"  step="any"name="wiring_house_units[0][subject]" class="form-control" data-id="0"></td>
-                                    <td><input type="number" step="any" name="wiring_house_costs[0][subject]" class="form-control" data-id="0"></td>
-                                </tr>
-                            </tbody>
-                        </table>
                 @endif
                     
                 @if($energySystem->energy_system_type_id != 2) 
+                @if(count($electricityRooms) > 0)
                 <hr class="mt-4">
                 <h5>Electricity rooms</h5>
-
-                @if(count($electricityRooms) > 0)
                     <table class="table table-striped my-2" id="electricityRoomTable">
                         <thead>
                             <tr>
@@ -2246,29 +1536,11 @@
                         </tbody>
                     </table>
 
-                    @else
-                        {{-- Add More Electricity rooms --}}
-                        <h6>Add New Electricity rooms</h6>
-                        <table class="table table-bordered" id="addRemoveElectricityRoom">
-                            <thead>
-                                <tr>
-                                    <th>Units</th>
-                                    <th>Cost per Unit</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td><input type="number" step="any" name="electricity_room_units[0][subject]" class="form-control" data-id="0"></td>
-                                    <td><input type="number" step="any" name="electricity_room_costs[0][subject]" class="form-control" data-id="0"></td>
-                                </tr>
-                            </tbody>
-                        </table>
                 @endif
 
+                @if(count($electricityBosRooms) > 0)
                 <hr class="mt-4">
                 <h5>Electricity Bos rooms</h5>
-
-                @if(count($electricityBosRooms) > 0)
                     <table class="table table-striped my-2" id="electricityBosRoomTable">
                         <thead>
                             <tr>
@@ -2310,30 +1582,12 @@
                         </tbody>
                     </table>
 
-                    @else
-                        {{-- Add More Electricity bos rooms --}}
-                        <h6>Add New Electricity bos rooms</h6>
-                        <table class="table table-bordered" id="addRemoveElectricityBosRoom">
-                            <thead>
-                                <tr>
-                                    <th>Units</th>
-                                    <th>Cost per Unit</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td><input type="number" step="any" name="electricity_bos_room_units[0][subject]" class="form-control" data-id="0"></td>
-                                    <td><input type="number" step="any" name="electricity_bos_room_costs[0][subject]" class="form-control" data-id="0"></td>
-                                </tr>
-                            </tbody>
-                        </table>
                 @endif
 
 
+                @if(count($communityGrids) > 0)
                 <hr class="mt-4">
                 <h5>Community/Compound Grid</h5>
-
-                @if(count($communityGrids) > 0)
                     <table class="table table-striped my-2" id="gridTable">
                         <thead>
                             <tr>
@@ -2375,30 +1629,12 @@
                         </tbody>
                     </table>
 
-                    @else
-                        {{-- Add More Community/Compound Grid --}}
-                        <h6>Add New Community/Compound Grid</h6>
-                        <table class="table table-bordered" id="addRemoveGrid">
-                            <thead>
-                                <tr>
-                                    <th>Units</th>
-                                    <th>Cost per Unit</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td><input type="number" step="any" name="grid_units[0][subject]" class="form-control" data-id="0"></td>
-                                    <td><input type="number" step="any" name="grid_costs[0][subject]" class="form-control" data-id="0"></td>
-                                </tr>
-                            </tbody>
-                        </table>
                 @endif
 
                 @endif
+                @if(count($refrigerators) > 0)
                 <hr class="mt-4">
                 <h5>Refrigerator</h5>
-
-                @if(count($refrigerators) > 0)
                     <table class="table table-striped my-2" id="refrigeratorTable">
                         <thead>
                             <tr>
@@ -2440,24 +1676,9 @@
                         </tbody>
                     </table>
 
-                    @else
-                        {{-- Add More Refrigerator --}}
-                        <h6>Add New Refrigerator</h6>
-                        <table class="table table-bordered" id="addRemoveRefrigerator">
-                            <thead>
-                                <tr>
-                                    <th>Units</th>
-                                    <th>Cost per Unit</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td><input type="number" step="any" name="refrigerator_units[0][subject]" class="form-control" data-id="0"></td>
-                                    <td><input type="number" step="any" name="refrigerator_costs[0][subject]" class="form-control" data-id="0"></td>
-                                </tr>
-                            </tbody>
-                        </table>
                 @endif
+
+                </div>{{-- #installedComponents --}}
 
                 <div class="row" style="margin-top:20px">
                     <div class="col-xl-4 col-lg-4 col-md-4">
@@ -2600,28 +1821,6 @@
         }
     );
 
-    let batteryIndex = 1;
-    const batterysData = @json($batteries);
-
-    $('#addRemoveBatteryButton').on('click', function () {
-        let options = '<option disabled selected>Choose one...</option>';
-        batterysData.forEach(t => {
-            options += `<option value="${t.id}">${t.battery_model}</option>`;
-        });
-
-        const newRow = `
-            <tr>
-                <td><select name="battery_ids[]" class="selectpicker form-control" data-live-search="true">${options}</select></td>
-                <td><input type="number" step="any" name="battery_units[${batteryIndex}][subject]" class="form-control"></td>
-                <td><input type="number" step="any" name="battery_costs[${batteryIndex}][subject]" class="form-control"></td>
-                <td><button type="button" class="btn btn-outline-danger remove-input-row">Delete</button></td>
-            </tr>
-        `;
-
-        $('#addRemoveBattery tbody').append(newRow);
-        $('.selectpicker').selectpicker('refresh');
-        batteryIndex++;
-    });
 
     $(document).on('click', '.remove-input-row', function () {
         $(this).closest('tr').remove();
@@ -2659,7 +1858,7 @@
     });
 
     // delete energy system battery
-    $('#batteryTable').on('click', '.deleteBattery',function() {
+    $(document).on('click', '#batteryTable .deleteBattery', function() {
         var id = $(this).data('id');
         var $ele = $(this).parent().parent();
 
@@ -2700,28 +1899,6 @@
     });
 
 
-    let batteryMountIndex = 1;
-    const batterysMountData = @json($batteryMounts);
-
-    $('#addRemoveBatteryMountButton').on('click', function () {
-        let options = '<option disabled selected>Choose one...</option>';
-        batterysMountData.forEach(t => {
-            options += `<option value="${t.id}">${t.model}</option>`;
-        });
-
-        const newRow = `
-            <tr>
-                <td><select name="battery_mount_ids[]" class="selectpicker form-control" data-live-search="true">${options}</select></td>
-                <td><input type="number" step="any" name="battery_mount_units[${batteryMountIndex}][subject]" class="form-control"></td>
-                <td><input type="number" step="any" name="battery_mount_costs[${batteryMountIndex}][subject]" class="form-control"></td>
-                <td><button type="button" class="btn btn-outline-danger remove-input-row">Delete</button></td>
-            </tr>
-        `;
-
-        $('#addRemoveBatteryMount tbody').append(newRow);
-        $('.selectpicker').selectpicker('refresh');
-        batteryMountIndex++;
-    });
 
     $(document).on('click', '.remove-input-row', function () {
         $(this).closest('tr').remove();
@@ -2759,7 +1936,7 @@
     });
 
     // delete energy system battery mount
-    $('#batteryMountTable').on('click', '.deleteBatteryMount',function() {
+    $(document).on('click', '#batteryMountTable .deleteBatteryMount', function() {
         var id = $(this).data('id');
         var $ele = $(this).parent().parent();
 
@@ -2800,28 +1977,6 @@
     });
 
 
-    let pvIndex = 1;
-    const pvsData = @json($pvs);
-
-    $('#addRemovePvButton').on('click', function () {
-        let options = '<option disabled selected>Choose one...</option>';
-        pvsData.forEach(t => {
-            options += `<option value="${t.id}">${t.pv_model}</option>`;
-        });
-
-        const newRow = `
-            <tr>
-                <td><select name="pv_ids[]" class="selectpicker form-control" data-live-search="true">${options}</select></td>
-                <td><input type="number" step="any" name="pv_units[${pvIndex}][subject]" class="form-control"></td>
-                <td><input type="number" step="any" name="pv_costs[${pvIndex}][subject]" class="form-control"></td>
-                <td><button type="button" class="btn btn-outline-danger remove-input-row">Delete</button></td>
-            </tr>
-        `;
-
-        $('#addRemovePv tbody').append(newRow);
-        $('.selectpicker').selectpicker('refresh');
-        pvIndex++;
-    });
 
     $(document).on('click', '.remove-input-row', function () {
         $(this).closest('tr').remove();
@@ -2859,7 +2014,7 @@
     });
 
     // delete energy system pv
-    $('#pvTable').on('click', '.deletePv',function() {
+    $(document).on('click', '#pvTable .deletePv', function() {
         var id = $(this).data('id');
         var $ele = $(this).parent().parent();
 
@@ -2899,28 +2054,6 @@
         });
     }); 
 
-    let pvMountIndex = 1;
-    const pvsMountData = @json($pvMounts);
-
-    $('#addRemovePvMountButton').on('click', function () {
-        let options = '<option disabled selected>Choose one...</option>';
-        pvsMountData.forEach(t => {
-            options += `<option value="${t.id}">${t.model}</option>`;
-        });
-
-        const newRow = `
-            <tr>
-                <td><select name="pv_mount_ids[]" class="selectpicker form-control" data-live-search="true">${options}</select></td>
-                <td><input type="number" step="any" name="pv_mount_units[${pvMountIndex}][subject]" class="form-control"></td>
-                <td><input type="number" step="any" name="pv_mount_costs[${pvMountIndex}][subject]" class="form-control"></td>
-                <td><button type="button" class="btn btn-outline-danger remove-input-row">Delete</button></td>
-            </tr>
-        `;
-
-        $('#addRemovePvMount tbody').append(newRow);
-        $('.selectpicker').selectpicker('refresh');
-        pvMountIndex++;
-    });
 
     $(document).on('click', '.remove-input-row', function () {
         $(this).closest('tr').remove();
@@ -2958,7 +2091,7 @@
     });
 
     // delete energy system pv Mount
-    $('#pvMountTable').on('click', '.deletePvMount',function() {
+    $(document).on('click', '#pvMountTable .deletePvMount', function() {
         var id = $(this).data('id');
         var $ele = $(this).parent().parent();
 
@@ -2998,28 +2131,6 @@
         });
     });
 
-    let controllerIndex = 1;
-    const controllersData = @json($controllers);
-
-    $('#addRemoveControllerButton').on('click', function () {
-        let options = '<option disabled selected>Choose one...</option>';
-        controllersData.forEach(t => {
-            options += `<option value="${t.id}">${t.charge_controller_model}</option>`;
-        });
-
-        const newRow = `
-            <tr>
-                <td><select name="controller_ids[]" class="selectpicker form-control" data-live-search="true">${options}</select></td>
-                <td><input type="number" step="any" name="controller_units[${controllerIndex}][subject]" class="form-control"></td>
-                <td><input type="number" step="any" name="controller_costs[${controllerIndex}][subject]" class="form-control"></td>
-                <td><button type="button" class="btn btn-outline-danger remove-input-row">Delete</button></td>
-            </tr>
-        `;
-
-        $('#addRemoveController tbody').append(newRow);
-        $('.selectpicker').selectpicker('refresh');
-        controllerIndex++;
-    });
 
     $(document).on('click', '.remove-input-row', function () {
         $(this).closest('tr').remove();
@@ -3057,7 +2168,7 @@
     });
 
     // delete energy system controller
-    $('#controllerTable').on('click', '.deleteController',function() {
+    $(document).on('click', '#controllerTable .deleteController', function() {
         var id = $(this).data('id');
         var $ele = $(this).parent().parent();
 
@@ -3097,28 +2208,6 @@
         });
     });
 
-    let mcbPvIndex = 1;
-    const mcbPvsData = @json($mcbPvs);
-
-    $('#addRemoveMcbPvButton').on('click', function () {
-        let options = '<option disabled selected>Choose one...</option>';
-        mcbPvsData.forEach(t => {
-            options += `<option value="${t.id}">${t.model}</option>`;
-        });
-
-        const newRow = `
-            <tr>
-                <td><select name="mcb_pv_ids[]" class="selectpicker form-control" data-live-search="true">${options}</select></td>
-                <td><input type="number" step="any" name="mcb_pv_units[${mcbPvIndex}][subject]" class="form-control"></td>
-                <td><input type="number" step="any" name="mcb_pv_costs[${mcbPvIndex}][subject]" class="form-control"></td>
-                <td><button type="button" class="btn btn-outline-danger remove-input-row">Delete</button></td>
-            </tr>
-        `;
-
-        $('#addRemoveMcbPv tbody').append(newRow);
-        $('.selectpicker').selectpicker('refresh');
-        mcbPvIndex++;
-    });
 
     $(document).on('click', '.remove-input-row', function () {
         $(this).closest('tr').remove();
@@ -3156,7 +2245,7 @@
     });
 
     // delete energy system MCB PV
-    $('#mcbPvTable').on('click', '.deleteMcbPv',function() {
+    $(document).on('click', '#mcbPvTable .deleteMcbPv', function() {
         var id = $(this).data('id');
         var $ele = $(this).parent().parent();
 
@@ -3196,28 +2285,6 @@
         });
     });
 
-    let bspIndex = 1;
-    const bspsData = @json($bsps);
-
-    $('#addRemoveBspButton').on('click', function () {
-        let options = '<option disabled selected>Choose one...</option>';
-        bspsData.forEach(t => {
-            options += `<option value="${t.id}">${t.model}</option>`;
-        });
-
-        const newRow = `
-            <tr>
-                <td><select name="bsp_ids[]" class="selectpicker form-control" data-live-search="true">${options}</select></td>
-                <td><input type="number" step="any" name="bsp_units[${bspIndex}][subject]" class="form-control"></td>
-                <td><input type="number" step="any" name="bsp_costs[${bspIndex}][subject]" class="form-control"></td>
-                <td><button type="button" class="btn btn-outline-danger remove-input-row">Delete</button></td>
-            </tr>
-        `;
-
-        $('#addRemoveBsp tbody').append(newRow);
-        $('.selectpicker').selectpicker('refresh');
-        bspIndex++;
-    });
 
     $(document).on('click', '.remove-input-row', function () {
         $(this).closest('tr').remove();
@@ -3255,7 +2322,7 @@
     });
 
     // delete energy system BSP
-    $('#bspTable').on('click', '.deleteBsp',function() {
+    $(document).on('click', '#bspTable .deleteBsp', function() {
         var id = $(this).data('id');
         var $ele = $(this).parent().parent();
 
@@ -3296,28 +2363,6 @@
     });
 
 
-    let loggerIndex = 1;
-    const loggersData = @json($loggers);
-
-    $('#addRemoveLoggerButton').on('click', function () {
-        let options = '<option disabled selected>Choose one...</option>';
-        loggersData.forEach(t => {
-            options += `<option value="${t.id}">${t.monitoring_model}</option>`;
-        });
-
-        const newRow = `
-            <tr>
-                <td><select name="logger_ids[]" class="selectpicker form-control" data-live-search="true">${options}</select></td>
-                <td><input type="number" step="any" name="logger_units[${loggerIndex}][subject]" class="form-control"></td>
-                <td><input type="number" step="any" name="logger_costs[${loggerIndex}][subject]" class="form-control"></td>
-                <td><button type="button" class="btn btn-outline-danger remove-input-row">Delete</button></td>
-            </tr>
-        `;
-
-        $('#addRemoveLogger tbody').append(newRow);
-        $('.selectpicker').selectpicker('refresh');
-        loggerIndex++;
-    });
 
     $(document).on('click', '.remove-input-row', function () {
         $(this).closest('tr').remove();
@@ -3355,7 +2400,7 @@
     });
 
     // delete energy system Logger
-    $('#loggerTable').on('click', '.deleteLogger',function() {
+    $(document).on('click', '#loggerTable .deleteLogger', function() {
         var id = $(this).data('id');
         var $ele = $(this).parent().parent();
 
@@ -3395,42 +2440,6 @@
         });
     });
 
-    let loadRelayIndex = {{ count($loadRelaySystems) }}; // Continue from existing
-    const loadRelaysData = @json($loadRelaies);
-
-    $('#addRemoveLoadRelayButton').on('click', function () {
-        let options = '<option disabled selected>Choose one...</option>';
-        loadRelaysData.forEach(t => {
-            options += `<option value="${t.id}">${t.load_relay_model}</option>`;
-        });
-
-        const newRow = `
-            <tr>
-                <td>
-                    <select name="load_relay_ids[]" class="selectpicker form-control" data-live-search="true">
-                        ${options}
-                    </select>
-                </td>
-                <td>
-                    <input type="number" step="any" name="load-relay-units[${loadRelayIndex}][subject]" 
-                        class="form-control load-relay-units" 
-                        data-load-relay-index="${loadRelayIndex}">
-                </td>
-                <td>
-                    <input type="number" step="any" name="load-relay-costs[${loadRelayIndex}][subject]" 
-                        class="form-control load-relay-costs" 
-                        data-load-relay-index="${loadRelayIndex}">
-                </td>
-                <td>
-                    <button type="button" class="btn btn-outline-danger remove-input-row">Delete</button>
-                </td>
-            </tr>
-        `;
-
-        $('#addRemoveLoadRelay tbody').append(newRow);
-        $('.selectpicker').selectpicker('refresh');
-        loadRelayIndex++;
-    });
 
     $(document).on('click', '.remove-input-row', function () {
         $(this).closest('tr').remove();
@@ -3471,7 +2480,7 @@
     });
 
     // delete energy system Load Relay
-    $('#loadRelayTable').on('click', '.deleteLoadRelay',function() {
+    $(document).on('click', '#loadRelayTable .deleteLoadRelay', function() {
         var id = $(this).data('id');
         var $ele = $(this).parent().parent();
 
@@ -3511,28 +2520,6 @@
         });
     });
 
-    let inverterIndex = 1;
-    const invertersData = @json($inverters);
-
-    $('#addRemoveInverterButton').on('click', function () {
-        let options = '<option disabled selected>Choose one...</option>';
-        invertersData.forEach(t => {
-            options += `<option value="${t.id}">${t.inverter_model}</option>`;
-        });
-
-        const newRow = `
-            <tr>
-                <td><select name="inverter_ids[]" class="selectpicker form-control" data-live-search="true">${options}</select></td>
-                <td><input type="number" step="any" name="inverter_units[${inverterIndex}][subject]" class="form-control"></td>
-                <td><input type="number" step="any" name="inverter_costs[${inverterIndex}][subject]" class="form-control"></td>
-                <td><button type="button" class="btn btn-outline-danger remove-input-row">Delete</button></td>
-            </tr>
-        `;
-
-        $('#addRemoveInverter tbody').append(newRow);
-        $('.selectpicker').selectpicker('refresh');
-        inverterIndex++;
-    });
 
     $(document).on('click', '.remove-input-row', function () {
         $(this).closest('tr').remove();
@@ -3570,7 +2557,7 @@
     });
 
     // delete energy system Inverter
-    $('#inverterTable').on('click', '.deleteInverter',function() {
+    $(document).on('click', '#inverterTable .deleteInverter', function() {
         var id = $(this).data('id');
         var $ele = $(this).parent().parent();
 
@@ -3611,28 +2598,6 @@
     });
 
 
-    let btsIndex = 1;
-    const btssData = @json($btss);
-
-    $('#addRemoveBtsButton').on('click', function () {
-        let options = '<option disabled selected>Choose one...</option>';
-        btssData.forEach(t => {
-            options += `<option value="${t.id}">${t.BTS_model}</option>`;
-        });
-
-        const newRow = `
-            <tr>
-                <td><select name="bts_ids[]" class="selectpicker form-control" data-live-search="true">${options}</select></td>
-                <td><input type="number" step="any" name="bts_units[${btsIndex}][subject]" class="form-control"></td>
-                <td><input type="number" step="any" name="bts_costs[${btsIndex}][subject]" class="form-control"></td>
-                <td><button type="button" class="btn btn-outline-danger remove-input-row">Delete</button></td>
-            </tr>
-        `;
-
-        $('#addRemoveBts tbody').append(newRow);
-        $('.selectpicker').selectpicker('refresh');
-        btsIndex++;
-    });
 
     $(document).on('click', '.remove-input-row', function () {
         $(this).closest('tr').remove();
@@ -3670,7 +2635,7 @@
     });
 
     // delete energy system BTS
-    $('#btsTable').on('click', '.deleteBts',function() {
+    $(document).on('click', '#btsTable .deleteBts', function() {
         var id = $(this).data('id');
         var $ele = $(this).parent().parent();
 
@@ -3711,28 +2676,6 @@
     });
 
 
-    let generatorIndex = 1;
-    const generatorsData = @json($generators);
-
-    $('#addRemoveGeneratorButton').on('click', function () {
-        let options = '<option disabled selected>Choose one...</option>';
-        generatorsData.forEach(t => {
-            options += `<option value="${t.id}">${t.generator_model}</option>`;
-        });
-
-        const newRow = `
-            <tr>
-                <td><select name="generator_ids[]" class="selectpicker form-control" data-live-search="true">${options}</select></td>
-                <td><input type="number" step="any" name="generator_units[${generatorIndex}][subject]" class="form-control"></td>
-                <td><input type="number" step="any" name="generator_costs[${generatorIndex}][subject]" class="form-control"></td>
-                <td><button type="button" class="btn btn-outline-danger remove-input-row">Delete</button></td>
-            </tr>
-        `;
-
-        $('#addRemoveGenerator tbody').append(newRow);
-        $('.selectpicker').selectpicker('refresh');
-        generatorIndex++;
-    });
 
     $(document).on('click', '.remove-input-row', function () {
         $(this).closest('tr').remove();
@@ -3770,7 +2713,7 @@
     });
 
     // delete energy system Generator
-    $('#generatorTable').on('click', '.deleteGenerator',function() {
+    $(document).on('click', '#generatorTable .deleteGenerator', function() {
         var id = $(this).data('id');
         var $ele = $(this).parent().parent();
 
@@ -3811,28 +2754,6 @@
     });
 
 
-    let rccIndex = 1;
-    const rccsData = @json($rccs);
-
-    $('#addRemoveRccButton').on('click', function () {
-        let options = '<option disabled selected>Choose one...</option>';
-        rccsData.forEach(t => {
-            options += `<option value="${t.id}">${t.model}</option>`;
-        });
-
-        const newRow = `
-            <tr>
-                <td><select name="rcc_ids[]" class="selectpicker form-control" data-live-search="true">${options}</select></td>
-                <td><input type="number" step="any" name="rcc_units[${rccIndex}][subject]" class="form-control"></td>
-                <td><input type="number" step="any" name="rcc_costs[${rccIndex}][subject]" class="form-control"></td>
-                <td><button type="button" class="btn btn-outline-danger remove-input-row">Delete</button></td>
-            </tr>
-        `;
-
-        $('#addRemoveRcc tbody').append(newRow);
-        $('.selectpicker').selectpicker('refresh');
-        rccIndex++;
-    });
 
     $(document).on('click', '.remove-input-row', function () {
         $(this).closest('tr').remove();
@@ -3870,7 +2791,7 @@
     });
 
     // delete energy system RCC
-    $('#rccTable').on('click', '.deleteRcc',function() {
+    $(document).on('click', '#rccTable .deleteRcc', function() {
         var id = $(this).data('id');
         var $ele = $(this).parent().parent();
 
@@ -3910,28 +2831,6 @@
         });
     });
 
-    let relayDriverIndex = 1;
-    const relayDriversData = @json($relayDrivers);
-
-    $('#addRemoveRelayDriverButton').on('click', function () {
-        let options = '<option disabled selected>Choose one...</option>';
-        relayDriversData.forEach(t => {
-            options += `<option value="${t.id}">${t.model}</option>`;
-        });
-
-        const newRow = `
-            <tr>
-                <td><select name="relay_driver_ids[]" class="selectpicker form-control" data-live-search="true">${options}</select></td>
-                <td><input type="number" step="any" name="relay-driver_units[${relayDriverIndex}][subject]" class="form-control"></td>
-                <td><input type="number" step="any" name="relay-driver_costs[${relayDriverIndex}][subject]" class="form-control"></td>
-                <td><button type="button" class="btn btn-outline-danger remove-input-row">Delete</button></td>
-            </tr>
-        `;
-
-        $('#addRemoveRelayDriver tbody').append(newRow);
-        $('.selectpicker').selectpicker('refresh');
-        relayDriverIndex++;
-    });
 
     $(document).on('click', '.remove-input-row', function () {
         $(this).closest('tr').remove();
@@ -3969,7 +2868,7 @@
     });
 
     // delete energy system Relay Driver
-    $('#relayDriverTable').on('click', '.deleteRelayDriver',function() {
+    $(document).on('click', '#relayDriverTable .deleteRelayDriver', function() {
         var id = $(this).data('id');
         var $ele = $(this).parent().parent();
 
@@ -4009,28 +2908,6 @@
         });
     });
 
-    let turbineIndex = 1;
-    const turbinesData = @json($turbines);
-
-    $('#addRemoveTurbineButton').on('click', function () {
-        let options = '<option disabled selected>Choose one...</option>';
-        turbinesData.forEach(t => {
-            options += `<option value="${t.id}">${t.wind_turbine_model}</option>`;
-        });
-
-        const newRow = `
-            <tr>
-                <td><select name="turbine_ids[]" class="selectpicker form-control" data-live-search="true">${options}</select></td>
-                <td><input type="number" step="any" name="turbine_units[${turbineIndex}][subject]" class="form-control"></td>
-                <td><input type="number" step="any" name="turbine_costs[${turbineIndex}][subject]" class="form-control"></td>
-                <td><button type="button" class="btn btn-outline-danger remove-input-row">Delete</button></td>
-            </tr>
-        `;
-
-        $('#addRemoveTurbine tbody').append(newRow);
-        $('.selectpicker').selectpicker('refresh');
-        turbineIndex++;
-    });
 
     $(document).on('click', '.remove-input-row', function () {
         $(this).closest('tr').remove();
@@ -4068,7 +2945,7 @@
     });
 
     // delete energy system Turbine
-    $('#turbineTable').on('click', '.deleteTurbine',function() {
+    $(document).on('click', '#turbineTable .deleteTurbine', function() {
         var id = $(this).data('id');
         var $ele = $(this).parent().parent();
 
@@ -4109,28 +2986,6 @@
     });
 
 
-    let mcbControllerIndex = 1;
-    const mcbControllersData = @json($mcbControllers);
-
-    $('#addRemoveMcbControllerButton').on('click', function () {
-        let options = '<option disabled selected>Choose one...</option>';
-        mcbControllersData.forEach(t => {
-            options += `<option value="${t.id}">${t.model}</option>`;
-        });
-
-        const newRow = `
-            <tr>
-                <td><select name="mcb_controller_ids[]" class="selectpicker form-control" data-live-search="true">${options}</select></td>
-                <td><input type="number" step="any" name="mcb_controller_units[${mcbControllerIndex}][subject]" class="form-control"></td>
-                <td><input type="number" step="any" name="mcb_controller_costs[${mcbControllerIndex}][subject]" class="form-control"></td>
-                <td><button type="button" class="btn btn-outline-danger remove-input-row">Delete</button></td>
-            </tr>
-        `;
-
-        $('#addRemoveMcbController tbody').append(newRow);
-        $('.selectpicker').selectpicker('refresh');
-        mcbControllerIndex++;
-    });
 
     $(document).on('click', '.remove-input-row', function () {
         $(this).closest('tr').remove();
@@ -4167,7 +3022,7 @@
         }, 500);
     });
     // delete energy system Mcb Controller
-    $('#mcbControllerTable').on('click', '.deleteMcbController',function() {
+    $(document).on('click', '#mcbControllerTable .deleteMcbController', function() {
         var id = $(this).data('id');
         var $ele = $(this).parent().parent();
 
@@ -4208,28 +3063,6 @@
     });
 
 
-    let mcbInverterIndex = 1;
-    const mcbInvertersData = @json($mcbInventors); 
-
-    $('#addRemoveMcbInverterButton').on('click', function () {
-        let options = '<option disabled selected>Choose one...</option>';
-        mcbInvertersData.forEach(t => {
-            options += `<option value="${t.id}">${t.inverter_MCB_model}</option>`;
-        });
-
-        const newRow = `
-            <tr>
-                <td><select name="mcb_inverter_ids[]" class="selectpicker form-control" data-live-search="true">${options}</select></td>
-                <td><input type="number" step="any" name="mcb_inverter_units[${mcbInverterIndex}][subject]" class="form-control"></td>
-                <td><input type="number" step="any" name="mcb_inverter_costs[${mcbInverterIndex}][subject]" class="form-control"></td>
-                <td><button type="button" class="btn btn-outline-danger remove-input-row">Delete</button></td>
-            </tr>
-        `;
-
-        $('#addRemoveMcbInverter tbody').append(newRow);
-        $('.selectpicker').selectpicker('refresh');
-        mcbInverterIndex++;
-    });
 
     $(document).on('click', '.remove-input-row', function () {
         $(this).closest('tr').remove();
@@ -4266,7 +3099,7 @@
         }, 500);
     });
     // delete energy system Mcb Inverter
-    $('#mcbInverterTable').on('click', '.deleteMcbInverter',function() {
+    $(document).on('click', '#mcbInverterTable .deleteMcbInverter', function() {
         var id = $(this).data('id');
         var $ele = $(this).parent().parent();
 
@@ -4309,28 +3142,6 @@
 
 
     // Air Conditioner 
-    let airConditionerIndex = 1;
-    const airConditionersData = @json($airConditioners);
-
-    $('#addRemoveAirConditionerButton').on('click', function () {
-        let options = '<option disabled selected>Choose one...</option>';
-        airConditionersData.forEach(t => {
-            options += `<option value="${t.id}">${t.model}</option>`;
-        });
-
-        const newRow = `
-            <tr>
-                <td><select name="conditioner_ids[]" class="selectpicker form-control" data-live-search="true">${options}</select></td>
-                <td><input type="number" step="any" name="conditioner_units[${airConditionerIndex}][subject]" class="form-control"></td>
-                <td><input type="number" step="any" name="conditioner_costs[${airConditionerIndex}][subject]" class="form-control"></td>
-                <td><button type="button" class="btn btn-outline-danger remove-input-row">Delete</button></td>
-            </tr>
-        `;
-
-        $('#addRemoveAirConditioner tbody').append(newRow);
-        $('.selectpicker').selectpicker('refresh');
-        airConditionerIndex++;
-    });
 
     $(document).on('click', '.remove-input-row', function () {
         $(this).closest('tr').remove();
@@ -4368,7 +3179,7 @@
     });
 
     // delete energy system Air Conditioner    
-    $('#airConditionerTable').on('click', '.deleteConditioner',function() {    
+    $(document).on('click', '#airConditionerTable .deleteConditioner', function() {    
         var id = $(this).data('id');
         var $ele = $(this).parent().parent();
 
@@ -4441,7 +3252,7 @@
     });
 
     // delete energy system cabinet
-    $('#fbsCabinetTable').on('click', '.deleteCabinet',function() {
+    $(document).on('click', '#fbsCabinetTable .deleteCabinet', function() {
         var id = $(this).data('id');
         var $ele = $(this).parent().parent();
 
@@ -4514,7 +3325,7 @@
     });
 
     // delete energy system fan
-    $('#fbsFanTable').on('click', '.deleteFan',function() {
+    $(document).on('click', '#fbsFanTable .deleteFan', function() {
         var id = $(this).data('id');
         var $ele = $(this).parent().parent();
 
@@ -4587,7 +3398,7 @@
     });
 
     // delete energy system lock
-    $('#fbsLockTable').on('click', '.deleteLock',function() {
+    $(document).on('click', '#fbsLockTable .deleteLock', function() {
         var id = $(this).data('id');
         var $ele = $(this).parent().parent();
 
@@ -4660,7 +3471,7 @@
     });
 
     // delete energy system wiring
-    $('#fbsWiringTable').on('click', '.deleteFbsWiring', function() {
+    $(document).on('click', '#fbsWiringTable .deleteFbsWiring', function() {
         var id = $(this).data('id');
         var $ele = $(this).closest('tr'); 
 
@@ -4735,7 +3546,7 @@
     });
 
     // delete energy system ElectricityRoom
-    $('#electricityRoomTable').on('click', '.deleteElectricityRoom',function() {
+    $(document).on('click', '#electricityRoomTable .deleteElectricityRoom', function() {
         var id = $(this).data('id');
         var $ele = $(this).parent().parent();
 
@@ -4806,7 +3617,7 @@
     });
 
     // delete energy system Electricity Bos Room
-    $('#electricityBosRoomTable').on('click', '.deleteElectricityBosRoom',function() {
+    $(document).on('click', '#electricityBosRoomTable .deleteElectricityBosRoom', function() {
         var id = $(this).data('id');
         var $ele = $(this).parent().parent();
 
@@ -4880,7 +3691,7 @@
     });
 
     // delete energy system Wiring House
-    $('#wiringHouseTable').on('click', '.deleteWiringHouse',function() {
+    $(document).on('click', '#wiringHouseTable .deleteWiringHouse', function() {
         var id = $(this).data('id');
         var $ele = $(this).parent().parent();
 
@@ -4988,7 +3799,7 @@
     });
 
     // delete energy system Grid
-    $('#gridTable').on('click', '.deleteGrid',function() {
+    $(document).on('click', '#gridTable .deleteGrid', function() {
         var id = $(this).data('id');
         var $ele = $(this).parent().parent();
 
@@ -5062,7 +3873,7 @@
     });
 
     // delete energy system refrigerator
-    $('#refrigeratorTable').on('click', '.deleteRefrigerator',function() {
+    $(document).on('click', '#refrigeratorTable .deleteRefrigerator', function() {
         var id = $(this).data('id');
         var $ele = $(this).parent().parent();
 
@@ -5139,6 +3950,41 @@
         // IMPORTANT: run it when edit page loads
         checkEnergySystemStatus();
 
+    });
+
+    // One serial number field per unit: follow the units field of the same row.
+    // Empty fields beyond the units are removed; filled ones stay, so nothing typed is lost
+    // (the server refuses more serials than units).
+    $(document).on('input', 'tr', function (e) {
+        const row = $(this);
+        const box = row.find('.component-serial-inputs');
+        const unitsInput = row.find('input[type="number"]').first();
+        if (!box.length || !unitsInput.length || e.target !== unitsInput[0]) {
+            return;
+        }
+
+        const units = Math.max(0, Math.ceil(parseFloat(unitsInput.val()) || 0));
+        let fields = box.find('.component-serial-input');
+
+        for (let i = fields.length; i < units; i++) {
+            $('<input>', {
+                type: 'text',
+                name: box.data('serial-name'),
+                maxlength: 255,
+                class: 'form-control form-control-sm component-serial-input',
+                placeholder: 'Unit ' + (i + 1) + ' serial'
+            }).insertBefore(box.find('.component-serial-empty'));
+        }
+
+        fields = box.find('.component-serial-input');
+        for (let i = fields.length - 1; i >= units; i--) {
+            if ($(fields[i]).val().trim() !== '') {
+                break;
+            }
+            $(fields[i]).remove();
+        }
+
+        box.find('.component-serial-empty').toggle(box.find('.component-serial-input').length === 0);
     });
 </script>
 
