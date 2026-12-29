@@ -339,7 +339,7 @@ $cameraCommunities = CameraCommunity::with([
 
         $addition = CameraCommunityAddition::create($validated);
 
-        
+
 
         // حفظ المتبرعين
 
@@ -353,7 +353,16 @@ $cameraCommunities = CameraCommunity::with([
 
         }
 
-        
+
+
+        // Sent from the installed-camera edit page
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => 1,
+                'msg' => 'Added cameras saved successfully.',
+                'addition' => self::rowData($addition),
+            ]);
+        }
 
         return redirect()->route('camera.all')->with('message', 'Camera addition created successfully.');
 
@@ -481,7 +490,16 @@ $cameraCommunities = CameraCommunity::with([
 
         $donorsTracker->finish();
 
-        
+
+
+        // Sent from the installed-camera edit page
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => 1,
+                'msg' => 'Added cameras updated successfully.',
+                'addition' => self::rowData($addition),
+            ]);
+        }
 
         return redirect()->route('camera.all')->with('message', 'Camera addition updated successfully.');
 
@@ -510,6 +528,30 @@ $cameraCommunities = CameraCommunity::with([
     }
 
 
+
+    /**
+     * One addition as the installed-camera edit page shows and edits it.
+     */
+    public static function rowData(CameraCommunityAddition $addition): array
+    {
+        $addition->load(['donors.donor', 'camera', 'nvrCamera']);
+
+        return [
+            'id' => $addition->id,
+            'date_of_addition' => $addition->date_of_addition,
+            'camera_id' => $addition->camera_id,
+            'camera_model' => optional($addition->camera)->model,
+            'number_of_cameras' => $addition->number_of_cameras,
+            'sd_card_number' => $addition->sd_card_number,
+            'nvr_camera_id' => $addition->nvr_camera_id,
+            'nvr_model' => optional($addition->nvrCamera)->model,
+            'number_of_nvr' => $addition->number_of_nvr,
+            'notes' => $addition->notes,
+            'compound_id' => $addition->compound_id,
+            'donor_ids' => $addition->donors->pluck('donor_id')->map(fn ($id) => (int) $id)->values(),
+            'donor_names' => $addition->donors->map(fn ($d) => optional($d->donor)->donor_name)->filter()->values(),
+        ];
+    }
 
     public function export(Request $request)
 

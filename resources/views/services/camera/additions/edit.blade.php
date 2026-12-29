@@ -74,7 +74,8 @@
 
     @foreach($cameraCommunities as $cc)
         <option 
-            value="{{ $cc->id }}" 
+            value="{{ $cc->id }}"
+            @selected($cc->id == $addition->camera_community_id)
             data-community="{{ $cc->community_id }}"
             data-type="{{ $cc->community_id ? 'community' : 'repository' }}"
         >
