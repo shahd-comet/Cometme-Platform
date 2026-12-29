@@ -1105,7 +1105,7 @@ $installedByTown = DB::table('camera_community_types')
         } elseif (!empty($cameraCommunity->greenhouse_id)) {
             $locationType = 'Greenhouse';
             $greenhouse = GreenHouse::find($cameraCommunity->greenhouse_id);
-            $locationName = $greenhouse->name ?? 'Unknown Greenhouse';
+            $locationName = $greenhouse->english_name ?? 'Unknown Greenhouse';
 
             if ($greenhouse && !empty($greenhouse->region_id)) {
                 $locationRegion = Region::find($greenhouse->region_id);
@@ -1178,9 +1178,29 @@ $installedByTown = DB::table('camera_community_types')
 
         // load additions (history of added cameras) for this community
         $cameraAdditions = \App\Models\CameraCommunityAddition::where('camera_community_id', $id)
-            ->with(['donors', 'camera', 'nvrCamera'])
+            ->with(['donors.donor', 'camera', 'nvrCamera'])
             ->orderBy('date_of_addition', 'DESC')
             ->get();
+
+        // One donor list for the whole card: the installation's donors plus the
+        // donors of every addition, so donors entered only on an addition show too.
+        $donorSummary = [];
+        foreach ($cameraDonors as $cameraDonor) {
+            $name = optional($cameraDonor->Donor)->donor_name;
+            if (!$name) continue;
+            $donorSummary[$cameraDonor->donor_id] = ['name' => $name, 'installed' => true, 'added' => false];
+        }
+        foreach ($cameraAdditions as $addition) {
+            foreach ($addition->donors as $additionDonor) {
+                $name = optional($additionDonor->donor)->donor_name;
+                if (!$name) continue;
+                if (isset($donorSummary[$additionDonor->donor_id])) {
+                    $donorSummary[$additionDonor->donor_id]['added'] = true;
+                } else {
+                    $donorSummary[$additionDonor->donor_id] = ['name' => $name, 'installed' => false, 'added' => true];
+                }
+            }
+        }
 
         // compute per-community totals for details view
         $installedCount = 0;
@@ -1266,13 +1286,25 @@ $installedByTown = DB::table('camera_community_types')
 //         ->get(),
 // ]);
     
+        [$cameraAdditionRows, $additionDonors] = $this->additionsForPage($cameraAdditions);
+        $canEdit = $this->canEditCameras();
+        $cameras = Camera::all();
+        $nvrCameras = NvrCamera::all();
+
         return view('services.camera.show', compact(
+            'cameraAdditionRows',
+            'additionDonors',
+            'canEdit',
+            'cameras',
+            'nvrCameras',
+            'removedCount',
             'cameraCommunity',
             'nvrCommunityTypes',
             'sharedHouseholds',
             'cameraPhotos',
             'cameraCommunityTypes',
             'cameraDonors',
+            'donorSummary',
             'cameraAdditions',
             'installedCount',
             'addedCount',
@@ -1369,9 +1401,53 @@ $installedByTown = DB::table('camera_community_types')
         } else {
             $locationType = null;
         }
+
+        $cameraAdditions = \App\Models\CameraCommunityAddition::where('camera_community_id', $id)
+            ->with(['donors.donor', 'camera', 'nvrCamera'])
+            ->orderBy('date_of_addition', 'DESC')
+            ->get();
+        [$cameraAdditionRows, $additionDonors] = $this->additionsForPage($cameraAdditions);
+        $canEdit = $this->canEditCameras();
+
         return view('services.camera.edit', compact('communities', 'cameras', 'donors',
             'cameraCommunity', 'nvrCameras', 'households', 'communityCameraTypes', 'compounds',
-            'communityNvrTypes', 'cameraCommunityPhotos','towns','locationType','greenHouses','energySystems','repositories', 'cameraDonors', 'moreDonors'));
+            'communityNvrTypes', 'cameraCommunityPhotos','towns','locationType','greenHouses','energySystems','repositories', 'cameraDonors', 'moreDonors',
+            'cameraAdditionRows', 'additionDonors', 'canEdit'));
+    }
+
+    /**
+     * Rows for the "Added cameras" card, and the donors its window offers: active
+     * donors plus any archived donor already on an addition, so editing that
+     * addition does not silently drop it.
+     */
+    private function additionsForPage($cameraAdditions): array
+    {
+        $rows = $cameraAdditions
+            ->map(fn ($addition) => CameraCommunityAdditionController::rowData($addition))
+            ->values();
+
+        $attachedDonorIds = $cameraAdditions
+            ->flatMap(fn ($addition) => $addition->donors->pluck('donor_id'))
+            ->unique()
+            ->values();
+
+        $donors = Donor::where('is_archived', 0)
+            ->orWhereIn('id', $attachedDonorIds)
+            ->orderBy('donor_name')
+            ->get();
+
+        return [$rows, $donors];
+    }
+
+    /**
+     * Same rule as the edit/delete buttons in the installed-cameras list:
+     * user types 7, 8 and 11 can only view.
+     */
+    private function canEditCameras(): bool
+    {
+        $user = Auth::guard('user')->user();
+
+        return $user && !in_array((int) $user->user_type_id, [7, 8, 11], true);
     }
 
     /**
@@ -1421,67 +1497,65 @@ $installedByTown = DB::table('camera_community_types')
             $cameraCommunity->energy_system_id = $request->energy_system_id;
         }
 
+        // New camera / NVR rows: empty rows are ignored, half-filled rows are refused.
+        $newCameraRows = [];
+        $cameraNumbers = $request->input('addMoreInputFieldsCameraNumber', []);
+        foreach ((array) $request->input('camera_id', []) as $index => $cameraId) {
+            $number = trim((string) ($cameraNumbers[$index]['subject'] ?? ''));
+            if (!$cameraId && $number === '') continue;
+            if (!$cameraId || $number === '') {
+                return redirect()->back()->withInput()->withErrors([
+                    'camera_id' => 'Each new camera row needs both a camera model and a # of cameras.',
+                ]);
+            }
+            $newCameraRows[$index] = $cameraId;
+        }
+
+        $newNvrRows = [];
+        $nvrNumbers = $request->input('addMoreInputFieldsNvrNumber', []);
+        foreach ((array) $request->input('nvr_id', []) as $index => $nvrId) {
+            $number = trim((string) ($nvrNumbers[$index]['subject'] ?? ''));
+            if (!$nvrId && $number === '') continue;
+            if (!$nvrId || $number === '') {
+                return redirect()->back()->withInput()->withErrors([
+                    'nvr_id' => 'Each new NVR row needs both an NVR model and a # of NVRs.',
+                ]);
+            }
+            $newNvrRows[$index] = $nvrId;
+        }
+
         if($request->date == null) $cameraCommunity->date = null;
         if($request->date) $cameraCommunity->date = $request->date;
-        if($request->comet_internal) $cameraCommunity->comet_internal = 1;
-        if($request->notes) $cameraCommunity->notes = $request->notes;
+        if($request->has('comet_internal')) $cameraCommunity->comet_internal = $request->comet_internal ? 1 : 0;
+        if($request->has('notes')) $cameraCommunity->notes = $request->notes;
         // save compound and additional camera fields if provided
         if($request->has('ci4')) $cameraCommunity->ci4 = $request->input('ci4');
         if($request->has('camera_accessories_number')) $cameraCommunity->camera_accessories_number = $request->input('camera_accessories_number');
         if($request->has('electricity_cable_number')) $cameraCommunity->electricity_cable_number = $request->input('electricity_cable_number');
         $cameraCommunity->save();
 
-        if($request->camera_id) {
-
-            $validatedData = $request->validate([
-                'camera_id.*' => 'nullable',
-                'addMoreInputFieldsCameraNumber.*.subject' => 'required',
-                'addMoreInputFieldsSdCard.*.subject' => 'nullable',
-                'addMoreInputFieldsCameraBaseNumber.*.subject' => 'nullable',
-                'addMoreInputFieldsInternetCableNumber.*.subject' => 'nullable',
-            ]);
-
-            // enforce camera model selection when number is provided
-            $numbers = $request->input('addMoreInputFieldsCameraNumber', []);
-            $cameraIds = $request->input('camera_id', []);
-            foreach ($numbers as $index => $numArr) {
-                $num = isset($numArr['subject']) ? trim($numArr['subject']) : '';
-                if ($num !== '' && (empty($cameraIds[$index]) || $cameraIds[$index] == null)) {
-                    return redirect()->back()->withInput()->withErrors(['camera_id.' . $index => 'Camera Model is required when # of Camera is provided.']);
-                }
-            }
-
-            foreach ($validatedData['camera_id'] as $index => $cameraId) {
-                $cameraCommunityType = new CameraCommunityType(); 
-                $cameraCommunityType->camera_id = $cameraId;
-                $cameraCommunityType->camera_community_id = $cameraCommunity->id;
-                $cameraCommunityType->number = $validatedData['addMoreInputFieldsCameraNumber'][$index]['subject'];
-
-                // optional fields: SD card number, camera base number, internet cable length (meters)
-                $cameraCommunityType->sd_card_number = isset($validatedData['addMoreInputFieldsSdCard'][$index]['subject']) ? $validatedData['addMoreInputFieldsSdCard'][$index]['subject'] : null;
-                $cameraCommunityType->camera_base_number = isset($validatedData['addMoreInputFieldsCameraBaseNumber'][$index]['subject']) ? $validatedData['addMoreInputFieldsCameraBaseNumber'][$index]['subject'] : null;
-                $cameraCommunityType->internet_cable_number = isset($validatedData['addMoreInputFieldsInternetCableNumber'][$index]['subject']) ? $validatedData['addMoreInputFieldsInternetCableNumber'][$index]['subject'] : null;
-
-                $cameraCommunityType->save();
-            }
+        $sdCards = $request->input('addMoreInputFieldsSdCard', []);
+        $cameraBases = $request->input('addMoreInputFieldsCameraBaseNumber', []);
+        $internetCables = $request->input('addMoreInputFieldsInternetCableNumber', []);
+        foreach ($newCameraRows as $index => $cameraId) {
+            $cameraCommunityType = new CameraCommunityType();
+            $cameraCommunityType->camera_id = $cameraId;
+            $cameraCommunityType->camera_community_id = $cameraCommunity->id;
+            $cameraCommunityType->number = $cameraNumbers[$index]['subject'];
+            $cameraCommunityType->sd_card_number = $sdCards[$index]['subject'] ?? null;
+            $cameraCommunityType->camera_base_number = $cameraBases[$index]['subject'] ?? null;
+            $cameraCommunityType->internet_cable_number = $internetCables[$index]['subject'] ?? null;
+            $cameraCommunityType->save();
         }
 
-        if($request->nvr_id) {
-
-            $validatedData = $request->validate([
-                'nvr_id.*' => 'required',
-                'addMoreInputFieldsNvrNumber.*.subject' => 'required',
-                'addMoreInputFieldsNvrIpAddress.*.subject' => 'required',
-            ]);
-
-            foreach ($validatedData['nvr_id'] as $index => $cameraNvrId) {
-                $nvrCommunityType = new NvrCommunityType(); 
-                $nvrCommunityType->nvr_camera_id = $cameraNvrId;
-                $nvrCommunityType->camera_community_id = $cameraCommunity->id;
-                $nvrCommunityType->ip_address = $validatedData['addMoreInputFieldsNvrIpAddress'][$index]['subject'];
-                $nvrCommunityType->number = $validatedData['addMoreInputFieldsNvrNumber'][$index]['subject'];
-                $nvrCommunityType->save();
-            }
+        $nvrIps = $request->input('addMoreInputFieldsNvrIpAddress', []);
+        foreach ($newNvrRows as $index => $nvrId) {
+            $nvrCommunityType = new NvrCommunityType();
+            $nvrCommunityType->nvr_camera_id = $nvrId;
+            $nvrCommunityType->camera_community_id = $cameraCommunity->id;
+            $nvrCommunityType->ip_address = $nvrIps[$index]['subject'] ?? null;
+            $nvrCommunityType->number = $nvrNumbers[$index]['subject'];
+            $nvrCommunityType->save();
         }
 
         if ($request->file('more_photos')) {
