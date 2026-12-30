@@ -1401,6 +1401,7 @@ class AllEnergyController extends Controller
         $meterIds = HouseholdMeter::where('energy_user_id', $energyUser->id)
             ->where('is_archived', 0)
             ->get()
+            ->toBase()
             ->map(fn ($hm) => $hm->household_id
                 ? AllEnergyMeter::where('household_id', $hm->household_id)->value('id')
                 : AllEnergyMeter::where('public_structure_id', $hm->public_structure_id)->value('id'))
